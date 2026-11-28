@@ -18,6 +18,8 @@ data_sources {
       atrace_categories: "gfx"
       atrace_categories: "view"
       atrace_categories: "dalvik"
+      atrace_apps: "io.github.sandyyur.zhongzhougoose.debug"
+      atrace_apps: "io.github.sandyyur.zhongzhougoose"
       atrace_apps: "org.fcitx.fcitx5.android.fx.rime.debug"
       atrace_apps: "io.github.sandyyur.rime.direct"
       atrace_apps: "org.fcitx.fcitx5.android.fx.rime"

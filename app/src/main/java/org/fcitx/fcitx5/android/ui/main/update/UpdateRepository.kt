@@ -23,6 +23,7 @@ import java.net.URL
 import timber.log.Timber
 
 object UpdateRepository {
+    internal const val USER_AGENT = "Zhongzhou-Goose-update"
     private const val RELEASE_CACHE_TTL_MS = 2 * 60 * 1000L
 
     private val json = Json {
@@ -57,7 +58,7 @@ object UpdateRepository {
             val request = Request.Builder()
                 .url(apiUrl)
                 .addHeader("Accept", "application/vnd.github+json")
-                .addHeader("User-Agent", "fcitx5-android-update")
+                .addHeader("User-Agent", USER_AGENT)
                 .build()
             val mapping = if (hosts.enabled) hosts.mapping else emptyMap()
             try {
@@ -127,7 +128,7 @@ object UpdateRepository {
         }
         val request = Request.Builder()
             .url(config.sourceUrl.trim())
-            .addHeader("User-Agent", "fcitx5-android-update")
+            .addHeader("User-Agent", USER_AGENT)
             .build()
         sharedClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {

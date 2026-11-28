@@ -2,7 +2,7 @@ name: Codespaces
 
 on:
   pull_request:
-    branches: [fx-rime-only]
+    branches: [Zhongzhou-Goose]
     paths:
       - '.devcontainer/**'
       - '.vscode/tasks.json'
@@ -19,7 +19,7 @@ on:
       - 'tools/verify-direct-rime-apk.py'
       - 'tools/audit-direct-rime-link.py'
   push:
-    branches: [fx-rime-only, chore/codespaces-devcontainer]
+    branches: [Zhongzhou-Goose, chore/codespaces-devcontainer]
     paths:
       - '.devcontainer/**'
       - '.vscode/tasks.json'
@@ -65,14 +65,14 @@ jobs:
           set -euo pipefail
           docker volume create codespaces-gradle-cache
           docker run -d --init --name codespaces-smoke --user vscode \
-            --workdir /workspaces/fcitx5-android \
+            --workdir /workspaces/Zhongzhou-Goose \
             -e HOME=/home/vscode -e GRADLE_USER_HOME=/home/vscode/.gradle \
-            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspaces/fcitx5-android" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspaces/Zhongzhou-Goose" \
             --mount type=volume,source=codespaces-gradle-cache,target=/home/vscode/.gradle \
             zhongzhou-codespaces sleep infinity
           # Match Codespaces' writable checkout before using the ordinary user.
           docker exec --user root codespaces-smoke \
-            chown -R vscode:vscode /workspaces/fcitx5-android
+            chown -R vscode:vscode /workspaces/Zhongzhou-Goose
 
       - name: Initialize as the development user
         run: docker exec codespaces-smoke bash .devcontainer/post-create.sh

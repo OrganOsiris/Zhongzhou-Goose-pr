@@ -12,9 +12,9 @@ import statistics
 import subprocess as sp
 import time
 
-from pilot import adb, selected_ime, HOST
+from pilot import adb, selected_ime, direct_package_argument, HOST, DIRECT_PACKAGES
 
-PACKAGES = {'foxy': 'com.fxliang.foxy', 'direct': 'org.fcitx.fcitx5.android.fx.rime'}
+PACKAGES = {'foxy': 'com.fxliang.foxy', 'direct': DIRECT_PACKAGES[0]}
 CASES = {'ni': ('ni', '你'), 'phrase': ('zaoshanghao', '早上好')}
 
 
@@ -62,7 +62,7 @@ def main():
     parser.add_argument('--points', type=Path, required=True)
     parser.add_argument('--trials', type=int, default=6)
     parser.add_argument('--rounds', type=int, default=8)
-    parser.add_argument("--direct-package", choices=["org.fcitx.fcitx5.android.fx.rime", "io.github.sandyyur.rime.direct"], default="org.fcitx.fcitx5.android.fx.rime")
+    direct_package_argument(parser)
     a = parser.parse_args()
     PACKAGES["direct"] = a.direct_package
     assert adb('get-serialno').startswith('emulator-'), 'Disposable emulator only'

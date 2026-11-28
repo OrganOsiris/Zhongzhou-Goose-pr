@@ -262,7 +262,7 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
          * This permission is requested by com.android.shell, makes it possible to restart
          * fcitx instance from `adb shell am` command:
          * ```sh
-         * adb shell am broadcast -a org.fcitx.fcitx5.android.action.RESTART_FCITX_INSTANCE
+         * adb shell am broadcast -a io.github.sandyyur.zhongzhougoose.action.RESTART_FCITX_INSTANCE
          * ```
          * https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-7.0.0_r1/packages/Shell/AndroidManifest.xml#67
          *

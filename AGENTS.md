@@ -29,7 +29,7 @@
 
 ## 开始修改前
 
-先查 `git status --short --branch`、`git branch -vv`、`git submodule status`、`git worktree list` 和远端，保留已有修改与暂存。上游默认分支为 `fx-rime-only`，fork 以现场为准。
+先查 `git status --short --branch`、`git branch -vv`、`git submodule status`、`git worktree list` 和远端，保留已有修改与暂存。`SandyYuR/Zhongzhou-Goose` 的默认分支为 `Zhongzhou-Goose`，fork 以现场为准。
 
 获取远端用 `git fetch --no-recurse-submodules --prune origin`，仅按需初始化 `native/rime-prelude`。找符号同时查生产调用和测试，文件存在不等于仍在使用。
 
@@ -95,10 +95,10 @@ APK 门禁为 `tools/verify-direct-rime-apk.py`、`tools/audit-direct-rime-link.
 
 提交／推送／PR／发布、依赖变更与上传须明确授权；仅暂存指定文件，保护签名、数据和未知目录。保持线性历史，强推须授权并用 `--force-with-lease`；沿用仓库身份与中文提交风格。
 
-[manual]: https://sandyyur.github.io/fcitx5-android/maintainer/DIRECT_RIME_MAINTAINER_GUIDE_zh-CN
-[contracts]: https://sandyyur.github.io/fcitx5-android/maintainer/implementation/correctness-contracts
-[design]: https://sandyyur.github.io/fcitx5-android/maintainer/implementation/design-system
-[voice]: https://sandyyur.github.io/fcitx5-android/maintainer/implementation/js-voice-plugins
-[engine]: https://sandyyur.github.io/fcitx5-android/maintainer/engine-update
-[restore]: https://sandyyur.github.io/fcitx5-android/maintainer/implementation/user-data-restore
-[docs]: https://sandyyur.github.io/fcitx5-android/maintainer/documentation
+[manual]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/DIRECT_RIME_MAINTAINER_GUIDE_zh-CN
+[contracts]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/implementation/correctness-contracts
+[design]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/implementation/design-system
+[voice]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/implementation/js-voice-plugins
+[engine]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/engine-update
+[restore]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/implementation/user-data-restore
+[docs]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/documentation

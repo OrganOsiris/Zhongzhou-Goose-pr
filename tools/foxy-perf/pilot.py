@@ -15,6 +15,11 @@ import time
 import zipfile
 
 HOST = 'io.github.sandyyur.inputbench'
+DIRECT_PACKAGES = ('io.github.sandyyur.zhongzhougoose', 'org.fcitx.fcitx5.android.fx.rime', 'io.github.sandyyur.rime.direct')
+
+
+def direct_package_argument(parser):
+    parser.add_argument('--direct-package', choices=DIRECT_PACKAGES, default=DIRECT_PACKAGES[0])
 
 
 def adb(*args, check=True, timeout=300):
@@ -53,7 +58,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ['foxy', 'direct', 'host', 'fixture', 'output']:
         p.add_argument('--'+key, type=Path, required=True)
-    p.add_argument("--direct-package", choices=["org.fcitx.fcitx5.android.fx.rime", "io.github.sandyyur.rime.direct"], default="org.fcitx.fcitx5.android.fx.rime")
+    direct_package_argument(p)
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=True)
     assert adb('get-serialno').startswith('emulator-'), 'Disposable emulator only'

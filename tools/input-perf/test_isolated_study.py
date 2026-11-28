@@ -14,7 +14,10 @@ from unittest.mock import Mock, patch
 SPEC = importlib.util.spec_from_file_location('isolated_study', Path(__file__).with_name('run-isolated-study.py'))
 runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
-ORIGINAL = runner.ORIGINAL_MAIN.split('/')[0]
+ORIGINAL = 'io.github.sandyyur.zhongzhougoose.debug'
+MAIN_ACTIVITY = '/org.fcitx.fcitx5.android.ui.main.MainActivity'
+ORIGINAL_MAIN = ORIGINAL + MAIN_ACTIVITY
+LEGACY_MAIN = 'org.fcitx.fcitx5.android.fx.rime.debug' + MAIN_ACTIVITY
 ORIGINAL_IME = ORIGINAL + '/org.fcitx.fcitx5.android.input.FcitxInputMethodService'
 
 
@@ -84,7 +87,7 @@ class IsolatedStudyTest(unittest.TestCase):
         self.enabled = {ORIGINAL_IME}
         self.settings = {'show_ime_with_hard_keyboard': 'null', 'screen_off_timeout': '60000'}
         self.hwui = ''
-        self.focus = runner.ORIGINAL_MAIN
+        self.focus = ORIGINAL_MAIN
         self.wakefulness = 'Awake'
         self.stuck_wake = False
         self.stuck_sleep = False
@@ -251,7 +254,8 @@ class IsolatedStudyTest(unittest.TestCase):
                 self.enabled.discard(p[3])
         elif p[:3] == ['shell', 'am', 'start']:
             self.writes.append(p)
-            self.assertEqual(runner.ORIGINAL_MAIN, p[-1])
+            self.assertIn(p[-1], (ORIGINAL_MAIN, LEGACY_MAIN))
+            self.focus = p[-1]
         elif p[:2] == ['exec-in', 'run-as']:
             self.writes.append(p)
             self.assertEqual(runner.PACKAGE, p[2])
@@ -443,7 +447,7 @@ class IsolatedStudyTest(unittest.TestCase):
             if p[:3] in (['shell', 'pm', 'clear'], ['shell', 'am', 'force-stop']):
                 self.assertIn(p[3], runner.PACKAGES)
             self.assertNotEqual(['logcat', '-c'], p)
-        self.assertIn(['shell', 'am', 'start', '-W', '-n', runner.ORIGINAL_MAIN], self.writes)
+        self.assertIn(['shell', 'am', 'start', '-W', '-n', ORIGINAL_MAIN], self.writes)
         self.assertFalse(any(p[:3] == ['shell', 'input', 'keyevent'] for p in self.writes))
 
     def test_asleep_pilot_wakes_after_initial_state_and_restores_sleep(self):
@@ -630,7 +634,7 @@ class IsolatedStudyTest(unittest.TestCase):
             self.main(['--allow-owned-test-apps'])
         self.assertEqual({ORIGINAL, 'com.android.settings'}, self.installed)
         self.assertEqual(ORIGINAL_IME, self.default_ime)
-        self.assertIn(['shell', 'am', 'start', '-W', '-n', runner.ORIGINAL_MAIN], self.writes)
+        self.assertIn(['shell', 'am', 'start', '-W', '-n', ORIGINAL_MAIN], self.writes)
         self.assertTrue(json.loads((self.output / 'restoration.json').read_text(encoding='utf-8'))['errors'])
 
     def test_primary_failure_cannot_hide_restoration_failure(self):
@@ -648,6 +652,15 @@ class IsolatedStudyTest(unittest.TestCase):
         self.main(['--allow-owned-test-apps'])
         self.assertFalse(any(p[:3] == ['shell', 'am', 'start'] for p in self.writes))
         self.assert_restored()
+
+    def test_legacy_foreground_is_restored_without_launching_the_new_package(self):
+        self.installed.add(LEGACY_MAIN.split('/')[0])
+        self.focus = LEGACY_MAIN
+        self.main(['--allow-owned-test-apps'])
+        starts = [parts[-1] for parts in self.writes if parts[:3] == ['shell', 'am', 'start']]
+        self.assertEqual([LEGACY_MAIN], starts)
+        restoration = json.loads((self.output / 'restoration.json').read_text(encoding='utf-8'))
+        self.assertEqual(LEGACY_MAIN, restoration['final']['focus'])
 
     def test_profile_is_retained_even_after_failure(self):
         self.fail_replay = True
@@ -723,6 +736,10 @@ class IsolatedStudyTest(unittest.TestCase):
         device.owned.add(ORIGINAL)  # Even corrupt bookkeeping cannot authorize the user's package.
         with self.assertRaises(ValueError):
             device.permit(('uninstall', ORIGINAL))
+        device.restoring = True
+        device.permit(('shell', 'am', 'start', '-W', '-n', ORIGINAL_MAIN))
+        with self.assertRaises(ValueError):
+            device.permit(('shell', 'am', 'start', '-W', '-n', LEGACY_MAIN))
 
     def test_power_keys_are_directional_and_gated_by_initial_state_and_phase(self):
         args = runner.build_parser().parse_args([*self.argv, '--allow-owned-test-apps'])

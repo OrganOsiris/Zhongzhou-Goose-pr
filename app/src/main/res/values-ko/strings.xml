@@ -5,8 +5,7 @@
     <string name="text_editing_layout_override_builtin">기본 내장 레이아웃</string>
     <string name="text_editing_layout_override_auto_summary">자동: %1$s</string>
     <string name="text_editing_layout_override_unavailable">%1$s(현재 프로필에서 사용할 수 없음)</string>
-    <string name="app_name_release">Fcitx5.fx.rime</string>
-    <string name="app_name_debug">Fcitx5.fx.rime (디버그)</string>
+    <string name="app_name_debug">中州鹅 (디버그)</string>
     <string name="save">저장</string>
     <string name="input_methods">입력기</string>
     <string name="rime_settings">Rime 설정</string>
@@ -554,7 +553,7 @@
     <string name="exception_theme_json">테마 JSON을 찾을 수 없습니다</string>
     <string name="exception_theme_name_clash">테마 이름이 내장 테마와 충돌합니다</string>
     <string name="exception_theme_src_image">테마 배경의 원본 이미지를 저장할 수 없습니다</string>
-    <string name="exception_user_data_filename">%1$s 파일 확장자는 fcitx5-android 사용자 데이터 파일이 아닙니다</string>
+    <string name="exception_user_data_filename">%1$s 파일의 확장자는 Zhongzhou Goose 백업 형식이 아닙니다</string>
     <string name="exception_user_data_metadata">사용자 데이터 메타데이터를 찾을 수 없습니다</string>
     <string name="exception_user_data_package_name_mismatch">사용자 데이터가 현재 앱과 일치하지 않습니다 (발견됨: %1$s)</string>
     <string name="expand_candidates_list">후보 목록 펼치기</string>

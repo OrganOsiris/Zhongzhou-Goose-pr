@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name_release">靓企鹅·中州韵</string>
-    <string name="app_name_debug">靓企鹅·中州韵 (Debug)</string>
+    <string name="app_name_debug">中州鹅（调试版）</string>
     <string name="save">保存</string>
     <string name="input_methods">输入法</string>
     <string name="rime_settings">中州韵引擎设置</string>
@@ -514,7 +513,7 @@
     <string name="backup_enter_password">请输入备份密码</string>
     <string name="backup_plaintext_zip">明文 ZIP（兼容）</string>
     <string name="import_user_data">导入用户数据</string>
-    <string name="exception_user_data_filename">文件 %1$s 的拓展名不是 fcitx5-android 用户数据</string>
+    <string name="exception_user_data_filename">文件 %1$s 的扩展名不符合中州鹅备份格式</string>
     <string name="exception_user_data_metadata">找不到用户数据的元数据</string>
     <string name="exception_user_data_package_name_mismatch">用户数据与当前应用不匹配</string>
     <string name="user_data_imported">已导入来自 %1$s 的用户数据，正在重启…</string>

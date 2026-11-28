@@ -181,6 +181,7 @@ def run(args):
         adb('install', '-r', args.host)
         adb('push', args.fixture, '/data/local/tmp/candidate-fixture.zip')
         results = {}
+        installed_products = set()
         for label in PRODUCTS:
             package = packages[label]
             revision = (args.apks / (label + '-commit.txt')).read_text().strip()
@@ -190,6 +191,7 @@ def run(args):
             adb('uninstall', package, check=False)
             adb('install', '-r', args.apks / (label + '.apk'))
             adb('install', '-r', args.apks / (label + '-tests.apk'))
+            installed_products.add(package)
             adb('shell', 'am', 'force-stop', package)
             adb('shell', 'pm', 'clear', package)
             adb('shell', 'run-as', package, 'mkdir', '-p', 'files')
@@ -208,9 +210,8 @@ def run(args):
                 print(f'Testing {label} fresh process {trial + 1}', flush=True)
                 adb('shell', 'am', 'force-stop', host)
                 adb('shell', 'pm', 'clear', host)
-                for other in ('org.fcitx.fcitx5.android.fx.rime.debug', 'io.github.sandyyur.rime.direct', 'org.fcitx.fcitx5.android.fx.rime'):
-                    adb('shell', 'am', 'force-stop', other)
-                adb('shell', 'am', 'force-stop', package)
+                for installed_package in sorted(installed_products):
+                    adb('shell', 'am', 'force-stop', installed_package)
                 adb('logcat', '-c')
                 trace_pid = None
                 if args.profile:

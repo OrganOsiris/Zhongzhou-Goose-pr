@@ -91,6 +91,8 @@ screenshots without a candidate must not be reported as post-selection text loss
 `NORMAL_TRIALS`, `NORMAL_ROUNDS`, and `SEND_TRIALS` override the defaults in
 compare.sh for a bounded diagnostic run; preserve these parameters in reports.
 
+The current Release package is `io.github.sandyyur.zhongzhougoose`. When comparing an archived APK, pass its exact `--direct-package` to both `pilot.py` and `compare.sh` (after the output directory); the latter forwards it to both observations.
+
 GitHub only exposes workflow_dispatch when the workflow is registered on the
 default branch. Before merge, use the documented disposable-emulator scripts if
 the manual entry is unavailable; the default branch is not changed by this work.

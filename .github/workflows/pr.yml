@@ -11,7 +11,7 @@ on:
       - '.github/workflows/pr.yml'
   pull_request:
     branches:
-      - fx-rime-only
+      - Zhongzhou-Goose
     paths:
       - '**/**'
       - '!*.md'

@@ -6,7 +6,7 @@ package org.fcitx.fcitx5.android.common.ipc
 
 object VoiceInputIpc {
     // Appended to the main app id to form the bind action, e.g.
-    //   org.fcitx.fcitx5.android.fxliang.plugin.VOICE_INPUT
+    //   io.github.sandyyur.zhongzhougoose.plugin.VOICE_INPUT
     // Plugins declare an <intent-filter> on their provider Service with
     // <action android:name="${mainApplicationId}.plugin.VOICE_INPUT" />.
     const val SERVICE_ACTION_SUFFIX = ".plugin.VOICE_INPUT"

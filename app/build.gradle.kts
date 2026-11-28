@@ -19,7 +19,7 @@ android {
     namespace = packageBase
 
     defaultConfig {
-        applicationId = "org.fcitx.fcitx5.android.fx.rime"
+        applicationId = "io.github.sandyyur.zhongzhougoose"
         buildConfigField("boolean", "INPUT_DIAGNOSTICS", inputDiagnostics.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/direct_rime_app_name"

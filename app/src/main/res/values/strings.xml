@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name_release">Fcitx5.fx.rime</string>
-    <string name="app_name_debug">Fcitx5.fx.rime (Debug)</string>
+    <string name="app_name_release">@string/direct_rime_app_name</string>
+    <string name="app_name_debug">中州鹅 (Debug)</string>
     <string name="save">Save</string>
     <string name="input_methods">Input Methods</string>
     <string name="rime_settings">Rime engine settings</string>
@@ -530,7 +530,7 @@
     <string name="backup_enter_password">Enter the backup password</string>
     <string name="backup_plaintext_zip">Plain ZIP (compatibility)</string>
     <string name="import_user_data">Import user data</string>
-    <string name="exception_user_data_filename">The filename extension of %1$s does not indicate fcitx5-android user data</string>
+    <string name="exception_user_data_filename">The filename extension of %1$s does not indicate a Zhongzhou Goose backup</string>
     <string name="exception_user_data_metadata">Unable to find metadata of user data</string>
     <string name="exception_user_data_package_name_mismatch">User data does not match current application (found: %1$s)</string>
     <string name="user_data_imported">User data on %1$s has been imported, restarting…</string>

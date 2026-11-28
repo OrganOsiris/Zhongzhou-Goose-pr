@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import shlex
 import subprocess as sp
-from pilot import adb, selected_ime, HOST
+from pilot import adb, selected_ime, direct_package_argument, HOST
 from run import PACKAGES, CASES
 
 
@@ -14,7 +14,9 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--points',type=Path,required=True)
     p.add_argument('--trials',type=int,default=3)
+    direct_package_argument(p)
     a = p.parse_args()
+    PACKAGES['direct'] = a.direct_package
     assert adb('get-serialno').startswith('emulator-'), 'Disposable emulator only'
     a.output.mkdir(parents=True,exist_ok=True)
     points = json.loads(a.points.read_text())

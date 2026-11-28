@@ -36,5 +36,5 @@
 
 检查浅色／深色、窄屏、大字号、RTL，以及加载、错误和长内容。图形单测用于组件检查；实际窗口、键盘、触摸及返回行为使用设备验证，分别记录来源和限制。截图通过不替代输入与保存功能测试。
 
-[details]: https://sandyyur.github.io/fcitx5-android/maintainer/implementation/design-system
-[contracts]: https://sandyyur.github.io/fcitx5-android/maintainer/implementation/correctness-contracts
+[details]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/implementation/design-system
+[contracts]: https://sandyyur.github.io/Zhongzhou-Goose/maintainer/implementation/correctness-contracts

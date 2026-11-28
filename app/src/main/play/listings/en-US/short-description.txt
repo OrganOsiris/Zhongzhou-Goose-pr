@@ -1,1 +1,1 @@
-Fcitx5 input method framework and engines ported to Android
+A customizable Android keyboard powered by the Rime input engine

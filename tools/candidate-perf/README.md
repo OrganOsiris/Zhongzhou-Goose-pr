@@ -32,4 +32,4 @@ IME 为起点，排除注入前查找视图、20ms 按住、轮询等待；注�
 带 trace 的数字单独分析，不与默认三轮统计混算。命令行对应 `--trials 1 --profile`。
 `ime_dispatch_up_to_editor_input_connection` 表示进入目标编辑器的调用边界，
 `ime_dispatch_up_to_editor_change` 还包含目标应用首次文字修改/排版工作；应同时读取。
-说明与数据见 [首次点选报告](https://github.com/SandyYuR/fcitx5-android/blob/docs/docs/maintainer/DIRECT_RIME_CANDIDATE_TAP_2026-10-18.md)。
+说明与数据见 [首次点选报告](https://github.com/SandyYuR/Zhongzhou-Goose/blob/docs/docs/maintainer/DIRECT_RIME_CANDIDATE_TAP_2026-10-18.md)。

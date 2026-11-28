@@ -3,7 +3,7 @@ name: Material settings UI
 on:
   workflow_dispatch:
   push:
-    branches: [fx-rime-only, 'ui/**', 'fix/**']
+    branches: [Zhongzhou-Goose, 'ui/**', 'fix/**']
     paths:
       - 'app/src/main/java/**/ui/**'
       - 'app/src/main/java/**/input/dialog/**'

@@ -67,7 +67,7 @@ internal object ResumableAssetDownload {
         val validator = strongEtag(state.etag)
         val offset = if (validator != null && files.part.isFile && files.part.length() <= DownloadFiles.MAX_BYTES)
             files.part.length() else 0L
-        val request = Request.Builder().url(url).header("User-Agent", "fcitx5-android-update")
+        val request = Request.Builder().url(url).header("User-Agent", UpdateRepository.USER_AGENT)
             .header("Accept-Encoding", "identity").apply {
                 if (offset > 0) { header("Range", "bytes=$offset-"); header("If-Range", validator!!) }
             }.build()

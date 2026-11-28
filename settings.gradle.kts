@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "fcitx5-android"
+rootProject.name = "Zhongzhou-Goose"
 
 include(":lib:common")
 include(":codegen")
@@ -26,7 +26,7 @@ include(":app")
 // turn an explicitly requested legacy build into a direct APK.
 providers.gradleProperty("directRimeFrontend").orNull?.let {
     require(it == "true") {
-        "This branch only builds Direct Rime. Use fx-rime-only@a714feff for the historical Fcitx backend."
+        "This branch only builds Direct Rime. Use commit a714feff for the historical Fcitx backend."
     }
 }
 

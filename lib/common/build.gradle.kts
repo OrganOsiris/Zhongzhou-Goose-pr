@@ -22,7 +22,7 @@ publishing {
     repositories {
         maven {
             name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/fcitx5-android/fcitx5-android")
+            url = uri("https://maven.pkg.github.com/sandyyur/Zhongzhou-Goose")
             credentials {
                 username = System.getenv("GITHUB_ACTOR")
                 password = System.getenv("GITHUB_TOKEN")

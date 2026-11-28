@@ -2,13 +2,15 @@ name: Commit CI
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '校验通过后发布 Nightly 预发布版（仅限默认分支）'
+        type: boolean
+        default: false
   push:
     branches:
-      - fx-rime-only
+      - Zhongzhou-Goose
       - feat/direct-rime-prototype
-    tags-ignore:
-      - '[0-9]*'
-      - 'v[0-9]*'
     paths:
       - '**/**'
       - '!*.md'
@@ -19,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: commit-ci-${{ github.ref }}
+  group: commit-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -176,7 +178,7 @@ jobs:
 
   nightly_release:
     needs: [build_commit, unit_test]
-    if: github.ref == 'refs/heads/fx-rime-only'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -209,6 +211,7 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v7
         with:
+          pattern: direct-rime-frontend-*-release
           path: release-artifacts
 
       - name: Prepare release assets
@@ -234,7 +237,7 @@ jobs:
         run: |
           last_tag="${{ steps.prev_tag.outputs.value }}"
           {
-            echo "[文档站](https://sandyyur.github.io/fcitx5-android/) · [用户手册](https://sandyyur.github.io/fcitx5-android/manual/DIRECT_RIME_USER_GUIDE_zh-CN) · [键盘布局编辑器](https://sandyyur.github.io/f5a-see-me/)"
+            echo "[文档站](https://sandyyur.github.io/Zhongzhou-Goose/) · [用户手册](https://sandyyur.github.io/Zhongzhou-Goose/manual/DIRECT_RIME_USER_GUIDE_zh-CN) · [键盘布局编辑器](https://sandyyur.github.io/ZzG-see-me/)"
             echo ""
             echo "## 更新记录"
             echo ""
@@ -253,6 +256,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ steps.tag.outputs.value }}
+          target_commitish: ${{ github.sha }}
           name: "中州鹅 ${{ steps.tag.outputs.value }}"
           body_path: release_notes.md
           prerelease: true

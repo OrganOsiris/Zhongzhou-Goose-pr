@@ -59,7 +59,7 @@ internal object WanxiangGithub {
     }
     private fun metadata(client: OkHttpClient, url: String): Pair<JSONObject, String?> {
         val request = Request.Builder().url(url).header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "fcitx5-android-wanxiang").build()
+            .header("User-Agent", "Zhongzhou-Goose-wanxiang").build()
         return client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { when (response.code) {
                 401 -> "GitHub Token 无效或已过期"

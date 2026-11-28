@@ -5,8 +5,6 @@
     <string name="text_editing_layout_override_builtin">Distribución normal integrada</string>
     <string name="text_editing_layout_override_auto_summary">Automático: %1$s</string>
     <string name="text_editing_layout_override_unavailable">%1$s (no disponible en el perfil actual)</string>
-    <string name="app_name_release">Fcitx5.fx.rime</string>
-    <string name="app_name_debug">Fcitx5.fx.rime (Debug)</string>
     <string name="save">Guardar</string>
     <string name="input_methods">Métodos de entrada</string>
     <string name="rime_settings">Ajustes de Rime</string>
@@ -567,7 +565,7 @@
     <string name="exception_theme_json">No se pudo encontrar el JSON del tema</string>
     <string name="exception_theme_name_clash">El nombre del tema entra en conflicto con temas integrados</string>
     <string name="exception_theme_src_image">No se pudo guardar la imagen original del fondo del tema</string>
-    <string name="exception_user_data_filename">La extension de %1$s no corresponde a datos de usuario de fcitx5-android</string>
+    <string name="exception_user_data_filename">La extensión de %1$s no corresponde a una copia de seguridad de Zhongzhou Goose</string>
     <string name="exception_user_data_metadata">No se pudieron encontrar los metadatos de datos de usuario</string>
     <string name="exception_user_data_package_name_mismatch">Los datos de usuario no coinciden con la aplicacion actual (encontrado: %1$s)</string>
     <string name="expand_candidates_list">Expandir lista de candidatos</string>

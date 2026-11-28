@@ -9,14 +9,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import legacy_perf
 import frozen_fixture_source
 
 HERE = Path(__file__).resolve().parent
 OLD = 'io.github.sandyyur.rime.direct'
-DEBUG = 'org.fcitx.fcitx5.android.fx.rime.debug'
+DEBUG = 'io.github.sandyyur.zhongzhougoose.debug'
 SERIAL = 'emulator-5554'
 
 
@@ -61,7 +61,7 @@ class LegacyDeviceTest(unittest.TestCase):
 
 class LegacyManifestTest(unittest.TestCase):
     def test_debug_historical_and_uri_namespaces_are_parsed(self):
-        for package in (OLD, DEBUG):
+        for package in (OLD, 'org.fcitx.fcitx5.android.fx.rime.debug', DEBUG):
             for namespace in ('android:', 'http://schemas.android.com/apk/res/android:'):
                 identity = legacy_perf.parse_manifest(manifest(package + '.test', package, namespace))
                 self.assertEqual(package, identity['target_package'])
@@ -163,6 +163,16 @@ class LegacyDriversTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     runpy.run_path(str(path), run_name='__main__')
                 run.assert_not_called()
+
+    def test_candidate_runner_only_stops_the_host_and_installed_product(self):
+        prepare = Mock(returncode=0)
+        prepare.communicate.return_value = ('OK (1 test)', '')
+        with patch('subprocess.Popen', side_effect=[prepare, RuntimeError('first replay')]), self.assertRaisesRegex(RuntimeError, 'first replay'):
+            self.run_driver('../candidate-perf/run.py', ['--apks', self.root, '--fixture', self.fixture,
+                            '--host', self.root / 'host.apk', '--output', self.root / 'out', '--trials', '1',
+                            '--serial', SERIAL, '--expected-avd-name', 'test', '--allow-destructive-reset'])
+        stopped = {command[-1] for command in self.commands if command[3:6] == ['shell', 'am', 'force-stop']}
+        self.assertEqual({OLD, 'io.github.sandyyur.inputbench'}, stopped)
 
 
 class FrozenFixtureSourceTest(unittest.TestCase):

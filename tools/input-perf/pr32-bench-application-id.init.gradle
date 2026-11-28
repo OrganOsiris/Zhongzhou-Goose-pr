@@ -2,6 +2,7 @@
 // gradlew -I tools/input-perf/pr32-bench-application-id.init.gradle -PbuildABI=x86_64 :app:assembleFxDebug :app:assembleFxDebugAndroidTest
 def benchBaseId = 'org.fcitx.fcitx5.android.pr32bench'
 def benchDebugId = benchBaseId + '.debug'
+def originalIds = ['org.fcitx.fcitx5.android.fx.rime', 'io.github.sandyyur.zhongzhougoose']
 
 gradle.beforeProject { project ->
     if (project.path != ':app') return
@@ -9,7 +10,7 @@ gradle.beforeProject { project ->
         def components = project.extensions.getByName('androidComponents')
         components.finalizeDsl { android ->
             if (android.namespace != 'org.fcitx.fcitx5.android' ||
-                    android.defaultConfig.applicationId != 'org.fcitx.fcitx5.android.fx.rime' ||
+                    !originalIds.contains(android.defaultConfig.applicationId) ||
                     android.buildTypes.getByName('debug').applicationIdSuffix != '.debug') {
                 throw new GradleException('Unexpected original package identity; inspect before building.')
             }

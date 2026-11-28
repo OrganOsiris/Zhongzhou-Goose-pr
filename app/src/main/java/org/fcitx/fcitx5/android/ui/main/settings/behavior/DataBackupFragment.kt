@@ -142,7 +142,7 @@ class DataBackupFragment : PaddingPreferenceFragment() {
                 pendingExportArchive = archive
                 showOperation(R.string.ui_backup_destination)
                 val extension = if (password != null) "fcbak" else "zip"
-                exportLauncher.launch("fcitx5-android_${iso8601UTCDateTime(exportTimestamp)}.$extension")
+                exportLauncher.launch("Zhongzhou-Goose_${iso8601UTCDateTime(exportTimestamp)}.$extension")
                 archive = null
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {

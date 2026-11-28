@@ -19,7 +19,8 @@ TEST_PACKAGE = PACKAGE + '.test'
 HOST = 'io.github.sandyyur.inputbench'
 PACKAGES = frozenset((PACKAGE, TEST_PACKAGE, HOST))
 COMPONENT = PACKAGE + '/org.fcitx.fcitx5.android.input.FcitxInputMethodService'
-ORIGINAL_MAIN = 'org.fcitx.fcitx5.android.fx.rime.debug/org.fcitx.fcitx5.android.ui.main.MainActivity'
+ORIGINAL_MAINS = frozenset(package + '/org.fcitx.fcitx5.android.ui.main.MainActivity' for package in
+                           ('io.github.sandyyur.zhongzhougoose.debug', 'org.fcitx.fcitx5.android.fx.rime.debug'))
 PROTOCOL = 'fixed_cadence_100ms_input_manager_async_cached_targets_v2'
 FIXTURE_SHA256 = '333e0a0c8c9beb8a942bd56d3f9c55f1c9123836635a4663744e23f21228404f'
 SETTING_KEYS = (('secure', 'show_ime_with_hard_keyboard'), ('system', 'screen_off_timeout'))
@@ -248,7 +249,8 @@ class OwnedDevice:
             expected = (self.initial['hwui'] or "''") if self.restoring else 'true'
             if p[3] == expected:
                 return
-        if self.restoring and self.initial['focus'] == ORIGINAL_MAIN and p == ('shell', 'am', 'start', '-W', '-n', ORIGINAL_MAIN):
+        if (self.restoring and self.initial['focus'] in ORIGINAL_MAINS
+                and p == ('shell', 'am', 'start', '-W', '-n', self.initial['focus'])):
             return
         if (len(p) == 10 and p[:4] == ('logcat', '-d', '-v', 'epoch') and p[4] == '-T'
                 and re.fullmatch(r'\d+\.\d+', p[5]) and re.fullmatch(r'--pid=\d+', p[6])
@@ -318,7 +320,7 @@ class OwnedDevice:
             raise RuntimeError('Initial wakefulness must be Awake/Asleep before any device changes')
         windows = self.call('shell', 'dumpsys', 'window', 'windows').stdout
         focus = re.search(r'mCurrentFocus=Window\{[^\n]*?\s([A-Za-z0-9_.]+/[A-Za-z0-9_.]+)\}', windows)
-        state['focus'] = focus.group(1) if focus and focus.group(1) == ORIGINAL_MAIN else None
+        state['focus'] = focus.group(1) if focus and focus.group(1) in ORIGINAL_MAINS else None
         if state['default_ime'] != 'null' and not re.fullmatch(r'[A-Za-z0-9_.]+/[A-Za-z0-9_.]+', state['default_ime']):
             raise RuntimeError('Cannot safely restore the current default IME')
         if state['default_ime'] != 'null' and state['default_ime'].split('/', 1)[0] not in installed:
@@ -518,18 +520,18 @@ class OwnedDevice:
         attempt('restore hwui', lambda: self.call('shell', 'setprop', PROPERTY, self.initial['hwui'] or "''"))
         for package in (TEST_PACKAGE, PACKAGE, HOST):
             attempt('uninstall ' + package, lambda package=package: self.uninstall(package))
-        if self.initial['focus'] == ORIGINAL_MAIN:
-            attempt('restore original MainActivity', lambda: self.call('shell', 'am', 'start', '-W', '-n', ORIGINAL_MAIN))
         final = {}
-        if self.initial['focus'] == ORIGINAL_MAIN:
+        original_focus = self.initial['focus']
+        if original_focus in ORIGINAL_MAINS:
+            attempt('restore original MainActivity', lambda: self.call('shell', 'am', 'start', '-W', '-n', original_focus))
             def verify_focus():
                 deadline = time.monotonic() + 5
                 while True:
                     windows = self.call('shell', 'dumpsys', 'window', 'windows').stdout
                     final['window_dump'] = windows
                     focus = re.search(r'mCurrentFocus=Window\{[^\n]*?\s([A-Za-z0-9_.]+/[A-Za-z0-9_.]+)\}', windows)
-                    if focus and focus.group(1) == ORIGINAL_MAIN:
-                        final['focus'] = ORIGINAL_MAIN
+                    if focus and focus.group(1) == original_focus:
+                        final['focus'] = original_focus
                         return
                     if time.monotonic() >= deadline:
                         raise RuntimeError('Original MainActivity did not regain focus')

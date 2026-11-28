@@ -20,7 +20,7 @@ runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 PROTOCOL = 'fixed_cadence_100ms_input_manager_async_cached_targets_v2'
 SERIAL = 'emulator-5574'
-PACKAGE = 'org.fcitx.fcitx5.android.fx.rime.debug'
+PACKAGE = 'io.github.sandyyur.zhongzhougoose.debug'
 COMPONENT = PACKAGE + '/org.fcitx.fcitx5.android.input.FcitxInputMethodService'
 
 
@@ -235,6 +235,8 @@ class RunCadenceTest(unittest.TestCase):
         self.assertEqual(2, parts.count(['uninstall', PACKAGE]))
         self.assertEqual(2, parts.count(['uninstall', PACKAGE + '.test']))
         self.assertEqual(2, parts.count(['shell', 'pm', 'clear', PACKAGE]))
+        stopped = {command[-1] for command in parts if command[:3] == ['shell', 'am', 'force-stop']}
+        self.assertEqual({PACKAGE, 'io.github.sandyyur.inputbench'}, stopped)
         self.assertEqual(4, self.popen_mock.call_count)
         for call in self.popen_mock.call_args_list:
             self.assertEqual(['adb', '-s', SERIAL], call.args[0][:3])

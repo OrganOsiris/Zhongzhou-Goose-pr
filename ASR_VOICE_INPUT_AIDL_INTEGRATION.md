@@ -23,7 +23,7 @@
 - `org.fcitx.fcitx5.android.plugin.VOICE_INPUT`
 - `org.fcitx.fcitx5.android.debug.plugin.VOICE_INPUT`
 
-其中后缀来自 `VoiceInputIpc.SERVICE_ACTION_SUFFIX`。
+中州鹅正式宿主为 `io.github.sandyyur.zhongzhougoose`，调试宿主带 `.debug` 后缀。最后两项是上游兼容 Action，不是中州鹅的安装包名。Android 11 及以上的包可见性受宿主 Manifest 的 `<queries>` 限制：插件若希望正式版和调试版都能发现它，应声明下面两个中州鹅 Action，不能只依赖上游别名。
 
 ## 3. 插件端 Manifest 最小配置
 
@@ -32,9 +32,10 @@
     android:name=".YourVoiceInputService"
     android:exported="true">
     <intent-filter>
-        <action android:name="${mainApplicationId}.plugin.VOICE_INPUT" />
+        <action android:name="io.github.sandyyur.zhongzhougoose.plugin.VOICE_INPUT" />
+        <action android:name="io.github.sandyyur.zhongzhougoose.debug.plugin.VOICE_INPUT" />
     </intent-filter>
-    <!-- 可选：兼容固定 host 包名 -->
+    <!-- 可选：兼容上游宿主 -->
     <intent-filter>
         <action android:name="org.fcitx.fcitx5.android.plugin.VOICE_INPUT" />
     </intent-filter>
