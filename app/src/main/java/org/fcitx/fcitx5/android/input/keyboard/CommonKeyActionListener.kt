@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.daemon.FcitxDisconnectedException
 import org.fcitx.fcitx5.android.input.InputMenuRequestTracker
+import org.fcitx.fcitx5.android.input.action.LanguageSwitchAction
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
@@ -306,6 +307,11 @@ class CommonKeyActionListener :
                         SpaceLongPressBehavior.ToggleActivate -> service.postFcitxJob {
                             toggleRimeSchema()
                         }
+                        // 与「键盘编辑器 → 动作 → 应用动作 → 语言切换」走同一条路径：直接派发
+                        // 那个动作（宏的 MacroStep.AppAction 也经 executeButtonAction 到达这里），
+                        // 不复制它的实现。inputView 为空只可能发生在视图已销毁时，此时直接忽略。
+                        SpaceLongPressBehavior.LanguageSwitch ->
+                            service.inputView?.executeButtonAction(LanguageSwitchAction.id)
                         SpaceLongPressBehavior.ShowPicker -> showRimeSchemaMenu()
                         SpaceLongPressBehavior.ShowInputMethodPicker -> InputMethodUtil.showPicker()
                         SpaceLongPressBehavior.VoiceInput -> { switchToVoiceInput() }

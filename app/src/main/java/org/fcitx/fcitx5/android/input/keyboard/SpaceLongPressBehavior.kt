@@ -22,6 +22,15 @@ enum class SpaceLongPressBehavior(override val stringRes: Int) : ManagedPreferen
     // These enum names are persisted in preferences; retain them for existing settings.
     Enumerate(R.string.space_behavior_enumerate),
     ToggleActivate(R.string.space_behavior_activate),
+    /**
+     * 中英文（Rime `ascii_mode`）切换。
+     *
+     * 与「键盘编辑器 → 动作 → 应用动作 → 语言切换」是同一个动作
+     * [org.fcitx.fcitx5.android.input.action.LanguageSwitchAction]：标签直接复用
+     * 它的文案，长按时也由 `CommonKeyActionListener` 派发同一个动作，不另写实现，
+     * 这样两边以后不会各自漂移。
+     */
+    LanguageSwitch(R.string.language_switch),
     ShowPicker(R.string.space_behavior_picker),
     ShowInputMethodPicker(R.string.space_behavior_input_method_picker),
     VoiceInput(R.string.space_behavior_voice_input),
