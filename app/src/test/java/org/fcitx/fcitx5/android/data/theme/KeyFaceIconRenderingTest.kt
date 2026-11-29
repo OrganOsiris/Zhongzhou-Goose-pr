@@ -99,6 +99,21 @@ class KeyFaceIconRenderingTest {
         assertNull(single(custom, available = 115, wide = true, size = 56))
     }
 
+    @Test fun compactCompositeKeepsBothStrokesAtFullHeightBetweenWidthBuckets() = withIcons(mapOf(
+        custom to svg("0 0 87 66.4", """<path d="M12 0h8v66.4h-8z M53 0h8v66.4h-8z"/>""")
+    )) {
+        val square = requireNotNull(single(custom, available = 128, size = 64)).drawn()
+        assertEquals(64, square.width)
+        assertEquals(Color.TRANSPARENT, square.getPixel(15, 0))
+        val exact = requireNotNull(single(custom, available = 84, wide = true, size = 64)).drawn()
+        assertEquals(84 to 64, exact.width to exact.height)
+        for (column in listOf(15, 54)) {
+            assertEquals(ink, exact.getPixel(column, 0))
+            assertEquals(ink, exact.getPixel(column, 63))
+        }
+        assertNull(single(custom, available = 83, wide = true, size = 64))
+    }
+
     @Test fun slotDisplayRequiresAnSvgRootButNotAViewBox() {
         val withoutViewBox = """<svg xmlns="http://www.w3.org/2000/svg">${rect(1, 8, 10)}</svg>"""
         val otherNamespace = """<svg xmlns="urn:example:artwork"/>"""
