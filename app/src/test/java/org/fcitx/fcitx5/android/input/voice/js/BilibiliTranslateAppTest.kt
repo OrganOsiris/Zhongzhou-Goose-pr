@@ -18,13 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * 跑打包的哔哩哔哩翻译 App（1.5）：走生产前奏，但对话框与编辑器是记录型桩。
- *
- * 1.5 与旧版的两处结构差别决定了这些用例的形状：
- * ① HTTP 改走 `foxy.http.request`，宿主返回 {status,ok,headers,body} 的信封，状态码不再由传输层抛出；
- * ② 翻译结果只留在面板里，确认直接提交「上一次成功的结果」，不再有 result 输入框与「请重新翻译」路径。
- */
 class BilibiliTranslateAppTest {
     private val assetDir = File("src/main/assets/bundled/js-apps")
     private val scriptFile = File(assetDir, "bilibili-translate.js")
@@ -105,6 +98,8 @@ class BilibiliTranslateAppTest {
 
     private fun JsonObject.requestBody() = Json.parseToJsonElement(text("body")).jsonObject
 
+    private fun JsonObject.fields() = getValue("layout").jsonObject.getValue("children").jsonArray.map { it.jsonObject }
+
     @Test
     fun scriptMetadataMatchesBundledManifest() = runBlocking {
         val inspected = JsVoiceImporter.inspect(script, "zh-CN", emptySet()) as JsVoiceImportResult.Success
@@ -112,7 +107,7 @@ class BilibiliTranslateAppTest {
 
         assertEquals(manifest, inspected.meta)
         assertEquals("bilibili-translate", inspected.meta.id)
-        assertEquals("1.5", inspected.meta.version)
+        assertEquals("1.5.2-fx", inspected.meta.version)
         assertEquals(listOf("index-translate.bilibili.com"), inspected.meta.hosts)
         assertEquals(emptyList<String>(), inspected.meta.rejectedHosts)
         assertNull(inspected.meta.voiceAsr)
@@ -136,9 +131,8 @@ class BilibiliTranslateAppTest {
             assertTrue(rendered.contains("\"value\":\"こんにちは\""))
             assertTrue(rendered.contains("\"id\":\"target\""))
             assertTrue(rendered.contains("\"value\":\"English\""))
-            // 1.5 的结果留在 title 里显示，面板本身没有 result 输入框。
             assertFalse(rendered.contains("\"id\":\"result\""))
-            assertTrue(rendered.contains("\"id\":\"confirm\""))
+            assertFalse(rendered.contains("\"id\":\"confirm\""))
             assertTrue(harness.httpRequests.isEmpty())
             assertEquals(listOf("getSelection" to ""), harness.editorCalls)
         }
@@ -164,9 +158,15 @@ class BilibiliTranslateAppTest {
 
             assertEquals("setComposition" to "こんにちは", harness.editorCalls.last())
             assertFalse(harness.editorCalls.any { it.first == "commit" })
+            val fields = translated.fields()
+            val resultField = fields.single { it.text("id") == "result" }
+            assertEquals("input", resultField.text("type"))
+            assertEquals("译文 · 日本語", resultField.text("label"))
+            assertEquals("こんにちは", resultField.text("value"))
+            assertTrue(resultField.getValue("multiline").jsonPrimitive.boolean)
+            assertTrue(resultField.getValue("readOnly").jsonPrimitive.boolean)
+            assertEquals(listOf("input", "result"), fields.filter { it.text("type") == "input" }.map { it.text("id") })
             val rendered = translated.toString()
-            assertTrue(rendered.contains("\"text\":\"日本語 · 翻译结果 · 确认上屏或清空\""))
-            assertFalse(rendered.contains("\"id\":\"result\""))
             assertTrue(rendered.contains("\"id\":\"confirm\""))
             // 用户选过目标语言就记成下次的默认值。
             assertTrue(harness.settingsWrites.contains("defaultTarget" to "Japanese"))
@@ -207,16 +207,34 @@ class BilibiliTranslateAppTest {
     }
 
     @Test
-    fun rejectedPreviewIsReportedAsFailureWithoutConfirming() = runBlocking {
-        // setComposition 失败说明当前输入框放不下临时预览：这时结果没有落到编辑框，
-        // lastResult 必须一起清掉，否则随后的「上屏」会提交一段用户没见过的文本。
+    fun rejectedEditorPreviewStillShowsTheTranslationForCopyWithoutOfferingInsert() = runBlocking {
         Harness(script, rejectPreview = true).use { harness ->
             val translated = harness.invoke("translate", input = "hello", target = "Japanese")
 
-            assertTrue(translated.toString().contains("翻译失败：Editor rejected preview"))
-            assertFalse(translated.toString().contains("翻译结果"))
+            assertTrue(translated.toString().contains("当前输入框不支持临时预览"))
+            assertEquals("こんにちは", translated.fields().single { it.text("id") == "result" }.text("value"))
+            assertFalse(translated.toString().contains("\"id\":\"confirm\""))
 
             harness.invoke("confirm", input = "hello", target = "Japanese")
+            assertFalse(harness.editorCalls.any { it.first == "commit" })
+        }
+    }
+
+    @Test
+    fun changingTargetKeepsTheOldLanguageOnTheVisibleResultWithoutSendingAnotherRequest() = runBlocking {
+        Harness(script).use { harness ->
+            harness.invoke("translate", input = "hello", target = "Japanese")
+            val changed = harness.invoke("target", input = "hello again", target = "French")
+            val fields = changed.fields()
+            val previous = fields.single { it.text("id") == "result" }
+            assertEquals("こんにちは", previous.text("value"))
+            assertEquals("译文 · 日本語", previous.text("label"))
+            assertEquals("French", fields.single { it.text("id") == "target" }.text("value"))
+            assertEquals("hello again", fields.single { it.text("id") == "input" }.text("value"))
+            assertEquals(1, harness.httpRequests.size)
+            val cleared = harness.invoke("clear", target = "French")
+            assertFalse(cleared.fields().any { it.text("id") == "result" })
+            harness.invoke("confirm", target = "French")
             assertFalse(harness.editorCalls.any { it.first == "commit" })
         }
     }

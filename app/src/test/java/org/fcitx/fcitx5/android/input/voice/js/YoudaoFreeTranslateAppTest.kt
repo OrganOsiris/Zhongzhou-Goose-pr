@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -167,6 +168,8 @@ class YoudaoFreeTranslateAppTest {
         Harness(script).use { harness ->
             harness.invoke("open")
             val translated = harness.invoke("translate", input = "hello", target = "zh-CHS")
+            val fields = translated.getValue("layout").jsonObject.getValue("children").jsonArray.map { it.jsonObject }
+            assertEquals(listOf("input", "result"), fields.filter { it.text("type") == "input" }.map { it.text("id") })
             assertTrue(translated.toString().contains("\"label\":\"插入\""))
             assertEquals(1, harness.httpRequests.size)
             assertEquals("setComposition" to "你好", harness.editorCalls.last())

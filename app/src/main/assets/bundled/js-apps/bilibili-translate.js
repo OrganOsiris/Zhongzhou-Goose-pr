@@ -17,13 +17,14 @@ const STRINGS = {
     name: "Bilibili Translate",
     title: "Bilibili Translate",
     target: "Target language",
-    input: "Text",
+    input: "Source text",
     placeholder: "Enter text to translate",
     translate: "Translate",
     close: "Close",
     clear: "Clear",
     confirm: "Insert",
-    result: "Translation · confirm to insert or clear",
+    result: "Translation",
+    previewOnly: "The translation is ready to copy. This editor cannot preview it.",
     endpoint: "API endpoint",
     model: "Model",
     endpointDescription: "OpenAI-compatible chat completions endpoint.",
@@ -35,13 +36,14 @@ const STRINGS = {
     name: "哔哩哔哩翻译",
     title: "哔哩哔哩翻译",
     target: "目标语言",
-    input: "文本",
+    input: "原文",
     placeholder: "输入要翻译的内容",
     translate: "翻译",
     close: "关闭",
     clear: "清空",
     confirm: "上屏",
-    result: "翻译结果 · 确认上屏或清空",
+    result: "译文",
+    previewOnly: "译文可在面板中复制，当前输入框不支持临时预览。",
     endpoint: "接口地址",
     model: "模型",
     endpointDescription: "兼容 OpenAI Chat Completions 的接口地址。",
@@ -53,13 +55,14 @@ const STRINGS = {
     name: "哔哩哔哩翻譯",
     title: "哔哩哔哩翻譯",
     target: "目標語言",
-    input: "文字",
+    input: "原文",
     placeholder: "輸入要翻譯的內容",
     translate: "翻譯",
     close: "關閉",
     clear: "清除",
     confirm: "送出",
-    result: "翻譯結果 · 確認送出或清除",
+    result: "譯文",
+    previewOnly: "譯文可在面板中複製，目前的輸入框不支援暫時預覽。",
     endpoint: "介面位址",
     model: "模型",
     endpointDescription: "相容 OpenAI Chat Completions 的介面位址。",
@@ -123,7 +126,7 @@ async function translateText(input, target, settings, t) {
   return result;
 }
 
-let lastResult = "";
+let lastResult = null;
 
 function dialogSpec(t, title, target, input) {
   return {
@@ -143,17 +146,19 @@ function dialogSpec(t, title, target, input) {
           multiline: true,
           value: input,
           placeholder: t.placeholder,
-          height: 84
+          height: lastResult ? 84 : 112
         },
+        ...(lastResult ? [{
+          type: "input", id: "result", label: t.result + " · " + findTarget(lastResult.target).label,
+          labelPlacement: "top", multiline: true, readOnly: true, value: lastResult.text, height: 84
+        }] : []),
         {
-          type: "row",
-          gap: 6,
-          align: "end",
+          type: "actions",
           children: [
             {type: "button", id: "clear", label: t.clear},
             {type: "button", id: "close", label: t.close},
-            {type: "button", id: "confirm", label: t.confirm},
-            {type: "button", id: "translate", label: t.translate, style: "filled"}
+            {type: "button", id: "translate", label: t.translate, style: lastResult && lastResult.canInsert ? "tonal" : "filled"},
+            ...(lastResult && lastResult.canInsert ? [{type: "button", id: "confirm", label: t.confirm, style: "filled"}] : [])
           ]
         }
       ]
@@ -164,7 +169,7 @@ function dialogSpec(t, title, target, input) {
 foxy.plugin.register({
   id: "bilibili-translate",
   name: stringsFor(foxy.locale).name,
-  version: "1.5",
+  version: "1.5.2-fx",
   hosts: ["index-translate.bilibili.com"],
   features: [],
   configure(ui, locale) {
@@ -218,7 +223,7 @@ foxy.app.register({
     const settings = context.settings || {};
 
     if (context.event === "open") {
-      lastResult = "";
+      lastResult = null;
       const configuredTarget = (findTarget(settings.defaultTarget) || findTarget(DEFAULT_TARGET)).value;
       const selected = await foxy.editor.getSelection();
       return foxy.ui.dialog.show(dialogSpec(t, t.title, configuredTarget, selected));
@@ -232,33 +237,40 @@ foxy.app.register({
     }
 
     if (context.event === "clear") {
-      lastResult = "";
+      lastResult = null;
       await foxy.editor.clearComposition();
       return foxy.ui.dialog.show(dialogSpec(t, t.title, target, ""));
     }
     if (context.event === "close" || context.event === "cancel" || context.event === "dismiss") {
-      lastResult = "";
+      lastResult = null;
       await foxy.editor.clearComposition();
       return {close: true};
     }
     if (context.event === "confirm") {
-      if (lastResult) await foxy.editor.commit(lastResult);
-      lastResult = "";
+      if (!lastResult || !lastResult.canInsert) return foxy.ui.dialog.show(dialogSpec(t, lastResult ? t.previewOnly : t.title, target, input));
+      await foxy.editor.commit(lastResult.text);
+      lastResult = null;
       return {close: true};
     }
+    if (context.event === "target") return foxy.ui.dialog.show(dialogSpec(t, lastResult && !lastResult.canInsert ? t.previewOnly : t.title, target, input));
     if (context.event !== "translate") return {close: true};
-    lastResult = "";
+    lastResult = null;
     await foxy.editor.clearComposition();
     if (!input.trim()) return foxy.ui.dialog.show(dialogSpec(t, t.empty, target, input));
 
+    let result;
     try {
-      const result = await translateText(input, target, settings, t);
-      lastResult = result;
-      await foxy.editor.setComposition(result);
-      return foxy.ui.dialog.show(dialogSpec(t, findTarget(target).label + " · " + t.result, target, input));
+      result = await translateText(input, target, settings, t);
     } catch (error) {
-      lastResult = "";
       return foxy.ui.dialog.show(dialogSpec(t, format(t.failed, error.message || error), target, input));
     }
+    try {
+      await foxy.editor.setComposition(result);
+    } catch (_) {
+      lastResult = {text: result, target, canInsert: false};
+      return foxy.ui.dialog.show(dialogSpec(t, t.previewOnly, target, input));
+    }
+    lastResult = {text: result, target, canInsert: true};
+    return foxy.ui.dialog.show(dialogSpec(t, t.title, target, input));
   }
 });
