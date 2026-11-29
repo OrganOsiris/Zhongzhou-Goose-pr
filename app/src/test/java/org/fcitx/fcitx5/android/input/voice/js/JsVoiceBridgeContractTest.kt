@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -540,6 +541,7 @@ class JsVoiceBridgeContractTest {
         assertEquals(
             listOf(
                 "apiKey", "resourceId", "endpoint", "enableItn", "enablePunctuation",
+                "stripPunctuation", "stripCharacters",
                 "translationEnabled", "translationProvider", "translationTarget", "translationFallback",
             ),
             fields.map { it.key },
@@ -637,12 +639,12 @@ class JsVoiceBridgeContractTest {
             js, "start",
             """{"sampleRate":16000,"taskId":"t-d3"}""",
         )
-        val partialFrame = volcServerFrame("""{"result":{"text":"你好"}}""", final = false)
+        val partialFrame = volcServerFrame("""{"result":{"text":"你好！"}}""", final = false)
         val partial = runCallback(
             js, "onMessage",
             """{"socket":"socket-1","binaryBase64":"$partialFrame"}""",
         )
-        assertEquals("你好", actions(partial).first()["partial"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("你好！", actions(partial).first()["partial"]?.jsonPrimitive?.contentOrNull)
 
         // 终句只在 stop 之后才算 final：新脚本用 state.ending 区分「中间帧」与「服务端确认结束」。
         runCallback(js, "stop", """{"socket":"socket-1"}""")
@@ -651,8 +653,29 @@ class JsVoiceBridgeContractTest {
             js, "onMessage",
             """{"socket":"socket-1","binaryBase64":"$finalFrame"}""",
         )
-        assertEquals("你好世界。", actions(finished).first()["final"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("你好世界", actions(finished).first()["final"]?.jsonPrimitive?.contentOrNull)
         assertEquals(true, fieldValue(finished, "ended")?.booleanOrNull)
+    }
+
+    @Test
+    fun doubaoFinalPunctuationIsConfigurableAndOnlyStrippedBeforeTranslation() = withPlugin(doubaoFile) { js, harness ->
+        suspend fun finish(settings: String, text: String): String? {
+            runCallback(js, "start", settings)
+            runCallback(js, "stop", """{"socket":"socket-1"}""")
+            val frame = volcServerFrame("""{"result":{"text":${quote(text)}}}""", final = true)
+            val outcome = runCallback(js, "onMessage", """{"socket":"socket-1","binaryBase64":"$frame"}""")
+            assertEquals(true, fieldValue(outcome, "ended")?.booleanOrNull)
+            return fieldValue(outcome, "final")?.contentOrNull
+        }
+        assertEquals("你好！", finish("""{"stripPunctuation":"false"}""", "你好！"))
+        assertEquals("好。", finish("""{"stripCharacters":""}""", "好。"))
+        assertEquals("好🙂，再见。", finish("""{"stripCharacters":"🙂！"}""", "好🙂，再见。🙂！！"))
+        assertNull(finish("""{"translationEnabled":"true"}""", "？！"))
+        assertTrue(harness.serviceCalls.isEmpty())
+        harness.serviceResult = """{"translatedText":"Hello!"}"""
+        assertEquals("Hello!", finish("""{"translationEnabled":"true","translationTarget":"English"}""", "你，好！？"))
+        val translated = Json.parseToJsonElement(harness.serviceCalls.single().last()).jsonObject
+        assertEquals("你，好", translated.getValue("text").jsonPrimitive.content)
     }
 
     @Test
