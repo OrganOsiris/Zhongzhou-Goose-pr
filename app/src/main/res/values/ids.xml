@@ -4,4 +4,9 @@
     <item name="value_text" type="id" />
     <item name="recommendation_text" type="id" />
     <item name="button_layout_switch" type="id" />
+    <item name="layout_editor_preview_scroll" type="id" />
+    <item name="layout_editor_properties_scroll" type="id" />
+    <item name="layout_editor_coordinator" type="id" />
+    <item name="layout_editor_app_bar" type="id" />
+    <item name="layout_editor_top_bar" type="id" />
 </resources>

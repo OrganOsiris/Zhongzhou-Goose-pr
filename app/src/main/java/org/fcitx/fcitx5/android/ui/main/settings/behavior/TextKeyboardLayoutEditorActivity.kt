@@ -46,6 +46,7 @@ import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorKeyPosition
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.KeyboardCanvasOverlay
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.KeyboardEditorWorkspace
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.KeyboardEditorChrome
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.KeyboardKeyInspector
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.LayoutKeyOperations
 import com.google.android.material.tabs.TabLayout
@@ -350,6 +351,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
     private var pendingEditorSelection: Bundle? = null
     private var selectedLayoutKey: String? = null
     private var structureVisible = false
+    private var restoreStructurePanel = false
+    private var pendingWorkspaceScroll: IntArray? = null
     private var imeVisible = false
     private val inspector: KeyboardKeyInspector by lazy {
         KeyboardKeyInspector(this).apply {
@@ -449,11 +452,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         KeyboardEditorWorkspace(this, contextContainer, actionStrip, previewFrame, listContainer)
     }
     private val ui by lazy {
-        LinearLayout(this).apply {
+        KeyboardEditorChrome(this, toolbar, workspace).apply {
             setBackgroundColor(settingsColor(com.google.android.material.R.attr.colorSurfaceContainer))
-            orientation = LinearLayout.VERTICAL
-            addView(toolbar, LinearLayout.LayoutParams(matchParent, wrapContent))
-            addView(workspace, LinearLayout.LayoutParams(matchParent, 0, 1f))
         }
     }
 
@@ -959,6 +959,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreStructurePanel = savedInstanceState?.getBoolean(STATE_STRUCTURE_PANEL) == true
+        pendingWorkspaceScroll = savedInstanceState?.getIntArray(STATE_WORKSPACE_SCROLL)
         previewComposing = savedInstanceState?.getBoolean(STATE_PREVIEW_COMPOSING, false) ?: false
         inlineKeyResults.restoreState(savedInstanceState)
         pendingEditorSelection = savedInstanceState?.let { state -> Bundle().apply {
@@ -979,13 +981,15 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             }
         }
         setContentView(ui)
-        ViewCompat.setOnApplyWindowInsetsListener(ui) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(ui) { view, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
+            if (view.paddingTop != top) view.updatePadding(top = top)
             val shown = insets.isVisible(WindowInsetsCompat.Type.ime())
             if (imeVisible != shown) {
                 imeVisible = shown
                 updateEditingChrome()
             }
-            insets
+            WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.NONE).build()
         }
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -1038,8 +1042,12 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 }
             }
             pendingInlineKeyState = null
+            if (restoreStructurePanel) viewTabs.getTabAt(1)?.select()
+            restoreStructurePanel = false
             applyPendingEditorResults()
             run { val layoutName = currentLayout ?: return@run; previewManager.updatePreview(layoutName, resolvePreviewLabel(), fcitxConnection) }
+            workspace.restoreScrollPositions(pendingWorkspaceScroll)
+            pendingWorkspaceScroll = null
             maybePromptSwitchToFcitxIme()
 
             // Show toast to indicate current editing layout
@@ -1117,6 +1125,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         outState.putBoolean(STATE_EDITING_SPLIT, editingSplit)
         outState.putBoolean(STATE_PREVIEW_COMPOSING, previewComposing)
         outState.putString(STATE_LAYOUT_PROFILE, currentLayoutProfile)
+        outState.putBoolean(STATE_STRUCTURE_PANEL, structureVisible || restoreStructurePanel)
+        outState.putIntArray(STATE_WORKSPACE_SCROLL, pendingWorkspaceScroll ?: workspace.scrollPositions())
         pendingEditorResults.save(outState)
         if (!stateLoaded) {
             pendingEditorSelection?.let(outState::putAll)
@@ -4493,6 +4503,8 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         private const val STATE_EDITING_SPLIT = "editing_split"
         private const val STATE_PREVIEW_COMPOSING = "preview_composing"
         private const val STATE_LAYOUT_PROFILE = "layout_profile"
+        private const val STATE_STRUCTURE_PANEL = "layout_editor_structure_panel"
+        private const val STATE_WORKSPACE_SCROLL = "layout_editor_workspace_scroll"
 
         /** Draft snapshots live here, under noBackupFilesDir: transient, never worth backing up. */
         private const val DRAFT_SNAPSHOT_DIR = "layout-editor-drafts"
