@@ -680,8 +680,7 @@ class KeyEditorForm(
                 (longPressLabelEdit.first.getChildAt(0) as com.google.android.material.textfield.TextInputLayout).placeholderText =
                     getString(R.string.text_keyboard_layout_longpress_label_fallback_hint)
                 fieldsContainer.addView(labelEdit.first)
-                addDirectionalSwipeLabelEditors(keyData)
-                fieldsContainer.addView(longPressLabelEdit.first)
+                val (swipeUpLabelRow, swipeDownLabelRow) = createDirectionalSwipeLabelEditors(keyData)
                 if (!disableWeightEditing) {
                     val weightEdit = uiBuilder.createEditField(
                         getString(R.string.text_keyboard_layout_key_weight),
@@ -746,9 +745,9 @@ class KeyEditorForm(
                     }
                 ).forEach { fieldsContainer.addView(it) }
 
-                createMacroEditorButton(
-                    title = getString(R.string.text_keyboard_layout_macro_swipe_up_event),
-                    previewText = buildMacroPreview(swipeUpMacroSteps),
+                addMacroSwipeGroup(
+                    R.string.swipe_up, swipeUpLabelRow, R.string.text_keyboard_layout_macro_swipe_up_event,
+                    buildMacroPreview(swipeUpMacroSteps),
                     onClick = {
                         openMacroEditor(macroSwipeUpStepsData, getString(R.string.text_keyboard_layout_macro_swipe_up_event), SLOT_SWIPE_UP) { newSteps ->
                             val draft = buildDraftKeyData()
@@ -759,11 +758,11 @@ class KeyEditorForm(
                             updateActionButtonState()
                         }
                     }
-                ).forEach { fieldsContainer.addView(it) }
+                )
 
-                createMacroEditorButton(
-                    title = getString(R.string.text_keyboard_layout_macro_swipe_down_event),
-                    previewText = buildMacroPreview(swipeDownMacroSteps),
+                addMacroSwipeGroup(
+                    R.string.swipe_down, swipeDownLabelRow, R.string.text_keyboard_layout_macro_swipe_down_event,
+                    buildMacroPreview(swipeDownMacroSteps),
                     onClick = {
                         openMacroEditor(macroSwipeDownStepsData, getString(R.string.text_keyboard_layout_macro_swipe_down_event), SLOT_SWIPE_DOWN) { newSteps ->
                             val draft = buildDraftKeyData()
@@ -774,8 +773,9 @@ class KeyEditorForm(
                             updateActionButtonState()
                         }
                     }
-                ).forEach { fieldsContainer.addView(it) }
+                )
 
+                fieldsContainer.addView(longPressLabelEdit.first)
                 createMacroEditorButton(
                     title = getString(R.string.text_keyboard_layout_macro_longpress_event),
                     previewText = buildMacroPreview(longPressMacroSteps),
@@ -1378,6 +1378,12 @@ class KeyEditorForm(
     }
 
     private fun addDirectionalSwipeLabelEditors(keyData: Map<String, Any?>) {
+        val (up, down) = createDirectionalSwipeLabelEditors(keyData)
+        fieldsContainer.addView(up)
+        fieldsContainer.addView(down)
+    }
+
+    private fun createDirectionalSwipeLabelEditors(keyData: Map<String, Any?>): Pair<View, View> {
         val hasDirectionalLabel = keyData.containsKey("swipeUpLabel") || keyData.containsKey("swipeDownLabel")
         val legacyLabel = if (keyData["type"] == "MacroKey") {
             keyData["altLabel"] as? String
@@ -1398,8 +1404,7 @@ class KeyEditorForm(
         )
         nonMacroSwipeUpLabelEdit = up.second
         nonMacroSwipeDownLabelEdit = down.second
-        fieldsContainer.addView(up.first)
-        fieldsContainer.addView(down.first)
+        return up.first to down.first
     }
 
     private fun appendDirectionalSwipeLabels(draft: MutableMap<String, Any?>) {
@@ -1987,10 +1992,38 @@ class KeyEditorForm(
         }
     }
 
+    private fun addMacroSwipeGroup(direction: Int, label: View, event: Int, summary: String, onClick: () -> Unit) {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(4))
+            addView(TextView(this@KeyEditorForm).apply {
+                setText(direction)
+                setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall)
+                setTextColor(settingsColor(com.google.android.material.R.attr.colorOnSurface))
+                val arrow = context.getDrawable(if (direction == R.string.swipe_up) R.drawable.ic_baseline_arrow_upward_24 else R.drawable.ic_baseline_arrow_downward_24)?.mutate()
+                arrow?.setBounds(0, 0, dp(16), dp(16))
+                arrow?.setTint(currentTextColor)
+                setCompoundDrawablesRelative(arrow, null, null, null)
+                compoundDrawablePadding = dp(6)
+                gravity = Gravity.CENTER_VERTICAL
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            })
+            addView(label)
+            createMacroEditorButton(getString(event), summary, onClick, grouped = true).forEach { addView(it) }
+        }
+        val card = EditorUi.card(this, body).apply {
+            tag = 1
+            radius = dp(12).toFloat()
+            setCardBackgroundColor(settingsColor(com.google.android.material.R.attr.colorSurfaceContainer))
+        }
+        fieldsContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    }
+
     private fun createMacroEditorButton(
         title: String,
         previewText: String,
-        onClick: () -> Unit
+        onClick: () -> Unit,
+        grouped: Boolean = false
     ): List<View> {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1998,9 +2031,9 @@ class KeyEditorForm(
             minimumHeight = dp(48)
             tag = 1
             addView(TextView(this@KeyEditorForm).apply {
-                text = title
+                text = if (grouped) getString(R.string.layout_editor_actions) else title
                 textSize = 13f
-            }, LinearLayout.LayoutParams(dp(88), wrapContent))
+            }, LinearLayout.LayoutParams(if (grouped) wrapContent else dp(88), wrapContent))
             addView(TextView(this@KeyEditorForm).apply {
                 text = previewText
                 textSize = 13f

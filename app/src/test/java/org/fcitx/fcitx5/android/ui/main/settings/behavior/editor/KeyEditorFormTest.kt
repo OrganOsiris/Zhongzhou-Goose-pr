@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.ActivityResult
+import androidx.core.view.ViewCompat
 import androidx.core.view.descendants
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -76,14 +77,84 @@ class KeyEditorFormTest {
             "swipeUp" to R.string.text_keyboard_layout_macro_swipe_up_event,
             "swipeDown" to R.string.text_keyboard_layout_macro_swipe_down_event,
             "longPress" to R.string.text_keyboard_layout_macro_longpress_event)) {
-            val row = views.filterIsInstance<LinearLayout>().single {
-                it.childCount == 3 && (it.getChildAt(0) as? TextView)?.text == activity.getString(title)
-            }
+            val button = editEvent(form.view as ViewGroup, activity, title)
+            val row = button.parent as LinearLayout
             assertEquals(LinearLayout.HORIZONTAL, row.orientation)
-            assertEquals(activity.getString(R.string.edit), (row.getChildAt(2) as TextView).text)
-            row.getChildAt(2).performClick()
+            assertEquals(activity.getString(R.string.edit), button.text)
+            assertSame(button, row.getChildAt(2))
+            button.performClick()
             assertEquals(slot, launched?.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
         }
+    }
+
+    private fun editEvent(root: ViewGroup, activity: Activity, event: Int): TextView = root.descendants
+        .filterIsInstance<TextView>().single { it.contentDescription == "${activity.getString(event)} · ${activity.getString(R.string.edit)}" }
+
+    private fun swipeGroup(root: ViewGroup, activity: Activity, hint: Int, heading: Int): MaterialCardView {
+        val field = root.descendants.filterIsInstance<TextInputLayout>().single { it.hint == activity.getString(hint) }
+        assertNotNull(field.editText)
+        val card = generateSequence(field.parent as? View) { it.parent as? View }.filterIsInstance<MaterialCardView>().first()
+        assertTrue(card.descendants.filterIsInstance<TextView>().any {
+            it.text == activity.getString(heading) && ViewCompat.isAccessibilityHeading(it)
+        })
+        return card
+    }
+
+    @Test fun macroSwipeGroupsShowEmptyDirectionsAndRebindOnlyTheSelectedKeysValues() = page { activity ->
+        val inspector = KeyboardKeyInspector(activity)
+        activity.setContentView(inspector)
+        inspector.bind(EditorKeyPosition(0, 0), mapOf("type" to "MacroKey", "label" to "First"))
+        val up = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
+        val down = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        assertNotSame(up, down)
+        for (group in listOf(up, down)) {
+            assertTrue(group.descendants.filterIsInstance<TextInputLayout>().single().editText!!.text.isNullOrEmpty())
+            assertTrue(group.descendants.filterIsInstance<TextView>().any { it.text == activity.getString(R.string.text_keyboard_layout_macro_no_event) })
+        }
+        editEvent(up, activity, R.string.text_keyboard_layout_macro_swipe_up_event)
+        editEvent(down, activity, R.string.text_keyboard_layout_macro_swipe_down_event)
+
+        inspector.bind(EditorKeyPosition(1, 0), mapOf("type" to "MacroKey", "label" to "Second",
+            "swipeDownLabel" to "Only down", "swipeUp" to mapOf("macro" to listOf(mapOf("type" to "text", "text" to "onlyUp")))))
+        val nextUp = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
+        val nextDown = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        assertTrue(nextUp.descendants.filterIsInstance<TextInputLayout>().single().editText!!.text.isNullOrEmpty())
+        assertTrue(nextUp.descendants.filterIsInstance<TextView>().any { it.text.contains("onlyUp") })
+        assertEquals("Only down", nextDown.descendants.filterIsInstance<TextInputLayout>().single().editText!!.text.toString())
+        assertTrue(nextDown.descendants.filterIsInstance<TextView>().any { it.text == activity.getString(R.string.text_keyboard_layout_macro_no_event) })
+        assertFalse(inspector.descendants.any { it === up || it === down })
+    }
+
+    @Test fun editingGroupedSwipeMacrosKeepsBothLabelsAndRoutesPendingResultsAfterRecreation() = page { activity ->
+        fun steps(text: String) = arrayListOf<Map<*, *>>(mapOf("type" to "text", "text" to text))
+        fun result(text: String) = ActivityResult(Activity.RESULT_OK, Intent().putExtra(MacroEditorDialogFragment.EXTRA_MACRO_RESULT, steps(text)))
+        val args = options(mapOf("type" to "MacroKey", "label" to "M", "tap" to mapOf("macro" to steps("tap")),
+            "longPress" to mapOf("macro" to steps("hold")), "swipeUp" to mapOf("macro" to steps("firstUp")),
+            "swipeDown" to mapOf("macro" to steps("firstDown")), "swipeUpLabel" to "Up label", "swipeDownLabel" to "Down label"))
+        var launched: Intent? = null
+        val form = KeyEditorForm(activity, args, launchMacro = { launched = it })
+        activity.setContentView(form.view)
+        field(form, activity.getString(R.string.text_keyboard_layout_swipe_up_label)).setText("New up label")
+        val up = swipeGroup(form.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
+        assertTrue(editEvent(up, activity, R.string.text_keyboard_layout_macro_swipe_up_event).performClick())
+        assertEquals("swipeUp", launched!!.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
+        form.acceptMacroResult(result("changedUp"))
+        val down = swipeGroup(form.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        assertTrue(editEvent(down, activity, R.string.text_keyboard_layout_macro_swipe_down_event).performClick())
+        assertEquals("swipeDown", launched!!.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
+        val recreated = KeyEditorForm(activity, args, Bundle().also(form::saveState))
+        activity.setContentView(recreated.view)
+        recreated.acceptMacroResult(result("changedDn"))
+        val saved = recreated.validatedDraft(false)!!
+        assertEquals("New up label", saved["swipeUpLabel"])
+        assertEquals("Down label", saved["swipeDownLabel"])
+        for ((slot, text) in mapOf("tap" to "tap", "longPress" to "hold", "swipeUp" to "changedUp", "swipeDown" to "changedDn")) {
+            assertEquals(steps(text), (saved[slot] as Map<*, *>)["macro"])
+        }
+        val restoredUp = swipeGroup(recreated.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
+        val restoredDown = swipeGroup(recreated.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        assertTrue(restoredUp.descendants.filterIsInstance<TextView>().any { it.text.contains("changedUp") })
+        assertTrue(restoredDown.descendants.filterIsInstance<TextView>().any { it.text.contains("changedDn") })
     }
 
     @Test fun everyKeyTypeKeepsGeometryAndColorThroughTheSharedForm() = page { activity ->
