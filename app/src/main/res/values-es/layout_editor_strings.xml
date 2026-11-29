@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">Descartar</string>
     <string name="layout_editor_continue">Seguir editando</string>
     <string name="layout_editor_copy_key">Duplicar tecla</string>
+    <string name="layout_editor_swap_key_swipes">Intercambiar acciones y etiquetas de deslizamiento hacia arriba y abajo</string>
+    <string name="layout_editor_swap_row_swipes">Intercambiar en esta fila las acciones y etiquetas de deslizamiento hacia arriba y abajo</string>
     <string name="layout_editor_delete_key">Eliminar tecla</string>
     <string name="layout_editor_move_left">Mover a la izquierda</string>
     <string name="layout_editor_move_right">Mover a la derecha</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">Esquema de entrada</string>
     <string name="layout_editor_move_row">Mover fila</string>
     <string name="layout_editor_key_menu">Acciones de tecla</string>
+    <string name="layout_editor_row_menu">Acciones de fila</string>
     <string name="layout_editor_delete_row">Eliminar fila</string>
     <string name="layout_editor_row_title">Fila %1$d</string>
 </resources>

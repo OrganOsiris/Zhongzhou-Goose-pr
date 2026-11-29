@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">変更を破棄</string>
     <string name="layout_editor_continue">編集を続ける</string>
     <string name="layout_editor_copy_key">キーを複製</string>
+    <string name="layout_editor_swap_key_swipes">上下スワイプの動作と補助ラベルを入れ替え</string>
+    <string name="layout_editor_swap_row_swipes">この行の上下スワイプの動作と補助ラベルを入れ替え</string>
     <string name="layout_editor_delete_key">キーを削除</string>
     <string name="layout_editor_move_left">左へ移動</string>
     <string name="layout_editor_move_right">右へ移動</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">入力スキーマ</string>
     <string name="layout_editor_move_row">行を移動</string>
     <string name="layout_editor_key_menu">キーの操作</string>
+    <string name="layout_editor_row_menu">行の操作</string>
     <string name="layout_editor_delete_row">行を削除</string>
     <string name="layout_editor_row_title">%1$d 行目</string>
 </resources>

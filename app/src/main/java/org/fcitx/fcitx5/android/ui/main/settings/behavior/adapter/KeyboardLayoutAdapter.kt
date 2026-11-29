@@ -83,6 +83,8 @@ class KeyboardLayoutAdapter(
         /** Called when the add row button is clicked */
         fun onEditRowClick(rowIndex: Int)
 
+        fun onRowMenuClick(rowIndex: Int, anchor: View) = onEditRowClick(rowIndex)
+
         fun onMoveRowUpClick(rowIndex: Int)
 
         fun onMoveRowDownClick(rowIndex: Int)
@@ -190,7 +192,7 @@ class KeyboardLayoutAdapter(
         val addKeyButton = EditorUi.icon(context, R.drawable.ic_baseline_plus_24, R.string.text_keyboard_layout_add_key) { }
         val moveUpButton = EditorUi.icon(context, R.drawable.ic_baseline_arrow_upward_24, R.string.text_keyboard_layout_move_row_up) { }
         val moveDownButton = EditorUi.icon(context, R.drawable.ic_baseline_arrow_downward_24, R.string.text_keyboard_layout_move_row_down) { }
-        val editRowButton = EditorUi.icon(context, R.drawable.ic_baseline_more_horiz_24, R.string.layout_editor_row_settings) { }
+        val editRowButton = EditorUi.icon(context, R.drawable.ic_baseline_more_horiz_24, R.string.layout_editor_row_menu) { }
         header.addView(dragHandle)
         header.addView(rowLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(moveUpButton)
@@ -250,10 +252,13 @@ class KeyboardLayoutAdapter(
      * Called only once during creation, uses bindingAdapterPosition to get current position dynamically.
      */
     private fun setupRowViewHolder(holder: RowViewHolder) {
-        holder.editButton.setOnClickListener {
-            holder.bindingAdapterPosition.takeIf { it in rows.indices }?.let(listener::onEditRowClick)
+        holder.editButton.setOnClickListener { anchor ->
+            holder.bindingAdapterPosition.takeIf { it in rows.indices }?.let { listener.onRowMenuClick(it, anchor) }
         }
         holder.dragHandle.setOnClickListener {
+            holder.bindingAdapterPosition.takeIf { it in rows.indices }?.let(listener::onEditRowClick)
+        }
+        holder.rowLabel.setOnClickListener {
             holder.bindingAdapterPosition.takeIf { it in rows.indices }?.let(listener::onEditRowClick)
         }
         holder.addKeyButton.setOnClickListener {
@@ -304,6 +309,7 @@ class KeyboardLayoutAdapter(
     }
 
     private fun bindRowActions(holder: RowViewHolder, position: Int) {
+        holder.editButton.contentDescription = "${holder.rowLabel.text} · ${context.getString(R.string.layout_editor_row_menu)}"
         holder.moveUpButton.visibility = if (position > 0) View.VISIBLE else View.GONE
         holder.moveDownButton.visibility = if (position < rows.lastIndex) View.VISIBLE else View.GONE
     }

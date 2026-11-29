@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">변경 사항 버리기</string>
     <string name="layout_editor_continue">계속 편집</string>
     <string name="layout_editor_copy_key">키 복제</string>
+    <string name="layout_editor_swap_key_swipes">위·아래 스와이프 동작과 보조 레이블 맞바꾸기</string>
+    <string name="layout_editor_swap_row_swipes">이 행의 위·아래 스와이프 동작과 보조 레이블 맞바꾸기</string>
     <string name="layout_editor_delete_key">키 삭제</string>
     <string name="layout_editor_move_left">왼쪽으로 이동</string>
     <string name="layout_editor_move_right">오른쪽으로 이동</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">입력 스키마</string>
     <string name="layout_editor_move_row">행 이동</string>
     <string name="layout_editor_key_menu">키 작업</string>
+    <string name="layout_editor_row_menu">행 작업</string>
     <string name="layout_editor_delete_row">행 삭제</string>
     <string name="layout_editor_row_title">%1$d행</string>
 </resources>

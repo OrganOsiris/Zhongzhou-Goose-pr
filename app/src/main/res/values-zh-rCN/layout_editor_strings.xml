@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">放弃修改</string>
     <string name="layout_editor_continue">继续编辑</string>
     <string name="layout_editor_copy_key">复制按键</string>
+    <string name="layout_editor_swap_key_swipes">互换上滑和下滑的动作与副标签</string>
+    <string name="layout_editor_swap_row_swipes">整行互换上滑和下滑的动作与副标签</string>
     <string name="layout_editor_delete_key">删除按键</string>
     <string name="layout_editor_move_left">向左移动</string>
     <string name="layout_editor_move_right">向右移动</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">输入方案</string>
     <string name="layout_editor_move_row">移动整行</string>
     <string name="layout_editor_key_menu">按键操作</string>
+    <string name="layout_editor_row_menu">整行操作</string>
     <string name="layout_editor_delete_row">删除整行</string>
     <string name="layout_editor_row_title">第 %1$d 行</string>
 </resources>

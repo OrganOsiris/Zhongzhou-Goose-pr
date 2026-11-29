@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">Отбросить изменения</string>
     <string name="layout_editor_continue">Продолжить</string>
     <string name="layout_editor_copy_key">Дублировать клавишу</string>
+    <string name="layout_editor_swap_key_swipes">Поменять местами действия и подписи свайпов вверх и вниз</string>
+    <string name="layout_editor_swap_row_swipes">Поменять местами действия и подписи свайпов вверх и вниз для всего ряда</string>
     <string name="layout_editor_delete_key">Удалить клавишу</string>
     <string name="layout_editor_move_left">Сдвинуть влево</string>
     <string name="layout_editor_move_right">Сдвинуть вправо</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">Схема ввода</string>
     <string name="layout_editor_move_row">Переместить ряд</string>
     <string name="layout_editor_key_menu">Действия с клавишей</string>
+    <string name="layout_editor_row_menu">Действия с рядом</string>
     <string name="layout_editor_delete_row">Удалить ряд</string>
     <string name="layout_editor_row_title">Ряд %1$d</string>
 </resources>

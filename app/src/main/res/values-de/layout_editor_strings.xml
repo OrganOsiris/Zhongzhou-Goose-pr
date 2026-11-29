@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">Verwerfen</string>
     <string name="layout_editor_continue">Weiter bearbeiten</string>
     <string name="layout_editor_copy_key">Taste duplizieren</string>
+    <string name="layout_editor_swap_key_swipes">Wischaktionen und Beschriftungen für oben und unten tauschen</string>
+    <string name="layout_editor_swap_row_swipes">Wischaktionen und Beschriftungen für oben und unten in dieser Zeile tauschen</string>
     <string name="layout_editor_delete_key">Taste löschen</string>
     <string name="layout_editor_move_left">Nach links</string>
     <string name="layout_editor_move_right">Nach rechts</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">Eingabeschema</string>
     <string name="layout_editor_move_row">Zeile verschieben</string>
     <string name="layout_editor_key_menu">Tastenaktionen</string>
+    <string name="layout_editor_row_menu">Zeilenaktionen</string>
     <string name="layout_editor_delete_row">Zeile löschen</string>
     <string name="layout_editor_row_title">Zeile %1$d</string>
 </resources>

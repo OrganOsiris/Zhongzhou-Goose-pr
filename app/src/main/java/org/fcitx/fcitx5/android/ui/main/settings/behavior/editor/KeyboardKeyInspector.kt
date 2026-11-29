@@ -7,6 +7,7 @@ import android.os.Bundle
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyEditorForm
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.dialog.KeyEditorResultHost
 import android.view.Gravity
+import android.view.Menu
 import androidx.appcompat.widget.PopupMenu
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -19,6 +20,8 @@ internal class KeyboardKeyInspector(context: Context) : LinearLayout(context) {
     var onDone: () -> Unit = {}
     var onCancel: () -> Unit = {}
     var onCopy: () -> Unit = {}
+    var canSwapSwipes: () -> Boolean = { false }
+    var onSwapSwipes: () -> Unit = {}
     var onDelete: () -> Unit = {}
     var onRowSettings: () -> Unit = {}
     var onStepMove: (Int) -> Unit = {}
@@ -43,6 +46,10 @@ internal class KeyboardKeyInspector(context: Context) : LinearLayout(context) {
             menu.add(R.string.layout_editor_move_left).setOnMenuItemClickListener { if (validate()) onStepMove(-1); true }
             menu.add(R.string.layout_editor_move_right).setOnMenuItemClickListener { if (validate()) onStepMove(1); true }
             menu.add(R.string.layout_editor_copy_key).setOnMenuItemClickListener { if (validate()) onCopy(); true }
+            menu.add(Menu.NONE, R.string.layout_editor_swap_key_swipes, Menu.NONE, R.string.layout_editor_swap_key_swipes).apply {
+                isEnabled = canSwapSwipes()
+                setOnMenuItemClickListener { if (validate()) onSwapSwipes(); true }
+            }
             menu.add(R.string.layout_editor_delete_key).setOnMenuItemClickListener { onDelete(); true }
             menu.add(R.string.layout_editor_row_settings).setOnMenuItemClickListener { if (validate()) onRowSettings(); true }
             menu.add(R.string.layout_editor_discard).setOnMenuItemClickListener { onCancel(); true }

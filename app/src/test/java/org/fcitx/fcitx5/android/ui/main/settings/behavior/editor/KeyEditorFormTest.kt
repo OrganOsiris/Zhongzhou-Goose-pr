@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.ActivityResult
 import androidx.core.view.descendants
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputLayout
@@ -132,6 +134,38 @@ class KeyEditorFormTest {
             assertEquals("Opening $key published $drafts", 0, changes)
         }
         assertEquals(0, changes)
+    }
+
+    @Test fun rowOverflowAndTitleRouteToDifferentActionsOnTheBoundRow() = page { activity ->
+        val callbacks = mutableListOf<String>()
+        var menuAnchor: View? = null
+        val listener = object : KeyboardLayoutAdapter.Listener by NoOpListener {
+            override fun onRowMenuClick(rowIndex: Int, anchor: View) {
+                menuAnchor = anchor
+                callbacks.add("menu:$rowIndex")
+            }
+
+            override fun onEditRowClick(rowIndex: Int) {
+                callbacks.add("settings:$rowIndex")
+            }
+        }
+        val rows = listOf("a", "b").map { mutableListOf(mutableMapOf<String, Any?>("type" to "AlphabetKey", "main" to it)) }
+        val recycler = RecyclerView(activity).apply {
+            layoutManager = LinearLayoutManager(activity)
+            adapter = KeyboardLayoutAdapter(activity, rows, listener)
+        }
+        activity.setContentView(recycler)
+        recycler.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY))
+        recycler.layout(0, 0, 1080, 1600)
+        val holder = recycler.findViewHolderForAdapterPosition(1) as KeyboardLayoutAdapter.RowViewHolder
+        val rowActions = activity.getString(R.string.layout_editor_row_menu)
+        assertEquals("${holder.rowLabel.text} · $rowActions", holder.editButton.contentDescription)
+        holder.editButton.performClick()
+        assertSame(holder.editButton, menuAnchor)
+        holder.rowLabel.performClick()
+        holder.dragHandle.performClick()
+        assertEquals(listOf("menu:1", "settings:1", "settings:1"), callbacks)
     }
 
     @Test fun structureCellsKeepEqualWidthsForLettersAndLongLabelsAfterRebinding() = page { activity ->

@@ -50,6 +50,8 @@
     <string name="layout_editor_discard">Discard</string>
     <string name="layout_editor_continue">Keep editing</string>
     <string name="layout_editor_copy_key">Duplicate key</string>
+    <string name="layout_editor_swap_key_swipes">Swap swipe-up/down actions and labels</string>
+    <string name="layout_editor_swap_row_swipes">Swap swipe-up/down actions and labels for this row</string>
     <string name="layout_editor_delete_key">Delete key</string>
     <string name="layout_editor_move_left">Move left</string>
     <string name="layout_editor_move_right">Move right</string>
@@ -58,6 +60,7 @@
     <string name="layout_editor_schema_select">Input schema</string>
     <string name="layout_editor_move_row">Move row</string>
     <string name="layout_editor_key_menu">Key actions</string>
+    <string name="layout_editor_row_menu">Row actions</string>
     <string name="layout_editor_delete_row">Delete row</string>
     <string name="layout_editor_row_title">Row %1$d</string>
 </resources>

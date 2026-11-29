@@ -369,6 +369,10 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             onDone = { if (finishInlineEdit()) clearKeySelection() }
             onCancel = { cancelInlineEdit() }
             onCopy = { duplicateSelectedKey() }
+            canSwapSwipes = {
+                selectedKeyData()?.let { LayoutKeyOperations.canSwapSwipeDirections(it, legacySwipeTargetsUp()) } == true
+            }
+            onSwapSwipes = { swapSelectedKeySwipes() }
             onDelete = { deleteSelectedKey() }
             onRowSettings = { selectedKey?.let { openRowSettings(it.row) } }
             onStepMove = { delta ->
@@ -468,6 +472,15 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         val key = currentRowsRef.getOrNull(position.row)?.getOrNull(position.key) ?: return false
         selectedKey = position
         selectedLayoutKey = currentEditingLayoutKey()
+        bindKeyInspector(position, key, formState)
+        canvasOverlay.selected = position
+        updateEditingChrome()
+        viewTabs.getTabAt(0)?.select()
+        if (reveal) workspace.revealProperties(inspector)
+        return true
+    }
+
+    private fun bindKeyInspector(position: EditorKeyPosition, key: Map<String, Any?>, formState: Bundle? = null) {
         val options = Intent().apply {
             putExtra(KeyEditorActivity.EXTRA_LAYOUT_NAME, currentLayout)
             putExtra(KeyEditorActivity.EXTRA_IS_EDITING_SUBMODE_LAYOUT, selectedLayoutKey != currentLayout)
@@ -478,11 +491,23 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             putStringArrayListExtra(KeyEditorActivity.EXTRA_AVAILABLE_LAYOUT_TARGETS, ArrayList(entries.keys.sorted()))
         }
         inspector.bind(position, key, options, formState)
-        canvasOverlay.selected = position
-        updateEditingChrome()
-        viewTabs.getTabAt(0)?.select()
-        if (reveal) workspace.revealProperties(inspector)
-        return true
+    }
+
+    private fun legacySwipeTargetsUp() = LayoutJsonUtils.legacySwipeTargetsUpFromSettings(
+        AppPrefs.getInstance().keyboard.swipeSymbolDirection.getValue(), ThemeManager.prefs.punctuationPosition.getValue()
+    )
+
+    private fun selectedKeyData(): Map<String, Any?>? {
+        val position = selectedKey ?: return null
+        return selectedLayoutKey?.let(entries::get)?.getOrNull(position.row)?.getOrNull(position.key)
+    }
+
+    private fun swapSelectedKeySwipes() {
+        val position = selectedKey ?: return
+        val draft = selectedKeyData()?.let(::copyKeyData) ?: return
+        if (!LayoutKeyOperations.swapSwipeDirections(draft, legacySwipeTargetsUp())) return
+        inspector.onDraft(draft)
+        bindKeyInspector(position, draft)
     }
 
     private fun finishInlineEdit(): Boolean {
@@ -2200,6 +2225,10 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     openRowSettings(rowIndex)
                 }
 
+                override fun onRowMenuClick(rowIndex: Int, anchor: View) {
+                    showRowMenu(rowIndex, anchor)
+                }
+
                 override fun onMoveRowUpClick(rowIndex: Int) {
                     moveRowBy(rowIndex, -1)
                 }
@@ -2488,6 +2517,33 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         }
         pendingEditorResults.begin(LayoutEditorResultStore.Channel.KEY, currentLayoutProfile, editingLayoutKey, launchIntent)
         keyEditorLauncher.launch(launchIntent)
+    }
+
+    private fun showRowMenu(rowIndex: Int, anchor: View) {
+        val row = currentRowsRef.getOrNull(rowIndex) ?: return
+        val layoutKey = currentEditingLayoutKey() ?: return
+        fun currentIndex() = if (layoutKey == currentEditingLayoutKey()) currentRowsRef.indexOfFirst { it === row } else -1
+        val targetsUp = legacySwipeTargetsUp()
+        PopupMenu(this, anchor).apply {
+            menu.add(Menu.NONE, R.string.layout_editor_row_settings, Menu.NONE, R.string.layout_editor_row_settings).setOnMenuItemClickListener {
+                currentIndex().takeIf { it >= 0 }?.let(::openRowSettings)
+                true
+            }
+            menu.add(Menu.NONE, R.string.layout_editor_swap_row_swipes, Menu.NONE, R.string.layout_editor_swap_row_swipes).apply {
+                isEnabled = row.any { LayoutKeyOperations.canSwapSwipeDirections(it, targetsUp) }
+                setOnMenuItemClickListener {
+                    val index = currentIndex()
+                    if (index >= 0 && finishInlineEdit() && LayoutKeyOperations.swapRowSwipeDirections(row, targetsUp)) {
+                        clearKeySelection()
+                        rowsAdapter?.notifyRowChanged(index)
+                        currentLayout?.let { previewManager.updatePreview(it, resolvePreviewLabel(), fcitxConnection) }
+                        canvasOverlay.refresh()
+                        updateSaveButtonState()
+                    }
+                    true
+                }
+            }
+        }.show()
     }
 
     private fun openRowSettings(rowIndex: Int) {

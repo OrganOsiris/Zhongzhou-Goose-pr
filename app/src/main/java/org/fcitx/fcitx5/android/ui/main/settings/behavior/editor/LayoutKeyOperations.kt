@@ -1,10 +1,15 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.main.settings.behavior.editor
 
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.utils.LayoutJsonUtils
+
 internal data class EditorKeyPosition(val row: Int, val key: Int)
 
 internal object LayoutKeyOperations {
     private const val SPLIT_ROW_DISABLED = "splitRowDisabled"
+    private val directionalSwipeTypes = setOf(
+        "MacroKey", "CapsKey", "LayoutSwitchKey", "SymbolKey", "ReturnKey", "BackspaceKey", "StickyModifierKey"
+    )
 
     fun isSplitRowDisabled(row: List<Map<String, Any?>>): Boolean =
         row.firstOrNull()?.get(SPLIT_ROW_DISABLED) == true
@@ -60,5 +65,68 @@ internal object LayoutKeyOperations {
             key.remove("splitAfter")
             if (after == index && index < row.lastIndex) key["splitAfter"] = true
         }
+    }
+
+    fun canSwapSwipeDirections(key: Map<String, Any?>, legacyTargetIsUp: Boolean): Boolean =
+        swappedSwipeKey(key, legacyTargetIsUp) != null
+
+    fun swapSwipeDirections(key: MutableMap<String, Any?>, legacyTargetIsUp: Boolean): Boolean {
+        val swapped = swappedSwipeKey(key, legacyTargetIsUp) ?: return false
+        key.keys.retainAll(swapped.keys)
+        key.putAll(swapped)
+        return true
+    }
+
+    fun swapRowSwipeDirections(row: List<MutableMap<String, Any?>>, legacyTargetIsUp: Boolean): Boolean {
+        var changed = false
+        for (key in row) if (swapSwipeDirections(key, legacyTargetIsUp)) changed = true
+        return changed
+    }
+
+    private fun swappedSwipeKey(key: Map<String, Any?>, legacyTargetIsUp: Boolean): Map<String, Any?>? {
+        val type = key["type"] as? String ?: return null
+        val swapped = swappedSwipeFields(key, type, legacyTargetIsUp)
+        val rawOverride = key["composeOverride"] as? Map<*, *> ?: return swapped
+        if (!rawOverride.keys.all { it is String }) return swapped
+        @Suppress("UNCHECKED_CAST")
+        val override = rawOverride as Map<String, Any?>
+        val overrideType = if ("type" in override) override["type"] as? String else type
+        val swappedOverride = swappedSwipeFields(override, overrideType, legacyTargetIsUp) ?: return swapped
+        return (swapped ?: key.toMutableMap()).apply { this["composeOverride"] = swappedOverride }
+    }
+
+    private fun swappedSwipeFields(key: Map<String, Any?>, type: String?, legacyTargetIsUp: Boolean): MutableMap<String, Any?>? {
+        if (type !in directionalSwipeTypes) return null
+        val legacyLabel = if (type == "MacroKey") "altLabel" else "swipeLabel"
+        val upAction = "swipeUp" in key
+        val downAction = "swipeDown" in key
+        val upLabel = "swipeUpLabel" in key
+        val downLabel = "swipeDownLabel" in key
+        val legacyUp = if (upAction || downAction || upLabel || downLabel) {
+            LayoutJsonUtils.legacySwipeTargetsUp(upAction, downAction, upLabel, downLabel)
+        } else legacyTargetIsUp
+
+        fun hasMacro(field: String) = ((key[field] as? Map<*, *>)?.get("macro") as? List<*>)?.isNotEmpty() == true
+        fun hasLabel(field: String) = !(key[field] as? String).isNullOrBlank()
+        fun changes(up: String, down: String, legacy: String, configured: (String) -> Boolean): Boolean {
+            if (up !in key && down !in key) return configured(legacy)
+            return key[up].takeIf { configured(up) } != key[down].takeIf { configured(down) }
+        }
+        if (!changes("swipeUp", "swipeDown", "swipe", ::hasMacro) &&
+            !changes("swipeUpLabel", "swipeDownLabel", legacyLabel, ::hasLabel)
+        ) return null
+
+        val swapped = key.toMutableMap()
+        fun swap(up: String, down: String, legacy: String, hasLegacy: Boolean) {
+            if (up in key || down in key) {
+                if (down in key) swapped[up] = key[down] else swapped.remove(up)
+                if (up in key) swapped[down] = key[up] else swapped.remove(down)
+            } else if (hasLegacy) {
+                swapped[if (legacyUp) down else up] = swapped.remove(legacy)
+            }
+        }
+        swap("swipeUp", "swipeDown", "swipe", hasMacro("swipe"))
+        swap("swipeUpLabel", "swipeDownLabel", legacyLabel, hasLabel(legacyLabel))
+        return swapped
     }
 }
