@@ -12,6 +12,11 @@ import java.io.File
 class JsAppProtocolsTest {
     private val script = File("src/main/assets/bundled/js-apps/llm-assistant.js").readText()
     private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
+    private fun findControl(node: JsonElement, id: String): JsonObject? = when (node) {
+        is JsonObject -> if (node.text("id") == id) node else node.values.firstNotNullOfOrNull { findControl(it, id) }
+        is JsonArray -> node.firstNotNullOfOrNull { findControl(it, id) }
+        else -> null
+    }
     private val messagesReply = """{"type":"message","stop_reason":"end_turn","content":[
         {"type":"thinking","thinking":"hidden"},{"type":"text","text":"Hello"},
         {"type":"tool_use","name":"ignored","text":"not output"},{"type":"text","text":" world"}]}"""
@@ -25,6 +30,7 @@ class JsAppProtocolsTest {
         protocol: String,
         val provider: String = "custom",
         extra: Map<String, String> = emptyMap(),
+        val credentialAliases: List<String> = listOf("${provider}Key"),
     ) : AutoCloseable {
         val js = JsVoiceRuntime.create()
         val requests = mutableListOf<JsonObject>()
@@ -34,7 +40,7 @@ class JsAppProtocolsTest {
         val settings = mapOf("defaultProvider" to provider, "${provider}Protocol" to protocol,
             "${provider}Url" to "https://relay.example/api/v1/", "${provider}Model" to "model-x",
             "${provider}MaxTokens" to "2048") + extra
-        suspend fun initialize() {
+        suspend fun initialize(): JsonObject {
             JsVoiceStubNatives.install(js, "zh-CN")
             installJsAppDelay(js) {}
             js.function("__n_appEditor") { args ->
@@ -49,13 +55,13 @@ class JsAppProtocolsTest {
                 buildJsonObject { put("status", code); put("ok", code in 200..299); put("body", body) }.toString()
             }
             JsVoiceRuntime.initialize(js, JsVoicePrelude.SOURCE + "\n" + script)
-            invoke("open")
+            return invoke("open")
         }
         suspend fun invoke(event: String, purpose: String = "polish", input: String = "你好\n\"quoted\""): JsonObject {
             val context = buildJsonObject {
                 put("appId", "llm_assistant"); put("event", event)
                 put("settings", buildJsonObject { settings.forEach { (key, value) -> put(key, value) } })
-                put("configuredSecrets", buildJsonArray { add("${provider}Key") })
+                put("configuredSecrets", buildJsonArray { credentialAliases.forEach { add(it) } })
                 put("values", buildJsonObject { put("input", input); put("provider", provider); put("purpose", purpose) })
             }
             val outcome = JsVoiceInvoker.call({ js.evaluate<String>(it) }, "app", context.toString(), 5000)
@@ -65,6 +71,103 @@ class JsAppProtocolsTest {
         fun body(index: Int = 0) = json(requests[index].text("body"))
         fun assertNoOutput() { assertFalse(editor.any { it.first in setOf("setComposition", "commit") }) }
         override fun close() { js.close() }
+    }
+
+    @Test fun namedTwentiethSlotShowsInPanelAndUsesOnlyItsOwnEndpointModelAndCredential() = runBlocking {
+        Harness("responses", "custom20", mapOf(
+            "custom20Name" to "终点网关", "custom20Url" to "https://twentieth.example/proxy/v1", "custom20Model" to "twentieth-model",
+            "custom1Name" to "备用网关", "custom1Url" to "https://other.example/v1", "custom1Model" to "other-model",
+            "custom2Name" to "  ", "custom2Url" to "https://unnamed.example/v1", "custom2Model" to "unused"
+        ), listOf("custom1Key", "custom2Key", "custom20Key")).use { h ->
+            val picker = requireNotNull(findControl(h.initialize(), "provider"))
+            val choices = picker.getValue("options").jsonArray.associate { it.jsonObject.text("value") to it.jsonObject.text("label") }
+            assertEquals("custom20", picker.text("value"))
+            assertTrue(choices.getValue("custom20").contains("终点网关"))
+            assertTrue(choices.getValue("custom1").contains("备用网关"))
+            assertFalse(choices.containsKey("custom2"))
+            assertTrue("Opening the picker must not probe any service", h.requests.isEmpty())
+            h.replies += 200 to responsesReply
+            h.invoke("send")
+            val request = h.requests.single()
+            assertEquals("https://twentieth.example/proxy/v1/responses", request.text("url"))
+            assertEquals("custom20Key", request.text("credential"))
+            assertEquals("twentieth-model", h.body().text("model"))
+            assertEquals("setComposition" to "Hello world", h.editor.last())
+            assertFalse(h.editor.any { it.first == "commit" })
+            h.invoke("confirm")
+            assertEquals(listOf("commit" to "Hello world"), h.editor.filter { it.first == "commit" })
+            assertEquals(1, h.requests.size)
+        }
+    }
+
+    @Test fun aSelectedNamedSlotNeverBorrowsAnotherSlotsCredential() = runBlocking {
+        Harness("chat", "custom20", mapOf("custom20Name" to "待配置网关", "custom1Name" to "备用网关",
+            "custom1Url" to "https://other.example/v1", "custom1Model" to "other-model"), listOf("custom1Key")).use { h ->
+            h.initialize()
+            assertTrue(h.invoke("send").containsKey("layout"))
+            assertTrue("Selecting a slot without its own credential must not send a request", h.requests.isEmpty())
+            h.assertNoOutput()
+        }
+    }
+
+    @Test fun aHiddenSlotIdIsNotReinterpretedAsAnotherServicesDisplayName() = runBlocking {
+        Harness("chat", "custom20", mapOf("custom20Name" to "", "custom1Name" to "custom20",
+            "custom1Url" to "https://other.example/v1", "custom1Model" to "other-model"), listOf("custom1Key")).use { harness ->
+            harness.initialize()
+            for (event in listOf("send", "confirm")) {
+                val panel = harness.invoke(event)
+                assertTrue(panel.toString().contains("重新选择服务"))
+            }
+            assertTrue(harness.requests.isEmpty())
+            harness.assertNoOutput()
+        }
+    }
+
+    @Test fun staleUnnamedSlotCannotSendOrConfirmThroughAnAvailableFallback() = runBlocking {
+        Harness("chat", "custom20", mapOf(
+            "custom20Name" to "", "deepseekUrl" to "https://fallback.example/v1", "deepseekModel" to "available-model"
+        ), listOf("custom20Key", "deepseekKey")).use { h ->
+            val picker = requireNotNull(findControl(h.initialize(), "provider"))
+            assertEquals("deepseek", picker.text("value"))
+            assertFalse(picker.getValue("options").jsonArray.any { it.jsonObject.text("value") == "custom20" })
+            for (event in listOf("send", "confirm")) {
+                assertTrue("$event must keep the panel available for reselection", h.invoke(event).containsKey("layout"))
+                assertTrue("A stale custom20 value must not route $event to another endpoint", h.requests.isEmpty())
+                h.assertNoOutput()
+            }
+        }
+    }
+
+    @Test fun plainTextIsOptInAndTheConfirmedTextAlwaysMatchesThePreview() = runBlocking {
+        val code = "val snake_case = 2 * 3"
+        val literal = "# keep this comment\n1. literal numbered row"
+        val markdown = "# 小结\n\n**保留正文**\n\n```kotlin\n$code\n```\n\n```text\n$literal\n```"
+        val reply = buildJsonObject {
+            put("choices", buildJsonArray { add(buildJsonObject { put("message", buildJsonObject { put("content", markdown) }) }) })
+        }.toString()
+        for (setting in listOf(null, "false", "true")) Harness("chat", extra = setting?.let { mapOf("plainTextOutput" to it) }.orEmpty()).use { h ->
+            h.initialize()
+            h.replies += 200 to reply
+            h.invoke("send")
+            val preview = h.editor.single { it.first == "setComposition" }.second
+            if (setting == "true") {
+                assertEquals(listOf("小结", "保留正文", code) + literal.lines(), preview.lines().filter { it.isNotBlank() })
+            } else assertEquals(markdown, preview)
+            assertFalse(h.editor.any { it.first == "commit" })
+            h.invoke("confirm")
+            assertEquals(listOf("commit" to preview), h.editor.filter { it.first == "commit" })
+            assertEquals(1, h.requests.size)
+        }
+    }
+
+    @Test fun repeatedServiceNamesRemainDistinctInThePicker() = runBlocking {
+        Harness("chat", "custom20", mapOf("custom20Name" to "工作", "custom1Name" to "工作")).use { harness ->
+            val picker = requireNotNull(findControl(harness.initialize(), "provider"))
+            val labels = picker.getValue("options").jsonArray.associate { it.jsonObject.text("value") to it.jsonObject.text("label") }
+            assertEquals("工作 · 自定义服务 20", labels["custom20"])
+            assertEquals("工作 · 自定义服务 1", labels["custom1"])
+            assertTrue(harness.requests.isEmpty())
+        }
     }
 
     @Test fun messagesUsesNativeHeadersAndBodyAndOnlyPreviewsVisibleText() = runBlocking {

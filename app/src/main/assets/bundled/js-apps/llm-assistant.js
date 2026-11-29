@@ -43,7 +43,11 @@ const PROVIDERS = [
     model: "gpt-4o-mini",
     credential: "customKey"
   }
-];
+].concat(Array.from({length: 20}, (_, index) => {
+  const slot = index + 1;
+  const value = "custom" + slot;
+  return {value, slot, url: "", model: "", credential: value + "Key"};
+}));
 
 const PROTOCOLS = [
   {value: "chat", label: "OpenAI Chat Completions", path: "/chat/completions"},
@@ -60,6 +64,11 @@ const STRINGS = {
     providerDescription: "Prefer this configuration when its address and API key are set; otherwise use another configured service. No API address is built in.",
     providerCustom: "Custom (relay)",
     providerCustomShort: "Custom",
+    slotLabel: "Custom provider %1",
+    slotName: "Display name (leave empty to hide in the assistant)",
+    chooseProviderAgain: "The selected service is no longer available or its name is ambiguous. Select a service again before sending.",
+    plainTextOutput: "Use plain text for replies",
+    plainTextInstruction: "Return plain text for insertion. Preserve meaningful punctuation, URLs, code and line breaks; omit Markdown formatting.",
     qwenShort: "Qwen",
     defaultPurposeLabel: "Default task",
     defaultPurposeDescription: "The assistant starts with this task on open; temporary choices in its dialog do not change this setting.",
@@ -127,6 +136,11 @@ const STRINGS = {
     providerDescription: "此配置的地址和密钥齐全时优先使用，否则选择其他已配置服务。所有 API 地址均需自行填写。",
     providerCustom: "自定义（中转站）",
     providerCustomShort: "自定义",
+    slotLabel: "自定义服务 %1",
+    slotName: "显示名称（留空则不在助手中显示）",
+    chooseProviderAgain: "原服务已不可用或名称不唯一，请重新选择服务后再发送。",
+    plainTextOutput: "回复使用纯文本",
+    plainTextInstruction: "请以适合直接上屏的纯文本作答，保留有意义的标点、网址、代码和换行，不使用 Markdown 排版。",
     qwenShort: "通义千问",
     defaultPurposeLabel: "默认用途",
     defaultPurposeDescription: "每次打开助手使用此默认用途；窗口里的临时选择不会覆盖此设置。",
@@ -194,6 +208,11 @@ const STRINGS = {
     providerDescription: "此設定的位址和金鑰齊全時優先使用，否則選擇其他已設定服務。所有 API 位址均需自行填寫。",
     providerCustom: "自訂（中轉站）",
     providerCustomShort: "自訂",
+    slotLabel: "自訂服務 %1",
+    slotName: "顯示名稱（留空則不在助手中顯示）",
+    chooseProviderAgain: "原服務已無法使用或名稱不唯一，請重新選擇服務後再傳送。",
+    plainTextOutput: "回覆使用純文字",
+    plainTextInstruction: "請以適合直接輸入的純文字作答，保留有意義的標點、網址、程式碼和換行，不使用 Markdown 排版。",
     qwenShort: "通義千問",
     defaultPurposeLabel: "預設用途",
     defaultPurposeDescription: "每次開啟助手使用此預設用途；視窗裡的暫時選擇不會覆蓋此設定。",
@@ -289,13 +308,23 @@ function purposeOptions(t) {
   return PURPOSE_IDS.map(value => ({value, label: t[PURPOSE_KEYS[value].label]}));
 }
 
-function providerLabel(provider, t) {
+function slotName(provider, settings) {
+  return String(settings?.[provider.value + "Name"] || "").trim().slice(0, 100);
+}
+
+function visibleProviders(settings) {
+  return PROVIDERS.filter(provider => !provider.slot || slotName(provider, settings));
+}
+
+function providerLabel(provider, t, settings) {
+  if (provider.slot) return slotName(provider, settings) || format(t.slotLabel, provider.slot);
   return (provider.labelKey && t[provider.labelKey]) || provider.label;
 }
 
 // 宿主可能回传 select 的 value，也可能回传显示文本（本地化名称，甚至带“· 域名 · 状态”后缀），
 // 这里全部兼容；实在认不出来时保留上一次的选择，绝不静默跳回第一家。
-function providerNames(provider) {
+function providerNames(provider, settings) {
+  if (provider.slot) return [slotName(provider, settings)].filter(Boolean);
   const names = [provider.value, provider.label];
   [provider.labelKey, provider.shortKey].forEach(key => {
     if (!key) return;
@@ -308,27 +337,33 @@ function providerNames(provider) {
 }
 
 // 对话框下拉用短名，避免在窄列里被截成“自定义（”。
-function providerShortLabel(provider, t) {
+function providerShortLabel(provider, t, settings) {
   if (provider.shortKey && t[provider.shortKey]) return t[provider.shortKey];
-  return providerLabel(provider, t);
+  return providerLabel(provider, t, settings);
 }
 
 function dialogProviderOptions() {
   const t = stringsFor(foxy.locale);
-  return PROVIDERS.map(provider => ({value: provider.value, label: providerShortLabel(provider, t)}));
+  const providers = visibleProviders(activeSettings);
+  const labels = providers.map(provider => providerShortLabel(provider, t, activeSettings));
+  return providers.map((provider, index) => {
+    const label = labels[index];
+    const duplicate = provider.slot && labels.indexOf(label) !== labels.lastIndexOf(label);
+    return {value: provider.value, label: duplicate ? label + " · " + format(t.slotLabel, provider.slot) : label};
+  });
 }
 
-function findProvider(value) {
+function findProvider(value, settings = activeSettings, requireMatch = false) {
   const raw = String(value === undefined || value === null ? "" : value).trim();
-  if (!raw) {
-    return PROVIDERS.find(item => item.value === currentProvider) || PROVIDERS[0];
-  }
-  const exact = PROVIDERS.find(item => providerNames(item).indexOf(raw) !== -1);
-  if (exact) return exact;
-  // 兼容 "自定义（中转站） · 端点主机名 · 已配密钥" 这类带后缀的显示文本
-  const prefixed = PROVIDERS.find(item => providerNames(item).some(name => raw.indexOf(name) === 0));
-  if (prefixed) return prefixed;
-  return PROVIDERS.find(item => item.value === currentProvider) || PROVIDERS[0];
+  const visible = visibleProviders(settings);
+  const stable = visible.find(item => item.value === raw);
+  if (stable) return stable;
+  const reserved = PROVIDERS.some(item => item.value === raw);
+  const aliases = reserved ? [] : visible.filter(item => providerNames(item, settings).some(name => raw === name || raw.startsWith(name + " · ")));
+  if (aliases.length === 1) return aliases[0];
+  const remembered = visible.find(item => item.value === currentProvider);
+  if (requireMatch && (raw || !remembered)) return null;
+  return remembered || PROVIDERS[0];
 }
 
 function findPurpose(value, t) {
@@ -338,9 +373,9 @@ function findPurpose(value, t) {
   return {id, label: t[PURPOSE_KEYS[id].label], prefix: t[PURPOSE_KEYS[id].prefix]};
 }
 
-function configuredProviders(configuredSecrets) {
+function configuredProviders(configuredSecrets, settings) {
   const secrets = Array.isArray(configuredSecrets) ? configuredSecrets : [];
-  return PROVIDERS.filter(provider => secrets.includes(provider.credential));
+  return visibleProviders(settings).filter(provider => secrets.includes(provider.credential));
 }
 
 function providerUrl(provider, settings) {
@@ -349,10 +384,10 @@ function providerUrl(provider, settings) {
 
 // Keep the last temporary choice only while it still has an address and a configured key.
 function pickProvider(settings, configuredSecrets) {
-  const available = configuredProviders(configuredSecrets).filter(provider => providerUrl(provider, settings));
+  const available = configuredProviders(configuredSecrets, settings).filter(provider => providerUrl(provider, settings));
   const remembered = available.find(provider => provider.value === lastProvider);
   if (remembered) return remembered;
-  const preferred = findProvider(settings.defaultProvider);
+  const preferred = findProvider(settings.defaultProvider, settings);
   return available.find(provider => provider.value === preferred.value) || available[0] || preferred;
 }
 
@@ -403,21 +438,91 @@ function protocolTransport(protocol, provider, settings) {
     headers: {"Accept": "application/json"}};
 }
 
+function plainTextEnabled(settings) {
+  return settings.plainTextOutput === true || settings.plainTextOutput === "true";
+}
+
+function plainTextResult(content) {
+  const literals = [];
+  const restore = value => value.replace(/\u0000(\d+)\u0000/g, (_, index) => literals[Number(index)]);
+  const protect = value => "\u0000" + (literals.push(value) - 1) + "\u0000";
+  const keep = value => protect(restore(value));
+  let text = content.replace(/\r\n?/g, "\n").replace(/\u0000/g, () => protect("\u0000"));
+  let fence = null;
+  text = text.split("\n").map(line => {
+    if (fence) {
+      const end = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (end && end[1][0] === fence.mark[0] && end[1].length >= fence.mark.length) {
+        fence = null;
+        return "";
+      }
+      return fence.code && line ? keep(line) : line;
+    }
+    const start = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!start) return line;
+    fence = {mark: start[1], code: !/^(?:markdown|md)$/i.test(start[2].trim())};
+    return "";
+  }).join("\n");
+  text = text.replace(/\\[\\`*{}\[\]()#+\-.!_>|~]|(`+)(?!`)([\s\S]+?)\1(?!`)/g, (match, ticks, code) => {
+    if (!ticks) return keep(match.slice(1));
+    const value = code.replace(/\n/g, " ");
+    return keep(/^ .+ $/.test(value) && /\S/.test(value) ? value.slice(1, -1) : value);
+  });
+  const references = new Map();
+  const referenceId = id => id.trim().replace(/\s+/g, " ").toLowerCase();
+  text = text.replace(/^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gm, (_, id, angle, url) => {
+    references.set(referenceId(id), angle || url);
+    return "";
+  });
+  const link = (label, url) => label && label !== url ? label + " (" + keep(url) + ")" : keep(url);
+  text = text.replace(/!?\[([^\]\n]*)\]\([ \t]*(?:<([^>\n]+)>|((?:[^\s()\\]|\\.|\((?:[^()\\]|\\.)*\))+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)/g,
+    (_, label, angle, url) => link(label, angle || url));
+  text = text.replace(/!?\[([^\]\n]+)\](?:\[([^\]\n]*)\])?/g, (match, label, id) => {
+    const url = references.get(referenceId(id || label));
+    return url ? link(label, url) : match;
+  }).replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/g, (_, url) => keep(url))
+    .replace(/\b(?:https?:\/\/|mailto:)[^\s<>]+/g, url => keep(url));
+  const lines = text.split("\n").map(line => {
+    line = line.replace(/^ {0,3}(?:>[ \t]?)+/, "");
+    if (/^ {0,3}#{1,6}(?:[ \t]+|$)/.test(line)) line = line.replace(/^ {0,3}#{1,6}[ \t]*/, "").replace(/[ \t]+#+[ \t]*$/, "");
+    if (/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|={3,}[ \t]*)$/.test(line)) return "";
+    return line.replace(/^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, "");
+  });
+  const cells = line => line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim());
+  const output = [];
+  for (let index = 0; index < lines.length; index++) {
+    const separator = lines[index + 1] || "";
+    if (lines[index].includes("|") && separator.includes("|") && cells(separator).every(cell => /^:?-{3,}:?$/.test(cell)) && cells(lines[index]).length === cells(separator).length) {
+      output.push(cells(lines[index]).join("\t"));
+      index++;
+      while (index + 1 < lines.length && lines[index + 1].includes("|")) output.push(cells(lines[++index]).join("\t"));
+    } else output.push(lines[index]);
+  }
+  text = output.join("\n");
+  for (let pass = 0; pass < 3; pass++) {
+    const next = text.replace(/(^|[^\w\\*_~])(\*{1,3}|_{1,3}|~~)(?=\S)([\s\S]*?\S)\2(?![\w*_~])/g, "$1$3");
+    if (next === text) break;
+    text = next;
+  }
+  return restore(text.trim()).replace(/^\n+|\n+$/g, "");
+}
+
 function textRequest(provider, settings, model, purpose, input, t) {
   const protocol = providerProtocol(provider, settings);
   const prompt = purpose.prefix + input;
+  const system = plainTextEnabled(settings) ? t.systemRole + "\n" + t.plainTextInstruction : t.systemRole;
   const body = {model, stream: false};
   if (protocol === "anthropic") {
     body.max_tokens = outputTokenLimit(provider, settings, t);
-    body.system = t.systemRole;
+    body.system = system;
     body.messages = [{role: "user", content: prompt}];
   } else if (protocol === "responses") {
     body.max_output_tokens = outputTokenLimit(provider, settings, t);
-    body.instructions = t.systemRole;
+    body.instructions = system;
     body.input = [{role: "user", content: [{type: "input_text", text: prompt}]}];
     body.store = false;
   } else {
-    body.messages = [{role: "system", content: t.systemRole}, {role: "user", content: prompt}];
+    body.messages = [{role: "system", content: system}, {role: "user", content: prompt}];
   }
   const transport = protocolTransport(protocol, provider, settings);
   return {
@@ -677,7 +782,7 @@ function providerOptions(settings) {
   const t = stringsFor(foxy.locale);
   const secrets = Array.isArray(arguments[1]) ? arguments[1] : null;
   return PROVIDERS.map(provider => {
-    const parts = [providerLabel(provider, t)];
+    const parts = [providerLabel(provider, t, settings)];
     if (settings) {
       const endpoint = providerEndpoint(provider, settings);
       parts.push(endpoint.url ? briefUrl(hostOf(endpoint.url) || endpoint.url) : t.notSet);
@@ -782,7 +887,7 @@ function dialogSpec(t, title, purposeId, input, messageTone = "") {
 foxy.plugin.register({
   id: "llm-assistant",
   name: stringsFor(foxy.locale).name,
-  version: "1.23.3-fx",
+  version: "1.24.0-fx",
   hosts: [],
   features: [],
   configure(ui, locale) {
@@ -793,9 +898,11 @@ foxy.plugin.register({
     ui.select("defaultPurpose", t.defaultPurposeLabel, purposeOptions(t), "short", {
       description: t.defaultPurposeDescription
     });
+    ui.switch("plainTextOutput", t.plainTextOutput, false);
     PROVIDERS.forEach(provider => {
       const when = {key: "defaultProvider", value: provider.value};
-      const custom = provider.value === "custom";
+      const custom = provider.value === "custom" || !!provider.slot;
+      if (provider.slot) ui.text(provider.value + "Name", t.slotName, "", {visibleWhen: when});
       const urlSettings = {visibleWhen: when, description: t.baseUrlDescription};
       if (custom) urlSettings.description = t.customUrlDescription;
       ui.select(provider.value + "Protocol", t.protocol, PROTOCOLS.map(({value, label}) => ({value, label})),
@@ -886,8 +993,13 @@ async function handleOpen(context) {
 
     const values = context.values || {};
     const purpose = findPurpose(values.purpose, t);
-    const provider = findProvider(values.provider);
     const input = String(values.input || "");
+    const provider = findProvider(values.provider, settings, context.event === "send" || context.event === "confirm");
+    if (!provider) {
+      await clearResult();
+      currentProvider = pickProvider(settings, configuredSecrets).value;
+      return foxy.ui.dialog.show(dialogSpec(t, t.chooseProviderAgain, purpose.id, input, "error"));
+    }
     const requestKey = resultRequestKey(input, provider, purpose, settings);
     if (lastResult && lastResultRequest !== requestKey) await clearResult();
     currentProvider = provider.value;
@@ -899,7 +1011,7 @@ async function handleOpen(context) {
     if (context.event === "purpose" || context.event === "provider") {
       return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, values.input || ""));
     }
-    const providerName = providerLabel(provider, t);
+    const providerName = providerLabel(provider, t, settings);
 
     if (context.event === "clear") {
       await clearResult();
@@ -979,8 +1091,10 @@ async function handleOpen(context) {
           throw error;
         }
       }
-      await foxy.editor.setComposition(outcome.result);
-      lastResult = outcome.result;
+      const reply = plainTextEnabled(settings) ? plainTextResult(outcome.result) : outcome.result;
+      if (!reply.trim()) throw new Error(t.emptyResult);
+      await foxy.editor.setComposition(reply);
+      lastResult = reply;
       lastResultRequest = requestKey;
       const note = (outcome.attempts > 1 ? format(t.retriedNote, outcome.attempts - 1) : "") + fixedNote;
       return foxy.ui.dialog.show(dialogSpec(

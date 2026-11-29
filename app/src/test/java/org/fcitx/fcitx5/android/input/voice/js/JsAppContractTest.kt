@@ -21,25 +21,46 @@ class JsAppContractTest {
         val record = JsVoicePluginRecord(result.meta, "assistant.js", 1)
         assertEquals(result.meta, JsVoicePluginRecord.decode(record.encode())?.meta)
         val manifest = JsVoicePluginMeta.parse(File("src/main/assets/bundled/js-apps/llm-assistant.json").readText())!!
+        assertEquals(result.meta.version, manifest.version)
         assertEquals(result.meta.hosts, manifest.hosts)
         assertEquals(result.meta.apps, manifest.apps)
     }
 
-    @Test fun version123HasNoBundledHostsOrEndpointAddressesAndRetainsSavedSettings() = runBlocking {
+    @Test fun bundledSlotsHaveNoDefaultHostsOrEndpointAddressesAndRetainSavedSettings() = runBlocking {
         val result = JsVoiceImporter.inspect(script, "zh-CN", emptySet()) as JsVoiceImportResult.Success
-        assertEquals("1.23.3-fx", result.meta.version)
+        assertEquals("1.24.0-fx", result.meta.version)
         assertTrue(result.meta.hosts.isEmpty())
         val fields = JsVoiceScript.describe(script, "zh-CN")
+        val slots = listOf("deepseek", "openai", "qwen", "anthropic", "custom") + (1..20).map { "custom$it" }
+        assertEquals(slots.toSet(), fields.single { it.key == "defaultProvider" }.options.map { it.value }.toSet())
         val endpoints = fields.filter { it.key.endsWith("Url") }
-        assertEquals(5, endpoints.size)
+        assertEquals(slots.map { "${it}Url" }.toSet(), endpoints.map { it.key }.toSet())
         assertTrue(endpoints.all { it.defaultValue.isEmpty() })
         assertFalse(script.contains("https://"))
-        val saved = mapOf("deepseekUrl" to "https://saved.example/v1", "deepseekModel" to "saved-model")
+        val saved = mapOf("deepseekUrl" to "https://saved.example/v1", "deepseekModel" to "saved-model",
+            "defaultProvider" to "custom", "customUrl" to "https://legacy.example/v1", "customModel" to "legacy-model")
         val current = JsVoiceFields.currentValues(fields, saved)
         assertEquals("https://saved.example/v1", current["deepseekUrl"])
         assertEquals("saved-model", current["deepseekModel"])
         assertEquals("", current["openaiUrl"])
         assertTrue(fields.single { it.key == "deepseekKey" }.isSecret)
+        assertEquals("custom", current["defaultProvider"])
+        assertEquals("https://legacy.example/v1", current["customUrl"])
+        assertEquals("legacy-model", current["customModel"])
+        val plainText = fields.single { it.key == "plainTextOutput" }
+        assertEquals(JsVoiceField.KIND_SWITCH, plainText.kind)
+        assertEquals("false", current[plainText.key])
+        val lastSlot = current + mapOf("defaultProvider" to "custom20", "custom20Protocol" to "anthropic")
+        for (number in 1..20) {
+            val prefix = "custom$number"
+            for (suffix in listOf("Name", "Url", "Model", "Protocol", "Key")) {
+                val field = fields.single { it.key == prefix + suffix }
+                assertFalse(field.key, JsVoiceFields.isVisible(field, current))
+                assertEquals(field.key, number == 20, JsVoiceFields.isVisible(field, lastSlot))
+                assertEquals(field.key, suffix == "Key", field.isSecret)
+            }
+            assertFalse("A credential must never enter script settings", current.containsKey("${prefix}Key"))
+        }
     }
 
     @Test fun unconfiguredServiceNeverFallsBackToAnOfficialEndpoint() = runBlocking {
