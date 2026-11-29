@@ -100,8 +100,8 @@ data class IconTheme(
         /**
          * 数字键盘（numpad）各键的槽位。
          *
-         * 数字键与运算符在布局里是普通 MacroKey / NumPadKey，没有自己的键型，所以槽位只能由
-         * 布局 JSON 的 `iconSlot` 点名（见 `KeyDef.iconSlotOverride`）。单列一张表而不是塞进
+         * MacroKey / NumPadKey 可按键面和实际键值匹配数字或运算符；布局显式的 `iconSlot`
+         * 仍然优先（见 `KeyDef.iconSlotOverride`）。单列一张表而不是塞进
          * [KEY_SLOTS]，是为了让图标主题编辑器里数字键盘单独成组——否则 26 个字母槽位后面
          * 再跟 20 多个 numpad 槽位，找键会很难受。
          */

@@ -27,6 +27,20 @@ val NumLockState = KeyStates(KeyState.NumLock, KeyState.Virtual)
 private const val DEFAULT_COMMA_KEY = ","
 private const val DEFAULT_PERIOD_KEY = "."
 
+private fun String?.orKeyLabel(label: String): String = this?.takeIf { it.isNotEmpty() } ?: label
+
+private fun matchingLetterIconSlot(visibleText: String, code: String): String? {
+    val slot = IconTheme.letterSlotOf(visibleText) ?: return null
+    return slot.takeIf { it == IconTheme.letterSlotOf(code) }
+}
+
+private fun matchingLetterIconPair(visibleText: String?, code: String?): Pair<String, String>? {
+    if (visibleText?.length != 3 || visibleText[1] != ' ' || code == null) return null
+    val first = matchingLetterIconSlot(visibleText[0].toString(), code) ?: return null
+    val second = IconTheme.letterSlotOf(visibleText[2].toString()) ?: return null
+    return first to second
+}
+
 class SymbolKey(
     val symbol: String,
     percentWidth: Float = 0.1f,
@@ -133,7 +147,7 @@ class AlphabetKey(
     shadowColorMonet: String? = null
 ) : KeyDef(
     Appearance.AltText(
-        displayText = displayText?.takeIf { it.isNotEmpty() } ?: character,
+        displayText = displayText.orKeyLabel(character),
         altText = punctuation,
         character = character,
         textSize = 23f,
@@ -157,9 +171,8 @@ class AlphabetKey(
         Popup.AltPreview(character, punctuation),
         Popup.Keyboard.Preset(character)
     ),
-    // 字母键的主题图标槽位（keys.letter.<小写字母>）；标点键等非字母返回 null。
-    // 主题没配该槽位时键面行为完全不变（图标层 GONE，主字符照常显示）。
-    IconTheme.letterSlotOf(character)
+    iconSlot = matchingLetterIconSlot(displayText.orKeyLabel(character), character),
+    letterIconPair = matchingLetterIconPair(displayText, character)
 )
 
 class CapsKey(
@@ -729,7 +742,8 @@ class NumPadKey(
     ),
     setOf(
         Behavior.Press(KeyAction.SymAction(KeySym(sym), NumLockState))
-    )
+    ),
+    iconSlot = NumericKeyIconSlots.forSym(displayText, sym)
 )
 
 class StickyModifierKey(
@@ -851,7 +865,7 @@ class MacroKey(
     shadowColorMonet: String? = null
 ) : KeyDef(
     Appearance.AltText(
-        displayText = displayText?.takeIf { it.isNotEmpty() } ?: label,
+        displayText = displayText.orKeyLabel(label),
         altText = if (swipeUpLabel != null || swipeDownLabel != null) swipeUpLabel.orEmpty() else altLabel.orEmpty(),
         altText1 = swipeDownLabel,
         character = character,
@@ -873,10 +887,9 @@ class MacroKey(
     buildBehaviors(tap, swipeUp, swipeDown, swipe, longPress),
     // Popup 候选沿用「实际显示的文本」：显式 displayText 优先，未设置时回落到标签文本，
     // 与改动前（label 即显示文本）的候选列表保持一致。
-    buildPopup(popup, tap, displayText?.takeIf { it.isNotEmpty() } ?: label, longPress, longPressLabel),
-    // 自定义布局里的 26 键常常写成 MacroKey 而不是 AlphabetKey，键面文字一样是 q/w/e；
-    // 只给 AlphabetKey 挂图标的话，同一套主题在这些布局上就只有功能键有图标。
-    iconSlot = letterIconSlotOf(displayText?.takeIf { it.isNotEmpty() } ?: label, tap)
+    buildPopup(popup, tap, displayText.orKeyLabel(label), longPress, longPressLabel),
+    iconSlot = iconSlotOf(displayText.orKeyLabel(label), tap),
+    letterIconPair = matchingLetterIconPair(displayText.orKeyLabel(label), tap.singleFcitxTapCode())
 ) {
     private companion object {
         private val FCITX_SYMBOL_LABELS = mapOf(
@@ -942,17 +955,9 @@ class MacroKey(
             "kp_enter" to "Enter"
         )
 
-        /**
-         * 宏键被当成字母键用时，沿用字母图标槽位。
-         *
-         * 判定必须严格：键面就是一个 ASCII 字母，且 tap 恰好是一步「按下并释放这枚字母」。
-         * 组合键、文本宏、多步宏（全选/复制之类）都不算，避免把宏键误画成字母。
-         */
-        fun letterIconSlotOf(visibleText: String, tap: MacroAction): String? {
-            val slot = IconTheme.letterSlotOf(visibleText) ?: return null
-            val step = tap.steps.singleOrNull() as? MacroStep.Tap ?: return null
-            val ref = step.keys.singleOrNull() as? KeyRef.Fcitx ?: return null
-            return if (ref.code.equals(visibleText, ignoreCase = true)) slot else null
+        fun iconSlotOf(visibleText: String, tap: MacroAction): String? {
+            val code = tap.singleFcitxTapCode() ?: return null
+            return matchingLetterIconSlot(visibleText, code) ?: NumericKeyIconSlots.forTap(visibleText, code)
         }
 
         fun buildBehaviors(

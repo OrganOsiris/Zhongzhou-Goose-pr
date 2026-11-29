@@ -211,6 +211,8 @@
     <string name="alt_label_side_left">Left</string>
     <string name="alt_label_side_right">Right</string>
     <string name="show_key_alt_labels">Show key alt labels</string>
+    <string name="wide_key_face_icons">Use available key width for wide icons</string>
+    <string name="wide_key_face_icons_summary">Show a wide SVG assigned by the layout at normal key icon height. If it does not fit, show the key label.</string>
     <string name="show_key_alt_labels_summary">The small hint text on keys: punctuation on letter keys, swipe hints on function keys.</string>
     <string name="popup_on_key_press">Popup on key press</string>
     <string name="disable_animation">Disable animation</string>

@@ -820,6 +820,8 @@
     <string name="text_keyboard_layout_space_label">Etiqueta de la tecla espaciadora</string>
     <string name="text_keyboard_layout_space_label_hint">Déjalo vacío para mostrar automáticamente el nombre del esquema actual (o el estado chino/ASCII).</string>
     <string name="show_key_alt_labels">Mostrar etiquetas secundarias de las teclas</string>
+    <string name="wide_key_face_icons">Usar el ancho de la tecla para iconos anchos</string>
+    <string name="wide_key_face_icons_summary">Los SVG anchos asignados por la distribución conservan la altura normal. Si no caben, se muestra la etiqueta de la tecla.</string>
     <string name="show_key_alt_labels_summary">El texto de ayuda pequeno de las teclas: puntuacion en las letras e indicaciones de deslizamiento en las teclas de funcion.</string>
     <string name="theme_kit_title">Aplicar el conjunto de tema completo?</string>
     <string name="theme_kit_message">Este tema tambien incluye un diseno de teclado, un tema de iconos, una fuente para las etiquetas secundarias y un estilo de teclas. Aplicarlos junto con \"%1$s\"?</string>

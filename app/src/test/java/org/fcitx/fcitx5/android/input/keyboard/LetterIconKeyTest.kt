@@ -164,7 +164,8 @@ class LetterIconKeyTest {
                 tap = MacroAction(listOf(MacroStep.Tap(listOf(KeyRef.Fcitx("A")))))
             ).iconSlot
         )
-        assertNull(
+        assertEquals(
+            "keys.numpad.1",
             MacroKey(
                 label = "1",
                 tap = MacroAction(listOf(MacroStep.Tap(listOf(KeyRef.Fcitx("1")))))

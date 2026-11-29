@@ -45,6 +45,11 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val keyRippleEffect = switch(R.string.key_ripple_effect, "key_ripple_effect", false)
 
+    val wideKeyFaceIcons = switch(
+        R.string.wide_key_face_icons, "wide_key_face_icons", false,
+        summary = R.string.wide_key_face_icons_summary
+    )
+
     val moveMainTextForAltLabel = switch(
         R.string.move_main_text_for_alt_label,
         "move_main_text_for_alt_label",

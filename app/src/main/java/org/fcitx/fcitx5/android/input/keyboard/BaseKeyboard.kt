@@ -1833,11 +1833,16 @@ abstract class BaseKeyboard(
         val activeAppearance = appearanceOverride ?: resolvedAppearance
         return when (activeAppearance) {
             is KeyDef.Appearance.ToolbarText -> ToolbarTextKeyView(context, theme, activeAppearance, horizontalGapScale)
-            is KeyDef.Appearance.AltText -> AltTextKeyView(context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot)
+            is KeyDef.Appearance.AltText -> AltTextKeyView(
+                context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot,
+                letterIconPair = activeDef.effectiveLetterIconPair,
+                canWidenIconSlot = activeDef.iconSlotOverride != null
+            )
             is KeyDef.Appearance.ImageAltText -> ImageAltTextKeyView(context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot)
             is KeyDef.Appearance.ImageText -> ImageTextKeyView(context, theme, activeAppearance, horizontalGapScale, activeDef.effectiveIconSlot)
             is KeyDef.Appearance.Text -> activeDef.effectiveIconSlot?.let { slot ->
-                IconTextKeyView(context, theme, activeAppearance, horizontalGapScale, slot)
+                IconTextKeyView(context, theme, activeAppearance, horizontalGapScale, slot,
+                    canWidenIconSlot = activeDef.iconSlotOverride != null)
             } ?: TextKeyView(context, theme, activeAppearance, horizontalGapScale)
             is KeyDef.Appearance.Image -> ImageKeyView(
                 context,
@@ -2223,7 +2228,10 @@ abstract class BaseKeyboard(
         // keep the same view instance to avoid touch race and expensive hierarchy churn.
         // 合成态可能换成另一枚外观（含另一枚图标槽位）：视图只在构造时绑定图标槽位，
         // 槽位不同就必须重建，否则键面继续显示普通态的主题图标。
-        val iconSlotChanged = currentView.themedIconSlot != newDef.effectiveIconSlot
+        val iconSlotChanged = currentView.themedIconSlot != newDef.effectiveIconSlot ||
+            currentView.themedLetterIconPair != newDef.effectiveLetterIconPair ||
+            ((currentView is AltTextKeyView || currentView is IconTextKeyView) &&
+                currentView.canWidenIconSlot != (newDef.iconSlotOverride != null))
 
         return iconSlotChanged ||
             oldAppearance.variant != newAppearance.variant ||
@@ -2274,6 +2282,8 @@ abstract class BaseKeyboard(
         }
         val newView = createKeyView(def, registerComposeAware = false, appearanceOverride = appearance)
         applyConfiguredFonts(newView)
+        newView.layoutMarginLeft = oldView.layoutMarginLeft
+        newView.layoutMarginRight = oldView.layoutMarginRight
         // Keep the same identity so sibling constraints (leftToRight/rightToLeft) remain valid.
         newView.id = oldView.id
         newView.tag = oldView.tag

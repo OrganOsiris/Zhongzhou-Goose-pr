@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Xml
 import android.util.LruCache
+import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +56,13 @@ object IconThemeManager {
         val tintWithTheme: Boolean
     )
 
+    data class KeyFaceIconInfo(
+        val drawable: Drawable,
+        val tintWithTheme: Boolean,
+        val widthPx: Int,
+        val heightPx: Int
+    )
+
     fun interface OnIconThemeChangeListener {
         fun onIconThemeChange(theme: IconTheme)
     }
@@ -80,6 +88,8 @@ object IconThemeManager {
 
     /** 多色图标里算作「笔画黑」的通道上限：再深一点才替换成键面文字色，色点和浅色阴影不动。 */
     private const val NEAR_BLACK_MAX = 0x30
+    private const val MAX_KEY_FACE_PIXELS = 1024 * 1024
+    private val svgStartTag = Regex("<svg\\b", RegexOption.IGNORE_CASE)
 
     private val themeDir: File? by lazy {
         val extDir = appContext.getExternalFilesDir(null)
@@ -112,7 +122,21 @@ object IconThemeManager {
      * 缓存条目连同它对应的源 SVG 一起存：缓存键只有「槽位:主题名」，同名主题可以被保存
      * 覆盖，命中时必须确认内容身份一致，否则会渲染上一次保存的图标。
      */
-    private class CachedSvg(val content: String, val svg: com.caverock.androidsvg.SVG)
+    private class CachedSvg(val content: String, val svg: com.caverock.androidsvg.SVG) {
+        val monochrome by lazy { isSvgMonochrome(content) }
+        private val aspectDimensions by lazy {
+            val box = svg.documentViewBox
+            if (box != null && box.height() > 0f) box.width().toDouble() to box.height().toDouble()
+            else svg.documentAspectRatio.toDouble() to 1.0
+        }
+
+        fun wideRasterWidth(height: Int): Double? {
+            val (sourceWidth, sourceHeight) = aspectDimensions
+            return if (sourceWidth.isFinite() && sourceHeight.isFinite() && sourceWidth > sourceHeight) {
+                ceil(height * sourceWidth / sourceHeight)
+            } else null
+        }
+    }
 
     /**
      * SVG 解析缓存的同步边界。写入前要校验代次，而代次与写入若不在同一把锁里，
@@ -127,12 +151,15 @@ object IconThemeManager {
 
     /** 每次换主题自增；后台预解析任务据此丢弃旧主题的结果，不污染新主题的缓存。 */
     private val svgPrewarmGeneration = java.util.concurrent.atomic.AtomicInteger()
+    internal val iconRevision: Int get() = svgPrewarmGeneration.get()
 
     /** 命中只有内容一致才算数：同名主题换了内容时旧条目自动失效。 */
+    private fun cachedSvgEntry(key: String, content: String): CachedSvg? = synchronized(svgCacheLock) {
+        svgCache.get(key)?.takeIf { it.content == content }
+    }
+
     private fun cachedSvg(key: String, content: String): com.caverock.androidsvg.SVG? =
-        synchronized(svgCacheLock) {
-            svgCache.get(key)?.takeIf { it.content == content }?.svg
-        }
+        cachedSvgEntry(key, content)?.svg
 
     /**
      * 发布解析结果。代次校验与写入在同一把锁里，且只在新条目缺失或内容不同的时候写：
@@ -143,15 +170,17 @@ object IconThemeManager {
         content: String,
         svg: com.caverock.androidsvg.SVG,
         generation: Int
-    ) {
-        synchronized(svgCacheLock) {
-            if (generation != svgPrewarmGeneration.get()) return
-            val existing = svgCache.get(key)
-            if (existing == null || existing.content != content) {
-                svgCache.put(key, CachedSvg(content, svg))
-            }
+    ): CachedSvg = synchronized(svgCacheLock) {
+        if (generation == svgPrewarmGeneration.get()) {
+            svgCache.get(key)?.takeIf { it.content == content }?.let { return@synchronized it }
+            CachedSvg(content, svg).also { svgCache.put(key, it) }
+        } else {
+            CachedSvg(content, svg)
         }
     }
+
+    private fun resolveSvgEntry(key: String, content: String, generation: Int): CachedSvg? =
+        cachedSvgEntry(key, content) ?: parseSvg(content)?.let { publishSvg(key, content, it, generation) }
 
     /**
      * 发布已经光栅化的图标。与 [publishSvg] 同理：代次校验与写入必须在清理缓存
@@ -169,16 +198,6 @@ object IconThemeManager {
         synchronized(svgCacheLock) {
             if (svgCache.get(key)?.content == content) svgCache.remove(key)
         }
-    }
-
-    /**
-     * 切换主题时清空两套缓存并推进代次。清空与推进必须在同一临界区：只验证代次、
-     * 却在清空之后才写入的旧任务，否则会把旧主题的解析结果带进新主题。
-     */
-    private fun invalidateIconCaches(): Int = synchronized(svgCacheLock) {
-        drawableCache.evictAll()
-        svgCache.evictAll()
-        svgPrewarmGeneration.incrementAndGet()
     }
 
     /** Drawable cache for SVG icons, keyed by "slot:themeName". */
@@ -237,10 +256,14 @@ object IconThemeManager {
     @Volatile
     var activeTheme: IconTheme = builtinDefault
         set(value) {
-            if (field == value) return
-            field = value
+            val generation = synchronized(svgCacheLock) {
+                if (field == value) return
+                field = value
+                drawableCache.evictAll()
+                svgCache.evictAll()
+                svgPrewarmGeneration.incrementAndGet()
+            }
             activeThemeName = value.name
-            val generation = invalidateIconCaches()
             prewarmSvgCache(value, generation)
             dispatchOnMain { onChangeListeners.toList().forEach { it.onIconThemeChange(value) } }
         }
@@ -522,47 +545,87 @@ object IconThemeManager {
         sizePx: Int? = null,
         inkColor: Int? = null
     ): IconDrawableInfo? {
-        // 先取代次再读主题：主题 setter 是先换字段、后推进代次。这个顺序下，
-        // 「旧代次 + 新内容」最多让本次结果不进缓存，绝不会把旧内容写进新代次的缓存。
+        val generation = svgPrewarmGeneration.get()
+        return resolveThemeIcon(activeTheme, generation, slot, sizePx, inkColor)?.let {
+            IconDrawableInfo(it.drawable, it.tintWithTheme)
+        }
+    }
+
+    fun resolveKeyFaceIcon(
+        slot: String?,
+        letterPair: Pair<String, String>?,
+        sizePx: Int,
+        availableWidthPx: Int,
+        inkColor: Int,
+        allowWideSlot: Boolean
+    ): KeyFaceIconInfo? {
+        if (sizePx <= 0 || sizePx.toLong() * sizePx > MAX_KEY_FACE_PIXELS) return null
         val generation = svgPrewarmGeneration.get()
         val theme = activeTheme
+        val icon = if (slot != null) {
+            resolveThemeIcon(theme, generation, slot, sizePx, inkColor, availableWidthPx.takeIf { allowWideSlot })
+        } else {
+            if (letterPair == null || availableWidthPx <= 0) return null
+            fun letter(name: String) = resolveThemeIcon(theme, generation, name, sizePx, inkColor, inlineOnly = true)
+            val first = letter(letterPair.first) ?: return null
+            val second = letter(letterPair.second) ?: return null
+            keyFaceLetterPair(first, second, sizePx, availableWidthPx, inkColor)
+        }
+        return icon?.takeIf { generation == svgPrewarmGeneration.get() && theme === activeTheme }
+    }
+
+    private fun resolveThemeIcon(
+        theme: IconTheme,
+        generation: Int,
+        slot: String,
+        sizePx: Int?,
+        inkColor: Int?,
+        wideLimit: Int? = null,
+        inlineOnly: Boolean = false
+    ): KeyFaceIconInfo? {
         val value = theme.icons[slot] ?: return null
         val isFileIcon = ButtonIconFile.isFileIcon(value)
-        val isSvg = isInlineSvg(value)
-        // 多色图标（自带配色）不套主题染色，但深色主题下它的近黑笔画会看不见：把近黑笔画
-        // 换成键面文字色，色点等彩色部分原样保留。单色图标照旧走 tint，不需要这一步。
-        val ink = if (isSvg && inkColor != null && !isSvgMonochrome(value)) inkColor else null
-        // 只有内联 SVG 会按 sizePx 重新光栅化；文件图标和 XML 图标与尺寸无关，缓存键里
-        // 带上尺寸只会让同一张图按不同尺寸重复存几份。
-        val key = if (isSvg && sizePx != null) "$slot:${theme.name}:$sizePx${inkSuffix(ink)}"
-        else "$slot:${theme.name}${inkSuffix(ink)}"
-        drawableCache.get(key)?.let { cached ->
-            return IconDrawableInfo(
-                drawable = cloneDrawable(cached.drawable),
-                tintWithTheme = cached.tintWithTheme
-            )
+        val sourceKey = "$slot:${theme.name}"
+        val original = if (!isFileIcon && svgStartTag.containsMatchIn(value)) {
+            resolveSvgEntry(sourceKey, value, generation)
+        } else null
+        if (inlineOnly && original == null) return null
+        val height = (sizePx ?: (24 * appContext.resources.displayMetrics.density).toInt()).coerceAtLeast(1)
+        val naturalWidth = if (wideLimit != null) original?.wideRasterWidth(height) else null
+        val width = if (wideLimit != null && naturalWidth != null) {
+            if (naturalWidth > wideLimit || naturalWidth * height > MAX_KEY_FACE_PIXELS) return null
+            naturalWidth.toInt()
+        } else height
+        val ink = inkColor?.takeIf { original?.monochrome == false }
+        val parsedKey = sourceKey + inkSuffix(ink)
+        val sizeSuffix = when {
+            original == null || sizePx == null -> ""
+            width == height -> ":$sizePx"
+            else -> ":${width}x$height"
         }
-        val loaded: Drawable = (if (isFileIcon) {
-            // 文件图标已在 ButtonIconFile.loadDrawable 出口统一归一到标准图标尺寸。
-            ButtonIconFile.loadDrawable(value)
-        } else if (isSvg) {
-            loadSvgDrawable(value, sizePx, "$slot:" + theme.name + inkSuffix(ink), ink, generation)
-        } else {
-            loadInlineDrawableXml(value)
-        }) ?: return null
+        val key = sourceKey + sizeSuffix + inkSuffix(ink)
+        drawableCache.get(key)?.let { cached ->
+            return KeyFaceIconInfo(cloneDrawable(cached.drawable), cached.tintWithTheme, width, height)
+        }
+        val loaded = when {
+            isFileIcon -> ButtonIconFile.loadDrawable(value)
+            original != null -> {
+                val document = if (ink == null) original
+                    else resolveSvgEntry(parsedKey, recolorNearBlack(value, ink), generation) ?: return null
+                renderSvgDrawable(document, parsedKey, width, height)
+            }
+            else -> loadInlineDrawableXml(value)
+        } ?: return null
         val info = IconDrawableInfo(
             drawable = loaded,
             tintWithTheme = when {
                 isFileIcon -> ButtonIconFile.shouldTintIcon(value)
-                isSvg -> isSvgMonochrome(value)
+                original != null -> original.monochrome
                 else -> true
             }
         )
         publishDrawable(key, info, generation)
-        return IconDrawableInfo(
-            drawable = cloneDrawable(info.drawable),
-            tintWithTheme = info.tintWithTheme
-        )
+        return KeyFaceIconInfo(cloneDrawable(info.drawable), info.tintWithTheme, width, height)
     }
 
     private fun normalizeSvgContent(raw: String): String {
@@ -572,7 +635,7 @@ object IconThemeManager {
             Regex("^(\\s*<!--.*?-->\\s*)+", setOf(RegexOption.DOT_MATCHES_ALL)),
             ""
         )
-        val svgStart = Regex("<svg\\b", RegexOption.IGNORE_CASE).find(withoutLeadingComments)?.range?.first
+        val svgStart = svgStartTag.find(withoutLeadingComments)?.range?.first
         val content = if (svgStart != null) {
             withoutLeadingComments.substring(svgStart)
         } else {
@@ -604,13 +667,7 @@ object IconThemeManager {
     }
 
     /** True if the value is an inline SVG (handles xml decl/comments/BOM prefixes). */
-    fun isInlineSvg(value: String): Boolean = try {
-        val normalized = normalizeSvgContent(value)
-        if (!Regex("^\\s*<svg\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized)) {
-            return false
-        }
-        svgCandidates(value).any { com.caverock.androidsvg.SVG.getFromString(it) != null }
-    } catch (_: Exception) { false }
+    fun isInlineSvg(value: String): Boolean = svgStartTag.containsMatchIn(value) && parseSvg(value) != null
 
     fun shouldTintInlineSvg(value: String): Boolean {
         if (!isInlineSvg(value)) return false
@@ -646,29 +703,14 @@ object IconThemeManager {
         return ButtonIconFile.loadInlineXmlDrawable(clean)
     }
 
-    private fun loadSvgDrawable(
-        svgContent: String,
-        sizePx: Int? = null,
-        cacheKey: String? = null,
-        inkColor: Int? = null,
-        generation: Int = svgPrewarmGeneration.get()
-    ): Drawable? {
-        val density = appContext.resources.displayMetrics.density
-        val size = sizePx?.coerceAtLeast(1) ?: (24 * density).toInt().coerceAtLeast(1)
-        val content = if (inkColor == null) svgContent else recolorNearBlack(svgContent, inkColor)
-        // 解析结果按槽位缓存：同一图标换尺寸时只重新光栅化。缓存未命中时现场解析并回填；
-        // 命中和回填都要比对内容身份，渲染失败只删自己那份，避免把坏结果或别人的新结果
-        // 留在缓存里。
-        val svg = (cacheKey?.let { cachedSvg(it, content) } ?: parseSvg(content)?.also { parsed ->
-            if (cacheKey != null) publishSvg(cacheKey, content, parsed, generation)
-        }) ?: return null
+    private fun renderSvgDrawable(document: CachedSvg, cacheKey: String, width: Int, height: Int): Drawable? {
         return try {
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            svg.renderToCanvas(canvas, android.graphics.RectF(0f, 0f, size.toFloat(), size.toFloat()))
+            document.svg.renderToCanvas(canvas, android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()))
             BitmapDrawable(appContext.resources, bitmap)
         } catch (_: Exception) {
-            if (cacheKey != null) removeCachedSvg(cacheKey, content)
+            removeCachedSvg(cacheKey, document.content)
             null
         }
     }
@@ -677,7 +719,9 @@ object IconThemeManager {
     private fun parseSvg(svgContent: String): com.caverock.androidsvg.SVG? {
         for (candidate in svgCandidates(svgContent)) {
             try {
-                return com.caverock.androidsvg.SVG.getFromString(candidate)
+                val document = com.caverock.androidsvg.SVG.getFromString(candidate)
+                document.getDocumentAspectRatio()
+                return document
             } catch (_: Exception) {
                 // Try the original SVG when normalization changed unsupported markup.
             }
@@ -692,7 +736,7 @@ object IconThemeManager {
      * 或工具栏，正好把这段开销挪到看不见的地方。解析失败不重试、不抛异常。
      */
     private fun prewarmSvgCache(theme: IconTheme, generation: Int) {
-        val entries = theme.icons.filterValues { isInlineSvg(it) }
+        val entries = theme.icons.filterValues { svgStartTag.containsMatchIn(it) }
         if (entries.isEmpty()) return
         val themeName = theme.name
         svgPrewarmExecutor.execute {

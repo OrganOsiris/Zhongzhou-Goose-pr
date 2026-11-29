@@ -203,6 +203,8 @@
     <string name="alt_label_side_left">左侧</string>
     <string name="alt_label_side_right">右侧</string>
     <string name="show_key_alt_labels">显示按键副标签</string>
+    <string name="wide_key_face_icons">宽图标使用可用键宽</string>
+    <string name="wide_key_face_icons_summary">布局指定的横向 SVG 按普通图标高度显示，放不下时显示键面文字。</string>
     <string name="show_key_alt_labels_summary">按键上的小字提示：字母键的标点、功能键的划动提示。</string>
     <string name="popup_on_key_press">按键时弹出显示字符</string>
     <string name="disable_animation">禁用动画</string>

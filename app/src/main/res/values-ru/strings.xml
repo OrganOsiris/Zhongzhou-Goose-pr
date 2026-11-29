@@ -820,6 +820,8 @@
     <string name="text_keyboard_layout_space_label">Надпись на клавише пробела</string>
     <string name="text_keyboard_layout_space_label_hint">Оставьте пустым, чтобы автоматически показывать название схемы (или состояние «китайский/ASCII»).</string>
     <string name="show_key_alt_labels">Показывать дополнительные метки клавиш</string>
+    <string name="wide_key_face_icons">Использовать ширину клавиши для широких значков</string>
+    <string name="wide_key_face_icons_summary">Широкие SVG из раскладки сохраняют высоту обычных значков. Если места не хватает, отображается надпись на клавише.</string>
     <string name="show_key_alt_labels_summary">Мелкий текст на клавишах: знаки препинания на буквенных клавишах, подсказки свайпа на функциональных.</string>
     <string name="theme_kit_title">Применить весь набор темы?</string>
     <string name="theme_kit_message">У этой темы есть подходящая раскладка клавиатуры, тема значков, шрифт дополнительных меток клавиш и стиль колпачков клавиш. Применить их вместе с «%1$s»?</string>

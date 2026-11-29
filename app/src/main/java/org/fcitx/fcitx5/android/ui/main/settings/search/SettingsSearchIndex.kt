@@ -260,6 +260,7 @@ object SettingsSearchIndex {
         R.string.key_border to "key_border",
         R.string.key_border_stroke to "key_border_stroke",
         R.string.key_ripple_effect to "key_ripple_effect",
+        R.string.wide_key_face_icons to "wide_key_face_icons",
         R.string.move_main_text_for_alt_label to "move_main_text_for_alt_label",
         R.string.show_key_alt_labels to "show_key_alt_labels",
         R.string.alt_label_on_side to "alt_label_on_side",
@@ -538,6 +539,11 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.key_ripple_effect, P_THEME,
             listOf("ripple", "水波纹", "shuiwewen", "波纹", "涟漪"),
+            route = SettingsRoute.Theme
+        ),
+        SettingsSearchEntry(
+            R.string.wide_key_face_icons, P_THEME,
+            listOf("wide key icons", "svg", "iconSlot", "宽图标", "键面图标", "双字母"),
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(

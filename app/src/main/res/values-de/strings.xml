@@ -816,6 +816,8 @@
     <string name="text_keyboard_layout_space_label">Beschriftung der Leertaste</string>
     <string name="text_keyboard_layout_space_label_hint">Leer lassen, um automatisch den aktuellen Schema-Namen (oder den Chinesisch-/ASCII-Status) anzuzeigen.</string>
     <string name="show_key_alt_labels">Tasten-Zusatzbeschriftungen anzeigen</string>
+    <string name="wide_key_face_icons">Tastenbreite für breite Symbole nutzen</string>
+    <string name="wide_key_face_icons_summary">Breite SVGs aus dem Layout in normaler Symbolhöhe anzeigen. Reicht der Platz nicht, erscheint die Tastenbeschriftung.</string>
     <string name="show_key_alt_labels_summary">Der kleine Hinweistext auf Tasten: Satzzeichen auf Buchstabentasten, Wischhinweise auf Funktionstasten.</string>
     <string name="theme_kit_title">Komplettes Themenset anwenden?</string>
     <string name="theme_kit_message">Dieses Thema hat auch ein passendes Tastaturlayout, ein Symbolthema, eine Schrift für Tasten-Zusatzbeschriftungen und einen Tastenkappenstil. Zusammen mit \"%1$s\" anwenden?</string>

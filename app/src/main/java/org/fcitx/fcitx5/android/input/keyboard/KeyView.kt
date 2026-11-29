@@ -77,6 +77,8 @@ abstract class KeyView(
      * 切换时比对它，不一致就重建视图，否则键面会继续显示基础键的图标。
      */
     open val themedIconSlot: String? get() = null
+    open val themedLetterIconPair: Pair<String, String>? get() = null
+    open val canWidenIconSlot: Boolean get() = false
 
     val bordered: Boolean
     val borderStroke: Boolean
@@ -84,6 +86,8 @@ abstract class KeyView(
     val radius: Float
     val hMargin: Int
     val vMargin: Int
+    internal val keyFaceHorizontalInset: Int
+        get() = if (!bordered && def.viewId == R.id.button_space) dp(10) else hMargin
     private val hasKeyBorder: Boolean
         get() = (bordered && def.border != Border.Off) || def.border == Border.On
     protected val cornerLabelHorizontalSafeInset: Int
@@ -481,9 +485,14 @@ abstract class KeyView(
     /** Return true when the measured key size changes its child constraints. */
     protected open fun onAppearanceMeasured(width: Int, height: Int): Boolean = false
 
+    private fun edgeAppearanceWidth(keyWidth: Int) =
+        (keyWidth * (1f - layoutMarginLeft - layoutMarginRight)).roundToInt()
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (onAppearanceMeasured(appearanceView.measuredWidth, appearanceView.measuredHeight)) {
+        val appearanceWidth = if (layoutMarginLeft != 0f || layoutMarginRight != 0f)
+            edgeAppearanceWidth(measuredWidth) else appearanceView.measuredWidth
+        if (onAppearanceMeasured(appearanceWidth, appearanceView.measuredHeight)) {
             // Solve the new label constraints before laying out children. Updating them after
             // super.onLayout can leave old bounds on screen until an unrelated layer switch.
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -495,10 +504,14 @@ abstract class KeyView(
         if (layoutMarginLeft != 0f || layoutMarginRight != 0f) {
             val w = right - left
             val h = bottom - top
-            val layoutWidth = (w * (1f - layoutMarginLeft - layoutMarginRight)).roundToInt()
-            appearanceView.updateLayoutParams<LayoutParams> {
-                leftMargin = (w * layoutMarginLeft).roundToInt()
-                rightMargin = (w * layoutMarginRight).roundToInt()
+            val layoutWidth = edgeAppearanceWidth(w)
+            val leftInset = (w * layoutMarginLeft).roundToInt()
+            val rightInset = (w * layoutMarginRight).roundToInt()
+            val params = appearanceView.layoutParams as LayoutParams
+            if (params.leftMargin != leftInset || params.rightMargin != rightInset) {
+                params.leftMargin = leftInset
+                params.rightMargin = rightInset
+                appearanceView.layoutParams = params
             }
             // sets `measuredWidth` and `measuredHeight` of `AppearanceView`
             // https://developer.android.com/guide/topics/ui/how-android-draws#measure
@@ -542,7 +555,7 @@ abstract class KeyView(
                 if (bordered) return
                 val bkgRadius = dp(3f)
                 val minHeight = dp(26)
-                val hInset = dp(10)
+                val hInset = keyFaceHorizontalInset
                 val vInset = if (h < minHeight) 0 else min((h - minHeight) / 2, dp(16))
                 val bkgColor = resolveBackgroundColor(theme, theme.spaceBarColor)
                 waterRippleFillColor = bkgColor
@@ -839,10 +852,13 @@ class AltTextKeyView(
      * 叠在图标上层（叠加，而不是各占一半位置）。主题没配该槽位时整层 GONE，键面与
      * 以前完全一致。
      */
-    private val iconSlot: String? = null
+    private val iconSlot: String? = null,
+    letterIconPair: Pair<String, String>? = null,
+    override val canWidenIconSlot: Boolean = true
 ) :
     TextKeyView(ctx, theme, def, horizontalGapScale), SwipeHintAwareKeyView {
     override val themedIconSlot: String? get() = iconSlot
+    override val themedLetterIconPair = letterIconPair
     private enum class AltTextLayoutMode {
         TopRight,
         TopCenter,
@@ -902,18 +918,12 @@ class AltTextKeyView(
     val img = imageView {
         isClickable = false
         isFocusable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         scaleType = ImageView.ScaleType.FIT_CENTER
         visibility = View.GONE
     }
 
-    /** null = 还没解析过图标；false = SVG 自带配色，不跟随主题文字色。 */
-    private var iconThemeTintWithTheme: Boolean? = null
-
-    /** 图标层边长（px，8px 分桶）；0 表示还没测到键面尺寸。 */
-    private var iconSizePx = 0
-
-    /** 多色图标当前用的笔画色（键面文字色）；主题换了要按新颜色重新光栅化。 */
-    private var iconInkColor: Int? = null
+    private val iconLayer = if (iconSlot != null || letterIconPair != null) KeyFaceIconLayer(this, img) else null
 
     val altText = view(::AutoScaleTextView) {
         isClickable = false
@@ -1137,7 +1147,7 @@ class AltTextKeyView(
      * 居中，图标也不动。每次布局都重设上下约束，避免从底部模式切到其它模式时留下旧锚点。
      */
     private fun applyIconLayerPosition(mode: AltTextLayoutMode) {
-        if (iconSlot == null) return
+        if (iconLayer == null) return
         val bottomLabel = when (mode) {
             AltTextLayoutMode.Bottom -> altText
             AltTextLayoutMode.DirectionalDownBottom -> altText1
@@ -1385,14 +1395,13 @@ class AltTextKeyView(
         else AltTextLayoutMode.Hidden
 
     private fun applyLayout(keyHeight: Int = appearanceView.height): Boolean {
-        val iconLayerChanged = updateIconLayerSize(height = keyHeight)
         val gestureMode = resolveGestureLayoutMode(keyHeight)
         val mode = if (ThemeManager.prefs.showKeyAltLabels.getValue()) gestureMode
         else AltTextLayoutMode.Hidden
         val moveMainText = ThemeManager.prefs.moveMainTextForAltLabel.getValue()
         if (mode == lastLayoutMode && gestureMode == lastGestureLayoutMode &&
             moveMainText == lastMoveMainTextForAltLabel
-        ) return iconLayerChanged
+        ) return false
         lastLayoutMode = mode
         lastGestureLayoutMode = gestureMode
         lastMoveMainTextForAltLabel = moveMainText
@@ -1433,6 +1442,7 @@ class AltTextKeyView(
     }
 
     fun refreshAltTextLayout() {
+        iconLayer?.updateDescription()
         lastLayoutMode = null
         lastGestureLayoutMode = null
         lastMoveMainTextForAltLabel = null
@@ -1443,84 +1453,10 @@ class AltTextKeyView(
      * 重新解析主题图标（切主题 / 切图标主题时由 BaseKeyboard.refreshIconTheme 调用）。
      */
     fun reapplyIconThemeOverride() {
-        if (iconSlot == null) return
-        if (iconSizePx > 0) applyIconDrawable(iconSizePx)
+        iconLayer?.refresh() ?: return
         lastLayoutMode = null
         lastGestureLayoutMode = null
         applyLayout()
-    }
-
-    /**
-     * 按当前键面尺寸调整图标层，返回是否真的改了布局。
-     *
-     * 图标盒只由键高决定，与键宽无关。主题里的图标共用同一个 viewBox（水彩是
-     * 0 0 66.4 66.4），同一个框才能画出同一个大小；以前按 min(宽, 高) 取框，?123
-     * 这类宽键的框比字母键大一半，同一张图在宽键上就大一圈。键太矮时按比例收一次，
-     * 免得图标顶出键面。
-     *
-     * 尺寸按 8px 分桶：键面尺寸抖几个像素不值得重新栅格化一次 SVG（每次都是一次
-     * androidSVG 解析 + 一张位图），而 8px 的差别在键面上看不出来。
-     */
-    private fun updateIconLayerSize(
-        width: Int = appearanceView.measuredWidth,
-        height: Int = appearanceView.measuredHeight
-    ): Boolean {
-        if (iconSlot == null) return false
-        if (width <= 0 || height <= 0) return false
-        val fixed = (KEY_ICON_SIZE_DP * resources.displayMetrics.density).roundToInt()
-        val raw = min(fixed, (height * KEY_ICON_MAX_RATIO).roundToInt())
-        val size = max(8, raw / 8 * 8)
-        if (size == iconSizePx) return false
-        iconSizePx = size
-        img.updateLayoutParams<ConstraintLayout.LayoutParams> {
-            this.width = size
-            this.height = size
-        }
-        applyIconDrawable(size)
-        return true
-    }
-
-    private fun applyIconDrawable(sizePx: Int) {
-        val slot = iconSlot ?: return
-        val ink = iconTextColor()
-        iconInkColor = ink
-        val info = IconThemeManager.resolveIconDrawableInfo(slot, sizePx, ink)
-        if (info == null) {
-            iconThemeTintWithTheme = null
-            img.setImageDrawable(null)
-            img.visibility = View.GONE
-            mainText.visibility = View.VISIBLE
-            // 主字符回来了，无障碍描述交还给文字本身，别留下上一个主题的字母。
-            contentDescription = null
-            return
-        }
-        iconThemeTintWithTheme = info.tintWithTheme
-        img.setImageDrawable(info.drawable)
-        applyIconTint()
-        img.visibility = View.VISIBLE
-        // 有图标时主字符让位：图标就是键面主体，文字副标签仍叠在上层。
-        mainText.visibility = View.GONE
-        // 主字符 GONE 之后 TalkBack 就只剩副标签可读了，把字母挂到键的无障碍描述上。
-        contentDescription = mainText.text?.toString()?.takeIf { it.isNotBlank() }
-    }
-
-    /** 图标层该用的文字色：多色图标拿它替换近黑笔画，单色图标直接 tint 成这个颜色。 */
-    private fun iconTextColor(): Int = resolveTextColor(
-        when (def.variant) {
-            Variant.Normal -> theme.keyTextColor
-            Variant.AltForeground, Variant.Alternative -> theme.altKeyTextColor
-            Variant.Accent -> theme.accentKeyTextColor
-        }
-    )
-
-    private fun applyIconTint() {
-        if (iconThemeTintWithTheme == false) {
-            // SVG 自带配色（多色图标）时不套主题文字色，否则会把原色一起染掉。
-            img.imageTintList = null
-            img.drawable?.setTintList(null)
-            return
-        }
-        img.imageTintList = ColorStateList.valueOf(iconTextColor())
     }
 
     override fun shouldTriggerAltBySwipe(totalY: Int, fallback: SwipeSymbolDirection): Boolean {
@@ -1556,7 +1492,10 @@ class AltTextKeyView(
         applyLayout()
     }
 
-    override fun onAppearanceMeasured(width: Int, height: Int): Boolean = applyLayout(height)
+    override fun onAppearanceMeasured(width: Int, height: Int): Boolean {
+        val iconChanged = iconLayer?.measure(width, height) == true
+        return applyLayout(height) || iconChanged
+    }
 
     override fun updateTheme(newTheme: Theme) {
         super.updateTheme(newTheme)
@@ -1576,29 +1515,12 @@ class AltTextKeyView(
                 }
             )
         )
-        applyIconTint()
-        // 多色图标的近黑笔画是按旧文字色烧进位图的，主题一换就得按新颜色重新光栅化；
-        // 单色图标靠 tint，不受影响。
-        if (iconThemeTintWithTheme == false && iconSlot != null && iconSizePx > 0 &&
-            iconInkColor != iconTextColor()
-        ) {
-            applyIconDrawable(iconSizePx)
-        }
+        iconLayer?.refresh(force = false)
         lastLayoutMode = null
         lastGestureLayoutMode = null
         applyLayout()
     }
 
-    private companion object {
-        /**
-         * 图标盒边长（dp）。图标 SVG 墨迹通常只占 viewBox 的六到七成，24dp 的盒子落到
-         * 键面上，字形高度约等于键高的三成，与主字符被替换掉时的大小相当。
-         */
-        private const val KEY_ICON_SIZE_DP = 24f
-
-        /** 键面太矮时的上限比例，避免图标顶出键面。 */
-        private const val KEY_ICON_MAX_RATIO = 0.68f
-    }
 }
 
 @SuppressLint("ViewConstructor")

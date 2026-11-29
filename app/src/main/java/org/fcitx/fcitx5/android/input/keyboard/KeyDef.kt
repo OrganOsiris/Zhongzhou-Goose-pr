@@ -17,7 +17,8 @@ open class KeyDef(
      * When non-null and the active IconTheme provides a value,
      * it replaces the built-in drawable resource.
      */
-    val iconSlot: String? = null
+    val iconSlot: String? = null,
+    private val letterIconPair: Pair<String, String>? = null
 ) {
     /**
      * Optional per-row height percentage hint contributed by this key.
@@ -69,6 +70,9 @@ open class KeyDef(
 
     /** 实际生效的图标槽位：布局里点名的优先，否则回落到键型自带的。 */
     val effectiveIconSlot: String? get() = iconSlotOverride ?: iconSlot
+
+    val effectiveLetterIconPair: Pair<String, String>?
+        get() = if (iconSlotOverride == null) letterIconPair else null
 
     sealed class Appearance(
         val percentWidth: Float,
