@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.After
@@ -45,23 +46,23 @@ class WaterRippleOcclusionTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private var previousKeyBorder = true
     private var previousBorderStroke = false
-    private var previousRipple = false
+    private var previousRipple = KeyRippleMode.None
 
     @Before
     fun enableKeyBorders() {
         previousKeyBorder = ThemeManager.prefs.keyBorder.getValue()
         previousBorderStroke = ThemeManager.prefs.keyBorderStroke.getValue()
-        previousRipple = ThemeManager.prefs.keyRippleEffect.getValue()
+        previousRipple = ThemeManager.prefs.keyRippleMode.getValue()
         ThemeManager.prefs.keyBorder.setValue(true)
         ThemeManager.prefs.keyBorderStroke.setValue(false)
-        ThemeManager.prefs.keyRippleEffect.setValue(true)
+        ThemeManager.prefs.keyRippleMode.setValue(KeyRippleMode.Spread)
     }
 
     @After
     fun restoreKeyBorders() {
         ThemeManager.prefs.keyBorder.setValue(previousKeyBorder)
         ThemeManager.prefs.keyBorderStroke.setValue(previousBorderStroke)
-        ThemeManager.prefs.keyRippleEffect.setValue(previousRipple)
+        ThemeManager.prefs.keyRippleMode.setValue(previousRipple)
     }
 
     private fun textKey(def: KeyDef.Appearance.Text = KeyDef.Appearance.Text("a", 20f)) =

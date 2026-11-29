@@ -61,6 +61,7 @@ import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.font.FontProviders
@@ -408,6 +409,7 @@ abstract class BaseKeyboard(
     private val bounds = Rect()
     private lateinit var keyRows: List<ConstraintLayout>
     private var keyboardWaterRippleView: KeyboardWaterRippleView? = null
+    private val spreadRippleRequest: (KeyView, Float, Float) -> Unit = { key, _, _ -> requestKeyRipple(key) }
     private var cachedWaterRippleColor: Int? = null
     // 波纹中心换算用的窗口坐标缓冲区：按键与波纹层各取一次，避免每次点击分配数组。
     private val keyRippleLocation = IntArray(2)
@@ -564,7 +566,7 @@ abstract class BaseKeyboard(
             append("|composing:").append(composing)
             append("|gapScale:").append(horizontalGapScale)
             append("|border:").append(prefs.keyBorder.getValue()).append(prefs.keyBorderStroke.getValue())
-            append("|ripple:").append(prefs.keyRippleEffect.getValue())
+            append("|ripple:").append(prefs.keyRippleMode.getValue())
             append("|radius:").append(prefs.keyRadius.getValue())
             append("|oval:").append(prefs.specialKeyOvalShape.getValue())
             append("|hMargins:").append(prefs.keyHorizontalMargin.getValue())
@@ -674,9 +676,9 @@ abstract class BaseKeyboard(
         auxBarKeyAdapter = null
         mainGridContainer = null
         cachedWaterRippleColor = null
-        keyboardWaterRippleView = KeyboardWaterRippleView(context).also { rippleView ->
-            add(rippleView, lParams(matchParent, matchParent))
-        }
+        keyboardWaterRippleView = if (ThemeManager.prefs.keyRippleMode.getValue() == KeyRippleMode.Spread) {
+            KeyboardWaterRippleView(context).also { add(it, lParams(matchParent, matchParent)) }
+        } else null
         spaceKeys.clear()
         // Drop queued recreations *before* releasing touch targets: that release flushes the
         // queue, and the rows about to be rebuilt (or re-registered) supersede it anyway —
@@ -782,7 +784,7 @@ abstract class BaseKeyboard(
                         // 辅助栏按键与主键盘按键共用同一套水波纹：不挂这个回调时，点九键
                         // 左侧辅助栏（？ ! " 符）完全不出波纹。中心仍由 requestKeyRipple
                         // 按窗口坐标换算，辅助栏整体偏移、纵向均分高度都不影响落点。
-                        keyView.onWaterRippleRequest = { view, _, _ -> requestKeyRipple(view) }
+                        bindWaterRipple(keyView)
                     }
                 }
             )
@@ -1320,9 +1322,7 @@ abstract class BaseKeyboard(
     private fun buildSplitRow(row: List<KeyDef>, keyViews: List<KeyView>, keyAreaScale: Float): ConstraintLayout = constraintLayout {
         clipChildren = false
         clipToPadding = false
-        keyViews.forEach { keyView ->
-            keyView.onWaterRippleRequest = { view, _, _ -> requestKeyRipple(view) }
-        }
+        keyViews.forEach(::bindWaterRipple)
         if (row.isEmpty()) return@constraintLayout
         val gap = splitGapPercent()
         // 关闭中缝对齐时用的是**绝对**宽度（= 合体状态下的键宽），见 SplitRowWidths.unalignedWidths。
@@ -1540,9 +1540,7 @@ abstract class BaseKeyboard(
     private fun buildRegularRow(row: List<KeyDef>, keyViews: List<KeyView>): ConstraintLayout = constraintLayout Row@{
         clipChildren = false
         clipToPadding = false
-        keyViews.forEach { keyView ->
-            keyView.onWaterRippleRequest = { view, _, _ -> requestKeyRipple(view) }
-        }
+        keyViews.forEach(::bindWaterRipple)
         var totalWidth = 0f
         keyViews.forEachIndexed { index, view ->
             add(view, lParams {
@@ -1622,6 +1620,10 @@ abstract class BaseKeyboard(
             waterRippleColor(),
             waterRippleRadiusPx(view)
         )
+    }
+
+    private fun bindWaterRipple(key: KeyView) {
+        key.onWaterRippleRequest = if (keyboardWaterRippleView != null) spreadRippleRequest else null
     }
 
     private fun waterRippleRadiusPx(view: View): Float {
@@ -2288,7 +2290,7 @@ abstract class BaseKeyboard(
         newView.id = oldView.id
         newView.tag = oldView.tag
         // Preserve water ripple request callback on recreated view
-        newView.onWaterRippleRequest = { view, _, _ -> requestKeyRipple(view) }
+        bindWaterRipple(newView)
         parent.removeViewAt(index)
         if (copiedLayoutParams != null) {
             parent.addView(newView, index, copiedLayoutParams)

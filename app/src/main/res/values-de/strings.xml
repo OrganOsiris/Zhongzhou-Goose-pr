@@ -635,7 +635,9 @@
     <string name="key_border">Tastenrahmen aktivieren</string>
     <string name="key_border_stroke">Rahmenkontur für Tasten aktivieren</string>
     <string name="special_key_oval_shape">Aktionstasten im Gboard-Stil verwenden</string>
-    <string name="key_ripple_effect">Wasserwelleneffekt für Tasten aktivieren</string>
+    <string name="key_ripple_mode">Welleneffekt für Tasten</string>
+    <string name="key_ripple_spread">Tastenübergreifende Welle</string>
+    <string name="key_ripple_key_only">Welle innerhalb der Taste</string>
     <string name="keyboard_bottom_padding">Unterer Tastaturabstand</string>
     <string name="keyboard_side_padding">Seitlicher Tastaturabstand</string>
     <string name="physical_keyboard_horizontal_candidate_bar">Horizontale Kandidatenleiste bei Hardwaretastatur verwenden</string>

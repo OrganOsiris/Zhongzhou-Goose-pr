@@ -29,6 +29,7 @@ import org.fcitx.fcitx5.android.core.AuxBarAction
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarConfig
 import org.fcitx.fcitx5.android.input.keyboard.LayoutVariant
 import org.fcitx.fcitx5.android.input.editing.ConfiguredTextEditingUi
@@ -106,6 +107,7 @@ class KeyboardPreviewManager(
         val effectiveSubModeKey: String?,
         val themeName: String,
         val keyBorder: Boolean,
+        val keyRippleMode: ThemePrefs.KeyRippleMode,
         val layoutJson: String,
         /** 强制预览的排列形态；null 表示按键盘宽度自动判定。 */
         val forcedVariant: String?,
@@ -177,6 +179,7 @@ class KeyboardPreviewManager(
             effectiveSubModeKey = effectiveLayoutKey,
             themeName = theme.name,
             keyBorder = keyBorder,
+            keyRippleMode = ThemeManager.prefs.keyRippleMode.getValue(),
             layoutJson = tempJson.toString(),
             forcedVariant = forcedVariant?.name,
             composingPreview = composingPreview,
@@ -234,7 +237,7 @@ class KeyboardPreviewManager(
         val ui = FoxyTextEditingUi(
             context,
             theme,
-            ThemeManager.prefs.keyRippleEffect.getValue(),
+            ThemeManager.prefs.keyRippleMode.getValue() != ThemePrefs.KeyRippleMode.None,
             ThemeManager.prefs.keyBorder.getValue(),
             context.dp(ThemeManager.prefs.textEditingButtonRadius.getValue().toFloat()),
             textEditing.cursorStepDp.getValue(),
@@ -275,7 +278,7 @@ class KeyboardPreviewManager(
         val ui = ConfiguredTextEditingUi(
             context,
             theme,
-            ThemeManager.prefs.keyRippleEffect.getValue(),
+            ThemeManager.prefs.keyRippleMode.getValue() != ThemePrefs.KeyRippleMode.None,
             ThemeManager.prefs.keyBorder.getValue(),
             context.dp(ThemeManager.prefs.textEditingButtonRadius.getValue().toFloat()),
             layout,

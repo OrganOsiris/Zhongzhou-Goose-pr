@@ -13,6 +13,7 @@ import android.view.View
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.After
@@ -47,7 +48,7 @@ class KeyPressHighlightGeometryTest {
     )
     private var previousBorder = true
     private var previousStroke = false
-    private var previousRipple = false
+    private var previousRipple = KeyRippleMode.None
     private var previousOval = true
     private var previousHorizontalMargin = 2
     private var previousVerticalMargin = 3
@@ -57,14 +58,14 @@ class KeyPressHighlightGeometryTest {
     fun configureGeometry() {
         previousBorder = prefs.keyBorder.getValue()
         previousStroke = prefs.keyBorderStroke.getValue()
-        previousRipple = prefs.keyRippleEffect.getValue()
+        previousRipple = prefs.keyRippleMode.getValue()
         previousOval = prefs.specialKeyOvalShape.getValue()
         previousHorizontalMargin = prefs.keyHorizontalMargin.getValue()
         previousVerticalMargin = prefs.keyVerticalMargin.getValue()
         previousRadius = prefs.keyRadius.getValue()
         prefs.keyBorder.setValue(true)
         prefs.keyBorderStroke.setValue(false)
-        prefs.keyRippleEffect.setValue(true)
+        prefs.keyRippleMode.setValue(KeyRippleMode.KeyOnly)
         prefs.specialKeyOvalShape.setValue(true)
         prefs.keyHorizontalMargin.setValue(5)
         prefs.keyVerticalMargin.setValue(9)
@@ -75,7 +76,7 @@ class KeyPressHighlightGeometryTest {
     fun restorePreferences() {
         prefs.keyBorder.setValue(previousBorder)
         prefs.keyBorderStroke.setValue(previousStroke)
-        prefs.keyRippleEffect.setValue(previousRipple)
+        prefs.keyRippleMode.setValue(previousRipple)
         prefs.specialKeyOvalShape.setValue(previousOval)
         prefs.keyHorizontalMargin.setValue(previousHorizontalMargin)
         prefs.keyVerticalMargin.setValue(previousVerticalMargin)
@@ -176,8 +177,8 @@ class KeyPressHighlightGeometryTest {
     @Test
     fun forcedBorderRetainsRoundedHighlightWithGlobalBordersOff() {
         prefs.keyBorder.setValue(false)
-        for (ripple in listOf(false, true)) {
-            prefs.keyRippleEffect.setValue(ripple)
+        for (mode in KeyRippleMode.entries) {
+            prefs.keyRippleMode.setValue(mode)
             assertMatchesKeycap(key(border = KeyDef.Appearance.Border.On))
         }
     }
@@ -186,8 +187,8 @@ class KeyPressHighlightGeometryTest {
     fun borderOffUsesRectangularHighlightWithGlobalBordersOn() {
         for (stroke in listOf(false, true)) {
             prefs.keyBorderStroke.setValue(stroke)
-            for (ripple in listOf(false, true)) {
-                prefs.keyRippleEffect.setValue(ripple)
+            for (mode in KeyRippleMode.entries) {
+                prefs.keyRippleMode.setValue(mode)
                 val key = key(border = KeyDef.Appearance.Border.Off)
                 assertNull(key.face.background)
                 val expected = insetRadiusDrawable(5, 9, 0f).apply { setBounds(0, 0, 120, 72) }

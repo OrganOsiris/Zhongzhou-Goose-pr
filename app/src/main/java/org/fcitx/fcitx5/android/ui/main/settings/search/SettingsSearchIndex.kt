@@ -259,7 +259,7 @@ object SettingsSearchIndex {
         R.string.toolbar_radius to "toolbar_radius",
         R.string.key_border to "key_border",
         R.string.key_border_stroke to "key_border_stroke",
-        R.string.key_ripple_effect to "key_ripple_effect",
+        R.string.key_ripple_mode to "key_ripple_mode",
         R.string.wide_key_face_icons to "wide_key_face_icons",
         R.string.move_main_text_for_alt_label to "move_main_text_for_alt_label",
         R.string.show_key_alt_labels to "show_key_alt_labels",
@@ -537,8 +537,8 @@ object SettingsSearchIndex {
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(
-            R.string.key_ripple_effect, P_THEME,
-            listOf("ripple", "水波纹", "shuiwewen", "波纹", "涟漪"),
+            R.string.key_ripple_mode, P_THEME,
+            listOf("enable key ripple effect", "spreading ripple", "in-key ripple", "按键内水波纹", "扩散水波纹", "启用按键水波纹特效", "shuibowen", "波纹", "涟漪"),
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(

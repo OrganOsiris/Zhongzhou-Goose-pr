@@ -43,7 +43,30 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val specialKeyOvalShape = switch(R.string.special_key_oval_shape, "special_key_oval_shape", true)
 
-    val keyRippleEffect = switch(R.string.key_ripple_effect, "key_ripple_effect", false)
+    enum class KeyRippleMode(override val stringRes: Int) : ManagedPreferenceEnum {
+        None(R.string.none),
+        Spread(R.string.key_ripple_spread),
+        KeyOnly(R.string.key_ripple_key_only)
+    }
+
+    val keyRippleMode = enumList(R.string.key_ripple_mode, "key_ripple_mode", KeyRippleMode.None)
+
+    init {
+        val legacyKey = "key_ripple_effect"
+        if (sharedPreferences.contains(legacyKey)) {
+            sharedPreferences.edit {
+                if (!sharedPreferences.contains(keyRippleMode.key)) {
+                    val enabled = try {
+                        sharedPreferences.getBoolean(legacyKey, false)
+                    } catch (_: ClassCastException) {
+                        false
+                    }
+                    putString(keyRippleMode.key, if (enabled) KeyRippleMode.Spread.name else KeyRippleMode.None.name)
+                }
+                remove(legacyKey)
+            }
+        }
+    }
 
     val wideKeyFaceIcons = switch(
         R.string.wide_key_face_icons, "wide_key_face_icons", false,

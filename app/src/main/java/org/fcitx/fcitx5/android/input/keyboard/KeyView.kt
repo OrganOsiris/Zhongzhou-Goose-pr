@@ -33,6 +33,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.AltLabelSide
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Border
@@ -82,7 +83,8 @@ abstract class KeyView(
 
     val bordered: Boolean
     val borderStroke: Boolean
-    val rippled: Boolean
+    private val rippleMode: KeyRippleMode
+    val rippled: Boolean get() = rippleMode != KeyRippleMode.None
     val radius: Float
     val hMargin: Int
     val vMargin: Int
@@ -107,7 +109,7 @@ abstract class KeyView(
         val prefs = ThemeManager.prefs
         bordered = prefs.keyBorder.getValue()
         borderStroke = prefs.keyBorderStroke.getValue()
-        rippled = prefs.keyRippleEffect.getValue()
+        rippleMode = prefs.keyRippleMode.getValue()
         radius = dp(prefs.keyRadius.getValue().toFloat())
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val hMarginPref =
@@ -531,7 +533,7 @@ abstract class KeyView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> statisticsTouchActive = false
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && rippled) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && rippleMode == KeyRippleMode.Spread) {
             onWaterRippleRequest?.invoke(this, event.x, event.y)
         }
         return super.onTouchEvent(event)
@@ -539,7 +541,7 @@ abstract class KeyView(
 
     override fun onConfirmedOverlappingTap(x: Float, y: Float) {
         onStatisticsPress?.invoke(this)
-        if (rippled) onWaterRippleRequest?.invoke(this, x, y)
+        if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, x, y)
         super.onConfirmedOverlappingTap(x, y)
     }
 

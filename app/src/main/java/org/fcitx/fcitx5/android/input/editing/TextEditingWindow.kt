@@ -11,6 +11,7 @@ import org.fcitx.fcitx5.android.data.InputFeedbacks
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow
@@ -115,7 +116,7 @@ class TextEditingWindow : InputWindow.ExtendedInputWindow<TextEditingWindow>(Tex
     private val cursorPromptSelecting by AppPrefs.getInstance().textEditing.cursorPromptSelecting
     private val cursorPromptReleaseSelection by AppPrefs.getInstance().textEditing.cursorPromptReleaseSelection
 
-    private val buttonRipple by ThemeManager.prefs.keyRippleEffect
+    private val buttonRipple get() = ThemeManager.prefs.keyRippleMode.getValue() != KeyRippleMode.None
     private val buttonBorder by ThemeManager.prefs.keyBorder
     private val buttonRadius by ThemeManager.prefs.textEditingButtonRadius
 
