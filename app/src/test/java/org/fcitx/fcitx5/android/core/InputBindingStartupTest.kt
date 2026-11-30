@@ -32,12 +32,15 @@ class InputBindingStartupTest {
 
     @Before fun resetNative() { BindingNativeShadow.reset(); NativeTestShadow.delegate = BindingNativeShadow() }
 
-    private fun createBackend(directBoot: Boolean = false) {
+    private fun createBackend(
+        directBoot: Boolean = false,
+        schemas: List<Pair<String, String>> = listOf("initial" to "Initial", "preferred" to "Preferred"),
+    ) {
         ReflectionHelpers.setField(FcitxApplication.getInstance(), "isDirectBootMode", directBoot)
         backend = DirectRimeBackend(RuntimeEnvironment.getApplication())
         owner = ReflectionHelpers.getField(backend, "owner")
         ReflectionHelpers.setField(backend, "started", true)
-        ReflectionHelpers.setField(backend, "schemas", listOf("initial" to "Initial", "preferred" to "Preferred"))
+        ReflectionHelpers.setField(backend, "schemas", schemas)
         ReflectionHelpers.getField<InputKeyGate>(backend, "keyGate").running()
     }
 
@@ -274,6 +277,37 @@ class InputBindingStartupTest {
             assertFalse(backend.acceptsInput)
             assertNull(backend.captureInputKey())
         }
+    }
+
+    /**
+     * The package ships no schema and the first-run instructions promise that skipping the
+     * import step still types English. That case must not start a native session at all, yet
+     * letters have to reach the editor, and the panel still has to explain the missing Chinese
+     * side. A workspace that *has* a schema but no session keeps the refusal above.
+     */
+    @Test fun aWorkspaceWithoutASchemaStillTypesEnglishDirectly() = runBlocking {
+        createBackend(schemas = emptyList())
+        BindingNativeShadow.gate = 2
+        val generation = prepare()
+        backend.startInputSession(generation, "editor")
+        assertTrue("Skipping the schema import must still type English", backend.acceptsInput)
+        assertTrue("Nothing may reach a session that cannot exist",
+            BindingNativeShadow.calls.none { it.phase != "begin" && it.phase != "options" })
+        assertEquals("Latin Mode", backend.inputMethodEntryCached.subMode.name)
+
+        val received = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) { backend.eventFlow.filterIsInstance<FcitxEvent.KeyEvent>().take(4).toList() }
+        }
+        backend.sendKey('a', 0u, 0, false, 1)
+        backend.sendKey('a', 0u, 0, true, 2)
+        backend.sendKey('1', 0u, 0, false, 3)
+        backend.sendKey('1', 0u, 0, true, 4)
+        val keys = received.await()
+        assertEquals(listOf('a'.code, 'a'.code, '1'.code, '1'.code), keys.map { it.data.sym.sym })
+        assertEquals(listOf(false, true, false, true), keys.map { it.data.up })
+        assertTrue(keys.all { it.inputSession == generation })
+        assertEquals("The panel must still explain why Chinese is unavailable",
+            currentSnapshot().gateMessage, backend.inputPanelCached.auxUp.toString())
     }
 
     @Test fun directInputCannotBypassMaintenanceOrAStaleBinding() = runBlocking {

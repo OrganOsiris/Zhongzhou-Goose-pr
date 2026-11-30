@@ -324,10 +324,23 @@ class DirectRimeBackend(context: Context) : InputEngine {
     private fun forwardsKeysDirectly(): Boolean = directBootMode ||
         flags.flags and CapabilityFlag.Disable.flag != 0UL || passwordBlocksIme()
 
+    /**
+     * A workspace with no schema at all never gets a Rime session, so Rime cannot answer a
+     * single key. The package ships no schema and the first-run instructions promise that
+     * skipping the import step still types English (see README), so forward keys to the editor
+     * instead of binding a session that can only refuse them. Chinese, candidates and the
+     * candidate menu stay unavailable, which is what "English only" means here.
+     */
+    private fun schemaAbsent(): Boolean = started && schemas.isEmpty()
+
+    /** Whether this binding hands keys to the editor instead of feeding them to Rime. */
+    private fun bypassesRime(): Boolean = forwardsKeysDirectly() || schemaAbsent()
+
     private fun bindingUsable(value: Snapshot): Boolean = value.ready ||
-        // No Chinese schema is expected before first unlock. Direct input still needs the
-        // same generation/ticket/maintenance fences, but does not need a native session.
-        (value.gate == 2 && forwardsKeysDirectly())
+        // No Chinese schema is expected before first unlock, and a workspace with no schema
+        // never creates a session at all. Direct input still needs the same generation/ticket/
+        // maintenance fences, but does not need a native session.
+        (value.gate == 2 && bypassesRime())
 
     private fun hasUsableBinding(generation: Long): Boolean =
         snapshot?.let { it.generation == generation && bindingUsable(it) } == true
@@ -363,7 +376,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
             val after = Native.sessionStats()
             // A few clocks/counters per binding remain enabled in ordinary builds. Per-key
             // CPU/fault/I/O instrumentation is still restricted to INPUT_DIAGNOSTICS builds.
-            "ready=${result.ready} usable=$usable direct=${forwardsKeysDirectly()} no_learning=$noLearning" +
+            "ready=${result.ready} usable=$usable direct=${forwardsKeysDirectly()} no_schema=${schemaAbsent()} no_learning=$noLearning" +
                 " created=${after[0] - before[0]} reused=${after[1] - before[1]}" +
                 " native_begin_us=${(beginDone - beginAt) / 1000}" +
                 " publish_us=${(publishDone - publishAt) / 1000}" +
@@ -426,6 +439,8 @@ class DirectRimeBackend(context: Context) : InputEngine {
         if (value.generation != inputSession || value.gate == 3) return
         val previous = snapshot
         snapshot = value
+        // Deliberately not bypassesRime(): an editor with no schema types through the editor but
+        // still needs the panel to explain why Chinese and candidates are missing.
         val directInput = forwardsKeysDirectly()
         // Keep the new revision for subsequent selection, but avoid repacking unchanged UI arrays.
         // A handled release can invalidate lazy candidate tails even if the visible page is equal.
@@ -492,7 +507,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
         onOwner { statusHints.presented(hintId, frameUptimeMillis) }
     }
     private fun entry(value: Snapshot?): InputMethodEntry {
-        val ascii = value?.ascii == true || forwardsKeysDirectly()
+        val ascii = value?.ascii == true || bypassesRime()
         return inputMethodEntryCache.get(ascii, value?.schema.orEmpty(), value?.schemaName.orEmpty(),
             context.getString(R.string.direct_rime_ime_name))
     }
@@ -515,7 +530,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
         onOwner {
             if (expected != inputSession || maintenance || !started) return@onOwner
             val ownerAt = if (BuildConfig.INPUT_DIAGNOSTICS) SystemClock.elapsedRealtimeNanos() else 0L
-            val bypass = forwardsKeysDirectly()
+            val bypass = bypassesRime()
             if (!up) statusHints.clear()
             val previous = snapshot
             val collectStatistics = !bypass && shouldCollectStatistics(statisticsSource, previous)
