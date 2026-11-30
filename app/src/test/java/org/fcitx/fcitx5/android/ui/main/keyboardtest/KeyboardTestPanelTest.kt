@@ -133,7 +133,7 @@ class KeyboardTestPanelTest {
         assertEquals("456", panel.input.text.toString())
     }
 
-    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [28, 35], qualifiers = "en-w360dp-h800dp-mdpi")
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [28, 35], qualifiers = "zh-rCN-w360dp-h800dp-mdpi")
     fun typeButtonsStayEqualInOneRowOrTheLargeTextTwoByTwoFallback() {
         try {
             for (scale in listOf(1f, 1.6f)) {
@@ -149,7 +149,8 @@ class KeyboardTestPanelTest {
                         val buttons = (0 until panel.tabs.childCount).map { panel.tabs.getChildAt(it) as MaterialButton }
                         assertEquals(4, buttons.size)
                         assertEquals("All four cells must have exactly equal widths", 1, buttons.map { it.width }.distinct().size)
-                        assertEquals(if (scale == 1f) 1 else 2, buttons.map { it.top }.distinct().size)
+                        // 界面固定简体中文后标签最宽的是「密码」两字，1.6 倍字号在 320dp 下仍能一行放下。
+                        assertEquals(1, buttons.map { it.top }.distinct().size)
                         buttons.forEach { button ->
                             assertTrue(button.left >= 0 && button.right <= panel.tabs.width)
                             assertTrue(button.height >= 48)

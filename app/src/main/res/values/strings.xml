@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name_release" translatable="false">@string/direct_rime_app_name</string>
-    <string name="app_name_debug">中州鹅 (Debug)</string>
+    <string name="app_name_debug" translatable="false">中州鹅 (Debug)</string>
     <string name="save">Save</string>
     <string name="input_methods">Input Methods</string>
     <string name="rime_settings">Rime engine settings</string>
@@ -54,12 +54,12 @@
     <string name="qr_image_decode_progress">Decoding QR code %1$d of %2$d…</string>
     <string name="clipboard_listening">Clipboard listening</string>
     <string name="clipboard_limit">Clipboard history limit</string>
-    <string name="clipboard_limit_local">Local clipboard history limit</string>
-    <string name="clipboard_limit_remote">Remote clipboard history limit</string>
-    <string name="clipboard_limit_media">Media history limit</string>
+    <string name="clipboard_limit_local" translatable="false">Local clipboard history limit</string>
+    <string name="clipboard_limit_remote" translatable="false">Remote clipboard history limit</string>
+    <string name="clipboard_limit_media" translatable="false">Media history limit</string>
     <string name="clipboard_enable">Enable Clipboard</string>
-    <string name="clipboard_sync_settings">Remote clipboard sync settings</string>
-    <string name="clipboard_sync_settings_summary">Configure built-in sync account, server profile, and behavior</string>
+    <string name="clipboard_sync_settings" translatable="false">Remote clipboard sync settings</string>
+    <string name="clipboard_sync_settings_summary" translatable="false">Configure built-in sync account, server profile, and behavior</string>
     <string name="expanded_candidate_style">Expanded candidate style</string>
     <string name="expanded_candidate_style_grid">Grid</string>
     <string name="expanded_candidate_style_flexbox">Flexbox</string>
@@ -428,7 +428,7 @@
     <string name="path_conflict">Path \"%1$s\" is already owned by %2$s</string>
     <string name="main_program">main program</string>
     <string name="edit_theme">Edit Theme</string>
-    <string name="reset_theme_colors">Reset theme colors</string>
+    <string name="reset_theme_colors" translatable="false">Reset theme colors</string>
     <string name="show_voice_input_button">Show voice input button</string>
     <string name="edit_fontset">Font Settings</string>
     <string name="edit_popup_preset">Popup Character Settings</string>
@@ -1019,7 +1019,7 @@
     <string name="icon_theme_import_dialog_title">Import Icon Theme</string>
     <string name="icon_theme_overwrite_confirm">Overwrite existing icon theme \"%s\"?</string>
     <string name="icon_theme_new">New</string>
-    <string name="icon_theme_no_custom_theme">No custom icon themes available</string>
+    <string name="icon_theme_no_custom_theme" translatable="false">No custom icon themes available</string>
     <string name="qr_payload_type_unknown">Unknown</string>
     <string name="theme_share_active">Share current active theme</string>
     <string name="theme_import_qr_scan">Import theme by scanning QR</string>
