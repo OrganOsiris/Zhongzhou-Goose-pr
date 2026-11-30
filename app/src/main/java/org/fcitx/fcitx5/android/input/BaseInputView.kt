@@ -262,6 +262,11 @@ abstract class BaseInputView(
         menu?.dismiss()
     }
 
+    internal fun onEditorInputSessionStarting() {
+        invalidateCandidateActionMenu()
+        displayedCandidateContext = null
+    }
+
     private fun candidateContextIsCurrent(expected: CandidateActionContext): Boolean = try {
         fcitx.runImmediately { isReady && candidateActionContext == expected }
     } catch (_: FcitxDisconnectedException) { false }

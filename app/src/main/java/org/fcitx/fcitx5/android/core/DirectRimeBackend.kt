@@ -790,6 +790,18 @@ class DirectRimeBackend(context: Context) : InputEngine {
         // When running, sync destroys native sessions and needs the maintenance gate.
         if (onOwner { started }) synchronize()
     }
+    override suspend fun userDataSyncDirectory(): String? = onOwner {
+        if (started && !directBootMode) Native.syncDir() else null
+    }
+    override suspend fun synchronizeUserDataAndGetDirectory(): String {
+        var syncDirectory: String? = null
+        maintain {
+            check(started && !directBootMode) { "Rime engine is unavailable" }
+            check(Native.sync()) { "用户词典同步失败" }
+            syncDirectory = Native.syncDir()
+        }
+        return checkNotNull(syncDirectory)
+    }
     override suspend fun saveNonRimeState() {}
     override suspend fun reloadConfig() = maintain {
         config.load()

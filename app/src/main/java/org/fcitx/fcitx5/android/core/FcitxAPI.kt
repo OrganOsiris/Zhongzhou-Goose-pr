@@ -54,6 +54,15 @@ interface FcitxAPI {
     suspend fun save()
 
     /**
+     * Return the sync root used by the active Rime deployment. This is owned by librime because
+     * `installation.yaml` may override the default location.
+     */
+    suspend fun userDataSyncDirectory(): String? = null
+
+    /** Run Rime's user-dictionary sync and return the exact root it wrote to. */
+    suspend fun synchronizeUserDataAndGetDirectory(): String? = null
+
+    /**
      * Save the input method profile and non-Rime addon state.
      *
      * Settings activity uses this so leaving settings does not trigger Rime's

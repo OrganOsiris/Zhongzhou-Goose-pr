@@ -1988,6 +1988,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     fun stopClipboardSearch() { ClipboardSearchController.stop() }
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        inputView?.onEditorInputSessionStarting()
         statisticsStore?.endSession()
         jsAppDismiss?.invoke()
         anchorPosition.fill(0f)

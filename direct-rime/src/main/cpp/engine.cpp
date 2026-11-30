@@ -1282,6 +1282,28 @@ bool Engine::sync() {
     }
 }
 
+std::string Engine::syncDir() const {
+    owner();
+    if (!started_) throw std::logic_error("Rime is not started");
+    if (RIME_API_AVAILABLE(api_, get_sync_dir_s)) {
+        // The API has no returned-length value. A non-terminated full buffer means the path
+        // exceeded our bound; fail instead of silently mirroring a truncated directory.
+        std::vector<char> buffer(32 * 1024, '\0');
+        api_->get_sync_dir_s(buffer.data(), buffer.size());
+        if (buffer.back() != '\0') throw std::length_error("Rime sync directory path is too long");
+        const std::string path(buffer.data());
+        if (path.empty()) throw std::runtime_error("Rime returned an empty sync directory");
+        return path;
+    }
+    // Older external engine builds may not provide the bounded API. The legacy getter still
+    // reports the deployer's root; never fall back to user_data_dir/sync or the per-device ID.
+    if (RIME_API_AVAILABLE(api_, get_sync_dir)) {
+        const char* path = api_->get_sync_dir();
+        if (path && *path) return path;
+    }
+    throw std::runtime_error("Rime engine does not expose its sync directory");
+}
+
 std::vector<std::string> Engine::candidates(int64_t generation, int offset, int limit) {
     Trace trace("rime.direct.read_candidates");
     owner();

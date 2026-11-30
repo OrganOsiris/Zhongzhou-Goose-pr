@@ -21,9 +21,11 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestDelegate
 import org.fcitx.fcitx5.android.testing.FcitxDaemonTestShadow
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.AdvancedSettingsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.DataBackupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.RimeSchemeUpdatesFragment
 import org.fcitx.fcitx5.android.ui.main.settings.group.SettingsGroupFragment
 import org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.webdav.WebDavSyncActivity
 import org.fcitx.fcitx5.android.ui.main.settings.im.RimeEngineManagerActivity
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
@@ -196,8 +198,29 @@ class SettingsEntryNavigationTest {
         ))
         rimePage(raw) { activity, rime ->
             assertEquals(listOf(activity.getString(R.string.rime_engine_variants_title), "Engine option",
-                activity.getString(R.string.allow_ime_in_password_fields)), rime.preferenceScreen.entries().map { it.title })
+                activity.getString(R.string.allow_ime_in_password_fields)),
+                rime.preferenceScreen.entries().map { it.title })
+            assertNull(rime.preferenceScreen.findPreference<Preference>("webdav_sync"))
         }
+    }
+
+    @Test fun webDavSyncEntryLivesUnderDataBackupAndSearchUsesThatPath() = page { activity, current ->
+        current().preferenceScreen.find(activity.getString(R.string.settings_group_data)).performClick()
+        val backup = current() as DataBackupFragment
+        val categories = backup.preferenceScreen.entries().filterIsInstance<PreferenceGroup>()
+        assertEquals(activity.getString(R.string.webdav_sync_category), categories.last().title)
+        val webdav = backup.preferenceScreen.findPreference<Preference>("webdav_sync")!!
+        assertEquals(activity.getString(R.string.webdav_sync_title), webdav.title)
+        webdav.performClick()
+        assertEquals(WebDavSyncActivity::class.java.name,
+            shadowOf(activity).nextStartedActivity.component?.className)
+
+        val indexed = SettingsSearchIndex.entries(activity).single { it.titleRes == R.string.webdav_sync_title }
+        assertEquals(WebDavSyncActivity::class.java, indexed.activityClass)
+        assertEquals(
+            listOf(R.string.settings_search_group_android, R.string.settings_group_data, R.string.webdav_sync_category),
+            indexed.pathRes
+        )
     }
 
     @Test fun engineSearchKeepsDirectActivityAndUsesRimeSettingsBreadcrumb() = page { activity, _ ->

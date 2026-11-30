@@ -92,6 +92,14 @@
             android:exported="false"
             android:label="@string/rime_engine_variants_title" />
         <activity
+            android:name=".ui.main.settings.behavior.webdav.WebDavSyncActivity"
+            android:exported="false"
+            android:label="@string/webdav_sync_title" />
+        <activity
+            android:name=".ui.main.settings.behavior.webdav.WebDavScheduleActivity"
+            android:exported="false"
+            android:label="@string/webdav_sync_schedule_open" />
+        <activity
             android:name=".ui.main.stats.InputStatsActivity"
             android:exported="false"
             android:label="@string/stats_title" />

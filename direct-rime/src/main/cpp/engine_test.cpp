@@ -62,7 +62,7 @@ struct Fake {
     std::string schema = "test", schemaName = "Test";
     // Ordered regardless of schema_list order: user.yaml restores the previously selected one.
     std::vector<std::pair<std::string, std::string>> schemas{{"test", "Test"}};
-    std::string dictionary = "test", stagingDirectory, prebuiltDirectory;
+    std::string dictionary = "test", stagingDirectory, prebuiltDirectory, syncDirectory = "user/sync";
     // EVO prism fixture: input_types group, translator prism/prisms and the algebra map.
     bool inputTypesPresent = false, enabledPresent = false, resetPresent = false;
     std::vector<std::pair<std::string, std::string>> inputOptions;
@@ -150,6 +150,9 @@ RimeApi api() {
     };
     a.finalize = [] { ++f.finalized; f.userDbHeld = false; };
     a.set_notification_handler = [](RimeNotificationHandler callback, void* context) { f.callback = callback; f.context = context; };
+    a.get_sync_dir_s = [](char* dir, size_t buffer_size) {
+        std::strncpy(dir, f.syncDirectory.c_str(), buffer_size);
+    };
     a.start_maintenance = [](Bool full) -> Bool {
         if (!full && f.failStartup) {
             if (f.callback) f.callback(f.context, 0, "deploy", "failure");
@@ -826,6 +829,23 @@ void testSyncCompletion() {
     f.maintenance = true; CHECK(!engine.sync() && f.syncCalls == calls); f.maintenance = false;
     engine.stop(); CHECK(!engine.sync() && f.syncCalls == calls);
 }
+void testSyncDirectoryIsReadFromRime() {
+    f = {};
+    f.syncDirectory = "/storage/emulated/0/rime/external-sync";
+    auto a = api();
+    a.sync_user_data = []() -> Bool {
+        ++f.syncCalls;
+        if (f.callback) f.callback(f.context, 0, "deploy", "success");
+        return true;
+    };
+    Engine engine(&a);
+    engine.start("shared", "/storage/emulated/0/rime/profile");
+    CHECK(engine.syncDir() == f.syncDirectory);
+    CHECK(engine.sync());
+    CHECK(f.syncCalls == 1);
+    CHECK(engine.syncDir() == f.syncDirectory);
+    engine.stop();
+}
 void testPresentationReuse() {
     Snapshot old;
     old.generation = 7; old.revision = 9; old.optionsRevision = 2; old.gate = Ready;
@@ -1409,7 +1429,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
-        testInputContract(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequenceKeys(); testCandidateSequence(); testCandidateDeleteKeys(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testEvoPrismResolution(); testInputTypeSelection(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequenceKeys(); testCandidateSequence(); testCandidateDeleteKeys(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testSyncDirectoryIsReadFromRime(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSessionReuseAndEditorIsolation(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testEvoPrismResolution(); testInputTypeSelection(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
