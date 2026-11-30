@@ -798,6 +798,7 @@
     <string name="text_keyboard_layout_macro_longpress_event">Long Press Event</string>
     <string name="text_keyboard_layout_longpress_label">Long Press Label</string>
     <string name="text_keyboard_layout_longpress_label_fallback_hint">Empty means using Label in popup</string>
+    <string name="text_keyboard_layout_directional_label_hint">Empty means using the swipe action</string>
     <string name="text_keyboard_layout_longpress_label_fallback_notice">Long Press Label is empty, popup will use Label.</string>
     <string name="text_keyboard_layout_macro_no_event">No event configured</string>
     <string name="text_keyboard_layout_macro_event_preview">%1$s → … (%2$d steps total)</string>

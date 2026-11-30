@@ -56,6 +56,11 @@ class KeyEditorFormTest {
             .first { it.hint?.toString() == label }.editText!!
     }
 
+    /** 方向标签字段不再重复显示字段名，用无障碍描述区分上划/下划。 */
+    private fun directionField(form: KeyEditorForm, event: Int) =
+        (form.view as ViewGroup).descendants.filterIsInstance<EditText>()
+            .first { it.contentDescription?.toString() == form.view.context.getString(event) }
+
     private fun modifierSpinner(form: KeyEditorForm): Spinner {
         return (form.view as ViewGroup).descendants.filterIsInstance<Spinner>().single {
             it.adapter?.count == StickyModifier.entries.size && it.adapter.getItem(0) is StickyModifier
@@ -90,22 +95,22 @@ class KeyEditorFormTest {
     private fun editEvent(root: ViewGroup, activity: Activity, event: Int): TextView = root.descendants
         .filterIsInstance<TextView>().single { it.contentDescription == "${activity.getString(event)} · ${activity.getString(R.string.edit)}" }
 
-    private fun swipeGroup(root: ViewGroup, activity: Activity, hint: Int, heading: Int): MaterialCardView {
-        val field = root.descendants.filterIsInstance<TextInputLayout>().single { it.hint == activity.getString(hint) }
-        assertNotNull(field.editText)
-        val card = generateSequence(field.parent as? View) { it.parent as? View }.filterIsInstance<MaterialCardView>().first()
-        assertTrue(card.descendants.filterIsInstance<TextView>().any {
-            it.text == activity.getString(heading) && ViewCompat.isAccessibilityHeading(it)
-        })
-        return card
+    private fun swipeGroup(root: ViewGroup, activity: Activity, heading: Int): MaterialCardView {
+        val cards = root.descendants.filterIsInstance<MaterialCardView>().toList()
+        // 分组卡片嵌在分节卡片内部：外层分节卡片必然也含有方向标题，这里取最深命中层。
+        return cards.filter { card ->
+            card.descendants.filterIsInstance<TextView>().any {
+                it.text == activity.getString(heading) && ViewCompat.isAccessibilityHeading(it)
+            }
+        }.minBy { card -> cards.count { it in card.descendants.filterIsInstance<MaterialCardView>() } }
     }
 
     @Test fun macroSwipeGroupsShowEmptyDirectionsAndRebindOnlyTheSelectedKeysValues() = page { activity ->
         val inspector = KeyboardKeyInspector(activity)
         activity.setContentView(inspector)
         inspector.bind(EditorKeyPosition(0, 0), mapOf("type" to "MacroKey", "label" to "First"))
-        val up = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
-        val down = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        val up = swipeGroup(inspector, activity, R.string.swipe_up)
+        val down = swipeGroup(inspector, activity, R.string.swipe_down)
         assertNotSame(up, down)
         for (group in listOf(up, down)) {
             assertTrue(group.descendants.filterIsInstance<TextInputLayout>().single().editText!!.text.isNullOrEmpty())
@@ -116,8 +121,8 @@ class KeyEditorFormTest {
 
         inspector.bind(EditorKeyPosition(1, 0), mapOf("type" to "MacroKey", "label" to "Second",
             "swipeDownLabel" to "Only down", "swipeUp" to mapOf("macro" to listOf(mapOf("type" to "text", "text" to "onlyUp")))))
-        val nextUp = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
-        val nextDown = swipeGroup(inspector, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        val nextUp = swipeGroup(inspector, activity, R.string.swipe_up)
+        val nextDown = swipeGroup(inspector, activity, R.string.swipe_down)
         assertTrue(nextUp.descendants.filterIsInstance<TextInputLayout>().single().editText!!.text.isNullOrEmpty())
         assertTrue(nextUp.descendants.filterIsInstance<TextView>().any { it.text.contains("onlyUp") })
         assertEquals("Only down", nextDown.descendants.filterIsInstance<TextInputLayout>().single().editText!!.text.toString())
@@ -134,12 +139,12 @@ class KeyEditorFormTest {
         var launched: Intent? = null
         val form = KeyEditorForm(activity, args, launchMacro = { launched = it })
         activity.setContentView(form.view)
-        field(form, activity.getString(R.string.text_keyboard_layout_swipe_up_label)).setText("New up label")
-        val up = swipeGroup(form.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
+        directionField(form, R.string.text_keyboard_layout_macro_swipe_up_event).setText("New up label")
+        val up = swipeGroup(form.view as ViewGroup, activity, R.string.swipe_up)
         assertTrue(editEvent(up, activity, R.string.text_keyboard_layout_macro_swipe_up_event).performClick())
         assertEquals("swipeUp", launched!!.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
         form.acceptMacroResult(result("changedUp"))
-        val down = swipeGroup(form.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        val down = swipeGroup(form.view as ViewGroup, activity, R.string.swipe_down)
         assertTrue(editEvent(down, activity, R.string.text_keyboard_layout_macro_swipe_down_event).performClick())
         assertEquals("swipeDown", launched!!.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
         val recreated = KeyEditorForm(activity, args, Bundle().also(form::saveState))
@@ -151,8 +156,8 @@ class KeyEditorFormTest {
         for ((slot, text) in mapOf("tap" to "tap", "longPress" to "hold", "swipeUp" to "changedUp", "swipeDown" to "changedDn")) {
             assertEquals(steps(text), (saved[slot] as Map<*, *>)["macro"])
         }
-        val restoredUp = swipeGroup(recreated.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_up_label, R.string.swipe_up)
-        val restoredDown = swipeGroup(recreated.view as ViewGroup, activity, R.string.text_keyboard_layout_swipe_down_label, R.string.swipe_down)
+        val restoredUp = swipeGroup(recreated.view as ViewGroup, activity, R.string.swipe_up)
+        val restoredDown = swipeGroup(recreated.view as ViewGroup, activity, R.string.swipe_down)
         assertTrue(restoredUp.descendants.filterIsInstance<TextView>().any { it.text.contains("changedUp") })
         assertTrue(restoredDown.descendants.filterIsInstance<TextView>().any { it.text.contains("changedDn") })
     }
@@ -536,21 +541,18 @@ class KeyEditorFormTest {
 
         assertEquals(
             "Up",
-            field(form, activity.getString(R.string.text_keyboard_layout_swipe_up_label)).text.toString()
+            directionField(form, R.string.text_keyboard_layout_macro_swipe_up_event).text.toString()
         )
         assertEquals(
             "Down",
-            field(form, activity.getString(R.string.text_keyboard_layout_swipe_down_label)).text.toString()
+            directionField(form, R.string.text_keyboard_layout_macro_swipe_down_event).text.toString()
         )
         for ((slot, title) in listOf(
             "swipeUp" to R.string.text_keyboard_layout_macro_swipe_up_event,
             "swipeDown" to R.string.text_keyboard_layout_macro_swipe_down_event,
             "longPress" to R.string.text_keyboard_layout_macro_longpress_event
         )) {
-            val row = views.filterIsInstance<LinearLayout>().single {
-                it.childCount == 3 && (it.getChildAt(0) as? TextView)?.text == activity.getString(title)
-            }
-            row.getChildAt(2).performClick()
+            editEvent(form.view as ViewGroup, activity, title).performClick()
             assertEquals(slot, launched?.getStringExtra(MacroEditorDialogFragment.EXTRA_TARGET_TOKEN))
         }
         assertFalse(
@@ -560,7 +562,7 @@ class KeyEditorFormTest {
             }
         )
 
-        field(form, activity.getString(R.string.text_keyboard_layout_swipe_up_label)).setText("Up2")
+        directionField(form, R.string.text_keyboard_layout_macro_swipe_up_event).setText("Up2")
         val saved = form.validatedDraft(false)!!
         assertEquals("StickyModifierKey", saved["type"])
         assertEquals("Up2", saved["swipeUpLabel"])
