@@ -52,3 +52,37 @@ fun ZipInputStream.extract(destDir: File, maxEntries: Int = 100_000,
     // Return all files recursively (not just top-level)
     return destDir.walkTopDown().filter { it.isFile }.toList()
 }
+
+/**
+ * Extract a backup so that its payload starts at [destDir].
+ *
+ * Many packers wrap the whole folder, so the archive often contains a single wrapper
+ * directory. Only that case is unwrapped: mixed layouts (a root file next to a directory) and
+ * several siblings keep the payload at the root, and the caller's own validation reports the
+ * missing metadata instead of silently choosing a subgroup.
+ *
+ * @return the payload root and the files inside it
+ */
+fun ZipInputStream.extractSingleTopLevel(destDir: File): Pair<File, List<File>> {
+    val files = extract(destDir)
+    // Include empty directories, and use the normalized tree produced by the secure extractor.
+    val children = destDir.listFiles() ?: throw IOException("Unable to read extracted backup.")
+    val wrapper = singleTopLevelDirectory(children.mapTo(mutableSetOf()) { it.name }, children.any { it.isFile })
+    return (wrapper?.let { File(destDir, it) } ?: destDir) to files
+}
+
+/**
+ * Single top-level directory rule shared by every archive import.
+ *
+ * A packer that stores a whole folder produces one wrapper directory around the payload.
+ * [topLevel] holds the first path segment of every member; [hasRootFile] is set when a regular
+ * file sits directly at the archive root. Only one winner is accepted, so a mixed layout
+ * (root file plus wrapper directory) or several siblings never silently picks a group.
+ *
+ * @return the wrapper directory name, or null when the payload already starts at the root
+ */
+internal fun singleTopLevelDirectory(topLevel: Set<String>, hasRootFile: Boolean): String? {
+    if (hasRootFile || topLevel.size != 1) return null
+    val only = topLevel.single()
+    return only.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+}

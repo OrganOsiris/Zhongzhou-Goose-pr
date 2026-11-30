@@ -32,6 +32,7 @@ import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.common.OperationStatusView
 import org.fcitx.fcitx5.android.ui.common.OperationStatusView.State
 import org.fcitx.fcitx5.android.utils.ExternalRimeStorage
+import org.fcitx.fcitx5.android.utils.singleTopLevelDirectory
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -217,26 +218,37 @@ class RimeImportActivity : SettingsUiActivity() {
         }
     }
 
+    /**
+     * Accept the same layouts the extractor accepts: the profile directly at the archive root or,
+     * when a packer stored the whole folder, inside one wrapper directory. The rule lives in
+     * [singleTopLevelDirectory] so this early check never disagrees with the extraction.
+     */
     private fun validateRimeArchive(archive: File) {
-        val hasRootSchema = runCatching {
+        val hasSchema = runCatching {
             ZipFile(archive).use { zip ->
                 val entries = zip.entries()
-                var found = false
+                val topLevel = HashSet<String>()
+                var hasRootFile = false
+                val rootConfigs = HashSet<String>()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     val segments = entry.name.split('/').filter { it.isNotEmpty() && it != "." }
                     val safeRootPath = !entry.name.startsWith('/') && '\\' !in entry.name &&
                         '\u0000' !in entry.name && segments.none { it == ".." || ':' in it }
-                    if (!entry.isDirectory && safeRootPath && segments.size == 1 &&
-                        (segments.single() == "default.yaml" || segments.single() == "default.custom.yaml")) {
-                        found = true
-                        break
+                    if (!safeRootPath || segments.isEmpty()) return@use false
+                    topLevel += segments.first()
+                    if (!entry.isDirectory) {
+                        if (segments.size == 1) hasRootFile = true
+                        if (segments.last() in setOf("default.yaml", "default.custom.yaml")) {
+                            rootConfigs += segments.dropLast(1).joinToString("/")
+                        }
                     }
                 }
-                found
+                val root = singleTopLevelDirectory(topLevel, hasRootFile).orEmpty()
+                root in rootConfigs
             }
         }.getOrDefault(false)
-        require(hasRootSchema) { getString(R.string.direct_rime_archive_not_profile) }
+        require(hasSchema) { getString(R.string.direct_rime_archive_not_profile) }
     }
 
     private fun showDestinationChoice() {

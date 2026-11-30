@@ -2,14 +2,31 @@ package org.fcitx.directrime
 
 import java.io.File
 import java.io.InputStream
+import java.util.UUID
 import java.util.zip.ZipInputStream
 
 /** Extract only into a new, private staging directory; never follow an archive path outside it. */
 internal object ProfileArchive {
+    /**
+     * Single top-level directory rule shared with the tool's own imports: unwrap only when every
+     * member lives under one directory and no file sits at the root. Kept in step with
+     * `org.fcitx.fcitx5.android.utils.ZipStream.singleTopLevelDirectory`; this module cannot depend
+     * on the app module, so the rule is mirrored here and pinned by tests on both sides.
+     */
+    internal fun singleTopLevelDirectory(topLevel: Set<String>, hasRootFile: Boolean): String? {
+        if (hasRootFile || topLevel.size != 1) return null
+        return topLevel.single().takeIf { it.isNotEmpty() && it != "." && it != ".." }
+    }
+
     fun extract(input: InputStream, staging: File, maxBytes: Long = 512L * 1024 * 1024) {
         check(!staging.exists() && staging.mkdirs())
+        val scratch = File(staging.parentFile, ".${staging.name}-extract-${UUID.randomUUID()}")
+        if (!scratch.mkdir()) {
+            staging.delete()
+            error("无法创建解压临时目录")
+        }
         try {
-            val root = staging.canonicalPath + File.separator
+            val stagingRoot = scratch.canonicalPath + File.separator
             var bytes = 0L
             var entries = 0
             val seen = HashSet<String>()
@@ -20,8 +37,8 @@ internal object ProfileArchive {
                     val path = entry.name
                     require(path.isNotBlank() && !path.startsWith('/') && '\\' !in path &&
                         path.split('/').none { it == ".." || ':' in it }) { "无效压缩包路径" }
-                    val target = File(staging, path)
-                    require(target.canonicalPath.startsWith(root)) { "压缩包路径越界" }
+                    val target = File(scratch, path)
+                    require(target.canonicalPath.startsWith(stagingRoot)) { "压缩包路径越界" }
                     require(seen.add(target.canonicalPath)) { "压缩包含有重复路径" }
                     if (entry.isDirectory) check(target.mkdirs() || target.isDirectory)
                     else {
@@ -40,10 +57,25 @@ internal object ProfileArchive {
                     zip.closeEntry()
                 }
             }
-            require(File(staging, "default.yaml").isFile || File(staging, "default.custom.yaml").isFile) {
-                "请将 Rime 用户目录中的文件直接打包到 ZIP 根目录（需含 default.yaml 或 default.custom.yaml）"
+            // The payload root is decided only after the complete entry list is known, so entry
+            // order never matters. A single wrapper directory (a packer that stores the whole
+            // folder) is unwrapped; anything else must already be laid out as the profile root.
+            val children = checkNotNull(scratch.listFiles())
+            val wrapper = singleTopLevelDirectory(children.mapTo(mutableSetOf()) { it.name }, children.any { it.isFile })
+            val root = wrapper?.let { File(scratch, it) } ?: scratch
+            require(File(root, "default.yaml").isFile || File(root, "default.custom.yaml").isFile) {
+                "压缩包根目录需含 default.yaml 或 default.custom.yaml"
             }
-        } catch (e: Exception) { staging.deleteRecursively(); throw e }
+            // Publish the complete payload on the same file system. Keeping scratch beside staging
+            // avoids reserved names inside the user's profile and partially promoted child lists.
+            check(staging.delete() && root.renameTo(staging)) { "无法整理解压结果" }
+            if (scratch.exists()) check(scratch.deleteRecursively()) { "无法清理解压临时目录" }
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            throw e
+        } finally {
+            scratch.deleteRecursively()
+        }
     }
 
     fun install(staging: File, user: File) {

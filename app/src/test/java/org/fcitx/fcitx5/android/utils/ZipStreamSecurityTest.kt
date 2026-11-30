@@ -60,4 +60,33 @@ class ZipStreamSecurityTest {
         archive("external/data/rime/" to "", "external/data/rime/user.dict.yaml" to "words").use { it.extract(root) }
         assertEquals("words", root.resolve("external/data/rime/user.dict.yaml").readText())
     }
+
+    @Test fun singleWrapperDirectoryBecomesTheBackupRoot() {
+        val dest = temp.newFolder("dest")
+        val (root, files) = archive(
+            "backup/metadata.json" to "{}",
+            "backup/shared_prefs/prefs.xml" to "<map/>",
+        ).use { it.extractSingleTopLevel(dest) }
+        assertEquals(dest.resolve("backup").canonicalFile, root.canonicalFile)
+        assertTrue(root.resolve("metadata.json").isFile)
+        assertTrue(root.resolve("shared_prefs/prefs.xml").isFile)
+        assertEquals(2, files.size)
+    }
+
+    @Test fun emptySiblingDirectoryPreventsUnwrapping() {
+        val dest = temp.newFolder("dest")
+        val (root, _) = archive("backup/metadata.json" to "{}", "extra/" to "")
+            .use { it.extractSingleTopLevel(dest) }
+        assertEquals(dest.canonicalFile, root.canonicalFile)
+        assertFalse(root.resolve("metadata.json").exists())
+        assertTrue(root.resolve("backup/metadata.json").isFile)
+        assertTrue(root.resolve("extra").isDirectory)
+    }
+
+    @Test fun rootLayoutIsLeftUntouched() {
+        val dest = temp.newFolder("dest")
+        val (root, _) = archive("metadata.json" to "{}", "databases/clipboard.db" to "x")
+            .use { it.extractSingleTopLevel(dest) }
+        assertEquals(dest.canonicalFile, root.canonicalFile)
+    }
 }

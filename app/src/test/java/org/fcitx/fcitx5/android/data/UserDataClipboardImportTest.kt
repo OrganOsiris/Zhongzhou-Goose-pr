@@ -63,18 +63,66 @@ class UserDataClipboardImportTest {
         }
     }
 
+    private fun wrappedArchive(bytes: ByteArray): ByteArray {
+        val output = ByteArrayOutputStream()
+        java.util.zip.ZipInputStream(bytes.inputStream()).use { input ->
+            ZipOutputStream(output).use { zip ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    zip.putNextEntry(ZipEntry("backup/" + entry.name))
+                    input.copyTo(zip)
+                    zip.closeEntry()
+                }
+            }
+        }
+        return output.toByteArray()
+    }
+
+    private fun assertNoImportScratch() {
+        assertFalse(appContext.cacheDir.listFiles()!!.any {
+            it.name.startsWith("user-data-import-") || it.name.startsWith("user-data-extract-")
+        })
+    }
+
+    @Test fun wrappedBackupHandsOffToRestoreAndCleansTheWholeQuarantine() {
+        val installed = appContext.getDatabasePath("clbdb").apply { parentFile!!.mkdirs(); writeText("old") }
+        UserDataManager.prepareImport(wrappedArchive(walArchive()).inputStream()).use { prepared ->
+            val token = UserDataRestoreRuntime.prepare(appContext, prepared, RimeProfileRestorePlan(emptyMap()))
+            val request = File(appContext.noBackupFilesDir, "restore-requests/$token.json")
+            try {
+                assertEquals(appContext.cacheDir.canonicalFile, prepared.directory.canonicalFile.parentFile)
+                assertTrue(prepared.directory.name.startsWith("user-data-import-"))
+                val file = File(prepared.directory, "databases/clbdb")
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                    db.rawQuery("SELECT count(*) FROM clipboard", null).use { cursor ->
+                        assertTrue(cursor.moveToFirst()); assertEquals(2, cursor.getInt(0))
+                    }
+                }
+                UserDataManager.restore(prepared, RimeProfileRestorePlan(emptyMap()), closeClipboard = false).getOrThrow()
+                SQLiteDatabase.openDatabase(installed.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                    db.rawQuery("SELECT count(*) FROM clipboard", null).use { cursor ->
+                        assertTrue(cursor.moveToFirst()); assertEquals(2, cursor.getInt(0))
+                    }
+                }
+            } finally { request.delete() }
+        }
+        assertNoImportScratch()
+    }
+
     @Test fun futureVersionInWalIsRejectedBeforeChangingInstalledData() {
         val installed = appContext.getDatabasePath("clbdb").apply { parentFile!!.mkdirs(); writeText("installed data") }
-        assertTrue(runCatching { UserDataManager.prepareImport(walArchive(true).inputStream()) }.isFailure)
-        assertEquals("installed data", installed.readText())
-        assertFalse(appContext.cacheDir.listFiles()!!.any { it.name.startsWith("user-data-import-") })
+        for (bytes in listOf(walArchive(true), wrappedArchive(walArchive(true)))) {
+            assertTrue(runCatching { UserDataManager.prepareImport(bytes.inputStream()) }.isFailure)
+            assertEquals("installed data", installed.readText())
+            assertNoImportScratch()
+        }
     }
 
     @Test fun corruptClipboardDatabaseDoesNotProduceAPreparedImport() {
         assertTrue(runCatching {
             UserDataManager.prepareImport(archive(mapOf("databases/clbdb" to "corrupt".toByteArray())).inputStream())
         }.isFailure)
-        assertFalse(appContext.cacheDir.listFiles()!!.any { it.name.startsWith("user-data-import-") })
+        assertNoImportScratch()
     }
 
     @Test fun orphanWalCannotSilentlyReplaceClipboardHistory() {

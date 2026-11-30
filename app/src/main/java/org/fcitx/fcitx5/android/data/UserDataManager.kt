@@ -20,6 +20,7 @@ import org.fcitx.fcitx5.android.utils.ExternalRimeStorage
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.errorRuntime
 import org.fcitx.fcitx5.android.utils.extract
+import org.fcitx.fcitx5.android.utils.extractSingleTopLevel
 import org.fcitx.fcitx5.android.utils.versionCodeCompat
 import java.io.File
 import java.io.InputStream
@@ -322,10 +323,15 @@ object UserDataManager {
     fun prepareImport(src: InputStream): PreparedImport {
         val tempDir = File(appContext.cacheDir, "user-data-import-${UUID.randomUUID()}")
         if (!tempDir.mkdir()) throw IOException("Unable to prepare user data import.")
+        val scratch = File(appContext.cacheDir, "user-data-extract-${UUID.randomUUID()}")
+        if (!scratch.mkdir()) {
+            tempDir.delete()
+            throw IOException("Unable to prepare backup extraction.")
+        }
         try {
             ZipInputStream(src).use { zipStream ->
-                zipStream.extract(tempDir)
-                val metadataFile = File(tempDir, "metadata.json").takeIf { it.isFile }
+                val (root, _) = zipStream.extractSingleTopLevel(scratch)
+                val metadataFile = File(root, "metadata.json").takeIf { it.isFile }
                     ?: errorRuntime(R.string.exception_user_data_metadata)
                 require(metadataFile.length() <= 1024 * 1024) { "Backup metadata is too large." }
                 val metadata = json.decodeFromString<Metadata>(metadataFile.readText())
@@ -335,18 +341,27 @@ object UserDataManager {
                 // Refuse a clipboard database from a newer build before touching anything:
                 // Room can only open a downgraded schema by wiping it, which used to clear
                 // pinned and favorite entries with no warning at all.
-                val databases = File(tempDir, "databases")
+                // Everything below resolves against the unwrapped root, so a zipped folder
+                // validates exactly like a backup packed at the archive root.
+                val databases = File(root, "databases")
                 rejectNewerClipboardDatabase(databases)
                 normalizeImportedClipboardDatabase(databases)
-                SharedPreferencesRestore.normalize(File(tempDir, "shared_prefs"))
-                JsVoicePluginStore.validateBackup(tempDir)
+                SharedPreferencesRestore.normalize(File(root, "shared_prefs"))
+                JsVoicePluginStore.validateBackup(root)
                 // user_version may itself have been committed only to WAL.
                 rejectNewerClipboardDatabase(databases)
-                return PreparedImport(tempDir, metadata, RimeProfileBackup.readManifest(tempDir))
+                val profiles = RimeProfileBackup.readManifest(root)
+                // Restore requests accept only the cache's owned UUID directory, never its child.
+                // Publish the complete payload in one rename; package file names cannot collide.
+                if (!tempDir.delete() || !root.renameTo(tempDir)) throw IOException("Unable to prepare backup payload.")
+                if (scratch.exists() && !scratch.deleteRecursively()) throw IOException("Unable to clean backup extraction.")
+                return PreparedImport(tempDir, metadata, profiles)
             }
         } catch (e: Exception) {
             tempDir.deleteRecursively()
             throw e
+        } finally {
+            scratch.deleteRecursively()
         }
     }
 

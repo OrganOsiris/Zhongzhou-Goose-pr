@@ -10,6 +10,29 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class ProfileArchiveTest {
+    private companion object {
+        /** Same table as the tool's own backup import: both sides must answer identically. */
+        val expectedWrapper = mapOf(
+            setOf("default.yaml") to true,
+            setOf("rime-user") to true,
+            setOf("extra", "default.yaml") to false,
+            setOf("one", "two") to false,
+            setOf("") to false,
+            setOf(".") to false,
+            emptySet<String>() to false,
+        )
+    }
+
+    @Test fun wrapperRuleMatchesTheToolImportTable() {
+        expectedWrapper.forEach { (topLevel, wrapped) ->
+            assertEquals(topLevel.toString(), wrapped, ProfileArchive.singleTopLevelDirectory(topLevel, false) != null)
+            assertNull(
+                "$topLevel with a root file",
+                ProfileArchive.singleTopLevelDirectory(topLevel, true)
+            )
+        }
+    }
+
     private fun zip(vararg files: Pair<String, String>): ByteArrayInputStream {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip -> files.forEach { (name, text) ->
@@ -31,8 +54,112 @@ class ProfileArchiveTest {
             catch (_: IllegalArgumentException) { assertFalse(File(root, "incoming").exists()) }
             assertEquals("original", File(user, "default.yaml").readText())
             assertFalse(File(root, "escape").exists())
+            assertEquals(setOf("user"), root.list()!!.toSet())
         } finally { root.deleteRecursively() }
     }
+    @Test fun acceptsOneWrapperDirectoryAroundTheProfile() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            val staging = File(root, "incoming")
+            ProfileArchive.extract(zip("rime-user/default.yaml" to "new", "rime-user/build/test.bin" to "data"), staging)
+            ProfileArchive.install(staging, File(root, "user"))
+            assertEquals("new", File(root, "user/default.yaml").readText())
+            assertEquals("data", File(root, "user/build/test.bin").readText())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun keepsFlatProfilesEvenWhenTheyContainExtraDirectories() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            val staging = File(root, "incoming")
+            ProfileArchive.extract(zip("default.yaml" to "new", "extra/readme.txt" to "note"), staging)
+            assertEquals("new", File(staging, "default.yaml").readText())
+            assertEquals("note", File(staging, "extra/readme.txt").readText())
+            assertEquals(setOf("default.yaml", "extra"), staging.list()!!.toSet())
+            assertEquals(setOf("incoming"), root.list()!!.toSet())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun rejectsSiblingTopLevelDirectoriesWithAReadableMessage() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            val staging = File(root, "incoming")
+            try { ProfileArchive.extract(zip("one/default.yaml" to "x", "two/default.yaml" to "y"), staging); fail() }
+            catch (e: IllegalArgumentException) {
+                assertTrue(e.message!!.contains("default.yaml"))
+                assertFalse(staging.exists())
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun emptySiblingOrRootFilePreventsChoosingAWrapper() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            for ((name, contents) in listOf("extra/" to "", "readme.txt" to "note")) {
+                val staging = File(root, "incoming")
+                try {
+                    ProfileArchive.extract(zip("wrapped/default.yaml" to "new", name to contents), staging)
+                    fail("mixed archive must not choose the wrapper")
+                } catch (_: IllegalArgumentException) {
+                    assertTrue(root.list()!!.isEmpty())
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun dotPrefixedWrappedPathsAreNormalizedBeforeChoosingTheRoot() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            val staging = File(root, "incoming")
+            ProfileArchive.extract(zip("./wrapped/./default.custom.yaml" to "new"), staging)
+            assertEquals("new", File(staging, "default.custom.yaml").readText())
+            assertEquals(setOf("incoming"), root.list()!!.toSet())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun payloadNamesCannotCollideWithExtractionScratch() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            for ((index, wrapper) in listOf("", "wrapped/").withIndex()) {
+                val staging = File(root, "incoming-$index")
+                ProfileArchive.extract(zip(wrapper + "default.yaml" to "new",
+                    wrapper + "_extract" to "user file"), staging)
+                assertEquals("user file", File(staging, "_extract").readText())
+                assertEquals(setOf("default.yaml", "_extract"), staging.list()!!.toSet())
+            }
+            assertEquals(setOf("incoming-0", "incoming-1"), root.list()!!.toSet())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun failedPayloadPublishCleansBothQuarantinesAndKeepsOldData() {
+        val root = Files.createTempDirectory("rime-import-test").toFile()
+        try {
+            val user = File(root, "user").apply { mkdir() }
+            File(user, "default.yaml").writeText("original")
+            val staging = object : File(root, "incoming") {
+                var blocked = false
+                override fun delete(): Boolean {
+                    val deleted = super.delete()
+                    // Inject a destination collision immediately before the real payload rename.
+                    if (deleted && !blocked) {
+                        blocked = true
+                        writeText("block directory rename")
+                    }
+                    return deleted
+                }
+            }
+            try {
+                ProfileArchive.extract(zip("wrapped/default.yaml" to "new"), staging)
+                fail("publishing a directory over a file must fail")
+            } catch (e: IllegalStateException) {
+                assertEquals("无法整理解压结果", e.message)
+            }
+            assertTrue(staging.blocked)
+            assertEquals(setOf("user"), root.list()!!.toSet())
+            assertEquals("original", File(user, "default.yaml").readText())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun installsCompleteCopyAndRetainsPreviousExperimentProfile() {
         val root = Files.createTempDirectory("rime-import-test").toFile()
         try {
