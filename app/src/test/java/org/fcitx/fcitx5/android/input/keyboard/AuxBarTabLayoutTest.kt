@@ -20,26 +20,38 @@ class AuxBarTabLayoutTest {
     }
 
     @Test
-    fun sixOrFewerTabsFillTheAvailableHeightEvenly() {
+    fun defaultVisibleCountKeepsSixAndAHalfRows() {
         (1..6).forEach { count ->
             val heights = resolveVerticalAuxBarTabItemHeights(401, count)
             assertEquals(401, heights.sum())
             assertTrue(heights.maxOrNull()!! - heights.minOrNull()!! <= 1)
         }
+        val heights = resolveVerticalAuxBarTabItemHeights(containerHeight = 650, itemCount = 8)
+        assertArrayEquals(IntArray(8) { 100 }, heights)
+        assertEquals(650, 6 * heights.first() + heights.first() / 2)
+    }
+
+    @Test
+    fun customVisibleCountFillsHeightThenScrolls() {
+        (1..5).forEach { count ->
+            val heights = resolveVerticalAuxBarTabItemHeights(401, count, 5f)
+            assertEquals(401, heights.sum())
+            assertTrue(heights.maxOrNull()!! - heights.minOrNull()!! <= 1)
+        }
+        val heights = resolveVerticalAuxBarTabItemHeights(containerHeight = 500, itemCount = 8, visibleCount = 5f)
+        assertArrayEquals(IntArray(8) { 100 }, heights)
         assertArrayEquals(
-            intArrayOf(401),
-            resolveVerticalAuxBarTabItemHeights(containerHeight = 401, itemCount = 1)
-        )
-        assertArrayEquals(
-            intArrayOf(101, 100, 100, 100),
-            resolveVerticalAuxBarTabItemHeights(containerHeight = 401, itemCount = 4)
+            IntArray(6) { 100 },
+            resolveVerticalAuxBarTabItemHeights(containerHeight = 500, itemCount = 6, visibleCount = 5f)
         )
     }
 
     @Test
-    fun moreThanSixTabsExposeSixAndAHalfRows() {
-        val heights = resolveVerticalAuxBarTabItemHeights(containerHeight = 650, itemCount = 8)
-        assertArrayEquals(IntArray(8) { 100 }, heights)
-        assertEquals(650, 6 * heights.first() + heights.first() / 2)
+    fun visibleCountIsClampedToSupportedRange() {
+        assertEquals(3f, AuxBarConfig.normalizeTabVisibleCount(0f))
+        assertEquals(9f, AuxBarConfig.normalizeTabVisibleCount(99f))
+        assertEquals(6.5f, AuxBarConfig.normalizeTabVisibleCount(null))
+        assertEquals(6.5f, AuxBarConfig.normalizeTabVisibleCount(Float.NaN))
+        assertEquals(5f, AuxBarConfig.normalizeTabVisibleCount(5f))
     }
 }

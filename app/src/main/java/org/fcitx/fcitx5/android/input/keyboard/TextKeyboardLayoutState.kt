@@ -33,6 +33,30 @@ internal class TextKeyboardLayoutState(
     /** Raw aux bar keys resolved by the last layout pass of this keyboard. */
     var auxBarKeys: List<Map<String, Any?>> = emptyList()
 
+    /** Inputs that affect how a raw auxiliary key is resolved into its appearance and actions. */
+    data class AuxBarKeyContext(
+        val subModeLabel: String,
+        val schemaId: String,
+        val subModeName: String,
+        val legacyTargetIsUp: Boolean
+    )
+
+    private var cachedAuxBarKeySource: List<Map<String, Any?>>? = null
+    private var cachedAuxBarKeyContext: AuxBarKeyContext? = null
+    private var cachedAuxBarKeyDefs: List<KeyDef> = emptyList()
+
+    /** The raw keys are replaced on each layout reload; reuse their definitions between updates. */
+    fun resolveAuxBarKeyDefs(context: AuxBarKeyContext, resolve: () -> List<KeyDef>): List<KeyDef> {
+        if (cachedAuxBarKeySource === auxBarKeys && cachedAuxBarKeyContext == context) {
+            return cachedAuxBarKeyDefs
+        }
+        return resolve().also {
+            cachedAuxBarKeySource = auxBarKeys
+            cachedAuxBarKeyContext = context
+            cachedAuxBarKeyDefs = it
+        }
+    }
+
     fun getLayout(variant: LayoutVariant): List<List<KeyDef>> {
         this.variant = variant
         return TextKeyboard.getLayout(this)

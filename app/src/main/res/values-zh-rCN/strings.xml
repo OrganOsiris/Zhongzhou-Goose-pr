@@ -176,6 +176,7 @@
     <string name="key_border">启用按键边框</string>
     <string name="brightness">亮度</string>
     <string name="key_radius">按键圆角半径</string>
+    <string name="aux_bar_radius">辅助选择栏音节按钮圆角半径</string>
     <string name="preedit_radius">编码区圆角半径</string>
     <string name="toolbar_radius">工具栏上方圆角半径</string>
     <string name="text_editing_button_radius">文本编辑按钮圆角半径</string>
@@ -659,6 +660,9 @@
     <string name="text_keyboard_layout_aux_bar_none">无</string>
     <string name="text_keyboard_layout_aux_bar_position">位置</string>
     <string name="text_keyboard_layout_aux_bar_size_percent">宽度/高度</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count">音节显示数量</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count_value">显示 %1$.1f 个音节</string>
+    <string name="text_keyboard_layout_aux_bar_pin_last_key">有编码时固定显示最后一个辅助按键</string>
     <string name="text_keyboard_layout_aux_bar_left">左侧</string>
     <string name="text_keyboard_layout_aux_bar_right">右侧</string>
     <string name="text_keyboard_layout_aux_bar_top">顶部</string>

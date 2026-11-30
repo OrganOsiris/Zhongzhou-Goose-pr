@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name_release">@string/direct_rime_app_name</string>
+    <string name="app_name_release" translatable="false">@string/direct_rime_app_name</string>
     <string name="app_name_debug">中州鹅 (Debug)</string>
     <string name="save">Save</string>
     <string name="input_methods">Input Methods</string>
@@ -184,6 +184,7 @@
     <string name="key_border">Enable key border</string>
     <string name="brightness">Brightness</string>
     <string name="key_radius">Key radius</string>
+    <string name="aux_bar_radius">Auxiliary bar syllable button radius</string>
     <string name="preedit_radius">Preedit area radius</string>
     <string name="toolbar_radius">Toolbar top corner radius</string>
     <string name="text_editing_button_radius">Text editing button radius</string>
@@ -671,6 +672,9 @@
     <string name="text_keyboard_layout_aux_bar_none">None</string>
     <string name="text_keyboard_layout_aux_bar_position">Position</string>
     <string name="text_keyboard_layout_aux_bar_size_percent">Width / Height</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count">Visible syllable count</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count_value">Visible syllables: %1$.1f</string>
+    <string name="text_keyboard_layout_aux_bar_pin_last_key">Pin the last key below syllables</string>
     <string name="text_keyboard_layout_aux_bar_left">Left</string>
     <string name="text_keyboard_layout_aux_bar_right">Right</string>
     <string name="text_keyboard_layout_aux_bar_top">Top</string>

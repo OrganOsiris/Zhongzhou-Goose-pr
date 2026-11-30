@@ -269,6 +269,7 @@ object SettingsSearchIndex {
         R.string.text_editing_button_radius to "text_editing_button_radius",
         R.string.clipboard_entry_radius to "clipboard_entry_radius",
         R.string.candidate_bar_highlight_radius to "candidate_bar_highlight_radius",
+        R.string.aux_bar_radius to "aux_bar_radius",
         R.string.candidate_bar_highlight_inset to "candidate_bar_highlight_inset",
         R.string.punctuation_position to "punctuation_position",
         R.string.navbar_background to "navbar_background",
@@ -529,6 +530,11 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.candidate_bar_highlight_radius, P_THEME,
             listOf("candidate bar highlight", "候选栏高亮圆角", "候选高亮圆角", "工具栏候选圆角", "houxuanlan"),
+            route = SettingsRoute.Theme
+        ),
+        SettingsSearchEntry(
+            R.string.aux_bar_radius, P_THEME,
+            listOf("aux", "辅助栏", "辅助选择栏", "音节", "圆角", "radius", "corner"),
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(

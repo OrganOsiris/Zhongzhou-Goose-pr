@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="aux_bar_radius">Радиус скругления кнопок слогов на вспомогательной панели</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count">Количество видимых слогов</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count_value">Видимых слогов: %1$.1f</string>
+    <string name="text_keyboard_layout_aux_bar_pin_last_key">Закрепить последнюю дополнительную клавишу под слогами</string>
     <string name="direct_rime_chinese_mode">Китайский режим</string>
     <string name="direct_rime_config_unavailable">Настройки Rime недоступны. Дождитесь завершения инициализации и повторите попытку.</string>
     <string name="direct_rime_restart_engine">Перезапустить движок ввода</string>

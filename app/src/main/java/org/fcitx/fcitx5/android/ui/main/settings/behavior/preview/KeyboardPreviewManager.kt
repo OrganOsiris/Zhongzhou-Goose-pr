@@ -324,6 +324,10 @@ class KeyboardPreviewManager(
                     "position" to JsonPrimitive(posStr),
                     "size_percent" to JsonPrimitive(auxBarConfig.sizePercent)
                 ).apply {
+                    if (auxBarConfig.tabVisibleCount != AuxBarConfig.DEFAULT_TAB_VISIBLE_COUNT) {
+                        this["tab_visible_count"] = JsonPrimitive(auxBarConfig.tabVisibleCount)
+                    }
+                    if (auxBarConfig.pinLastKey) this["pin_last_key"] = JsonPrimitive(true)
                     if (auxBarKeys.isNotEmpty()) {
                         this["keys"] = JsonArray(auxBarKeys.map { keyMap ->
                             JsonObject(keyMap.entries.associate { (k, v) ->

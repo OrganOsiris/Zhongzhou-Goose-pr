@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name_debug">中州鹅 (Debug-Version)</string>
+    <string name="aux_bar_radius">Eckenradius der Silbentasten in der Zusatzleiste</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count">Anzahl sichtbarer Silben</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count_value">Sichtbare Silben: %1$.1f</string>
+    <string name="text_keyboard_layout_aux_bar_pin_last_key">Letzte Zusatztaste unter den Silben fixieren</string>
     <string name="direct_rime_chinese_mode">Chinesischer Modus</string>
     <string name="direct_rime_config_unavailable">Die Rime-Einstellungen sind noch nicht verfügbar. Warten Sie auf die Initialisierung und versuchen Sie es erneut.</string>
     <string name="direct_rime_restart_engine">Eingabe-Engine neu starten</string>

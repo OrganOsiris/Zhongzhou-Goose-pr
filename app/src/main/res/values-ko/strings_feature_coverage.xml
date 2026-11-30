@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="aux_bar_radius">보조 표시줄의 음절 버튼 모서리 반경</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count">표시할 음절 수</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count_value">표시할 음절 수: %1$.1f</string>
+    <string name="text_keyboard_layout_aux_bar_pin_last_key">음절 아래에 마지막 보조 키 고정</string>
     <string name="direct_rime_chinese_mode">중국어 모드</string>
     <string name="direct_rime_config_unavailable">Rime 설정을 사용할 수 없습니다. 초기화가 완료된 후 다시 시도하세요.</string>
     <string name="direct_rime_restart_engine">입력 엔진 다시 시작</string>

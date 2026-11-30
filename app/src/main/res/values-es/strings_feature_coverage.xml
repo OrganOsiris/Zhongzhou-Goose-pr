@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name_debug">中州鹅 (Depuración)</string>
+    <string name="aux_bar_radius">Radio de esquina de los botones de sílabas de la barra auxiliar</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count">Número de sílabas visibles</string>
+    <string name="text_keyboard_layout_aux_bar_tab_count_value">Sílabas visibles: %1$.1f</string>
+    <string name="text_keyboard_layout_aux_bar_pin_last_key">Fijar la última tecla auxiliar debajo de las sílabas</string>
     <string name="direct_rime_chinese_mode">Modo chino</string>
     <string name="direct_rime_config_unavailable">Los ajustes de Rime no están disponibles. Espera a que termine la inicialización e inténtalo de nuevo.</string>
     <string name="direct_rime_restart_engine">Reiniciar el motor de entrada</string>

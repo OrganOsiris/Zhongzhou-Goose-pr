@@ -1214,7 +1214,14 @@ class LayoutDataManager(private val context: Context) {
                 ?.coerceIn(5f, 95f)
                 ?: return null
         }
-        return AuxBarConfig(position, sizePercent)
+        return AuxBarConfig(
+            position,
+            sizePercent,
+            AuxBarConfig.normalizeTabVisibleCount(
+                (auxBarConfig["tab_visible_count"] as? JsonPrimitive)?.floatOrNull
+            ),
+            (auxBarConfig["pin_last_key"] as? JsonPrimitive)?.booleanOrNull ?: false
+        )
     }
 
     fun getLayoutAuxBarConfig(layoutName: String): AuxBarConfig? {
@@ -1231,7 +1238,8 @@ class LayoutDataManager(private val context: Context) {
                 ?.coerceIn(5f, 95f)
                 ?: 5f
             layoutAuxBarConfigs[ownerKey] = config.copy(
-                sizePercent = normalizedSize
+                sizePercent = normalizedSize,
+                tabVisibleCount = AuxBarConfig.normalizeTabVisibleCount(config.tabVisibleCount)
             )
         }
     }

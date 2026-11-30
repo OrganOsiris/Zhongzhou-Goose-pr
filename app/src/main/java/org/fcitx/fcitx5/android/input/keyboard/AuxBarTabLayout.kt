@@ -6,23 +6,24 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import kotlin.math.floor
 
-private const val VERTICAL_AUX_BAR_TAB_MAX_FULL_ITEMS = 6
-private const val VERTICAL_AUX_BAR_TAB_VISIBLE_ROWS = 6.5f
-
 /**
  * Resolve the vertical item heights used by the Rime syllable-tab list.
  *
- * Six or fewer tabs share the available height. Longer lists keep a
- * six-and-a-half-row viewport so the seventh tab is partially visible and the list
- * remains naturally scrollable.
+ * [visibleCount] 为同时可见的音节数（默认 6.5）。音节数不超过 `floor(visibleCount)`
+ * 时均分可用高度；更多时每项高度为 `containerHeight / visibleCount`，列表可滚动，
+ * 小数部分（如 .5）表现为末尾露出半个按钮。
  */
 internal fun resolveVerticalAuxBarTabItemHeights(
     containerHeight: Int,
-    itemCount: Int
+    itemCount: Int,
+    visibleCount: Float = AuxBarConfig.DEFAULT_TAB_VISIBLE_COUNT
 ): IntArray {
     if (containerHeight <= 0 || itemCount <= 0) return IntArray(0)
 
-    if (itemCount <= VERTICAL_AUX_BAR_TAB_MAX_FULL_ITEMS) {
+    val visible = AuxBarConfig.normalizeTabVisibleCount(visibleCount)
+    val maxFullItems = floor(visible).toInt()
+
+    if (itemCount <= maxFullItems) {
         val baseHeight = containerHeight / itemCount
         val remainder = containerHeight % itemCount
         return IntArray(itemCount) { index ->
@@ -30,7 +31,7 @@ internal fun resolveVerticalAuxBarTabItemHeights(
         }
     }
 
-    val itemHeight = floor(containerHeight / VERTICAL_AUX_BAR_TAB_VISIBLE_ROWS)
+    val itemHeight = floor(containerHeight / visible)
         .toInt()
         .coerceAtLeast(1)
     return IntArray(itemCount) { itemHeight }

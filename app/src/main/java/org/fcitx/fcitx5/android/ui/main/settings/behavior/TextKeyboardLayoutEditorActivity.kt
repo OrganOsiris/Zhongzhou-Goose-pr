@@ -3265,6 +3265,48 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
             override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
         })
+        // 音节显示数量（仅左/右纵向栏有意义）：3.0 ~ 9.0，步长 0.5，默认 6.5。
+        val tabCountMinHalf = (AuxBarConfig.MIN_TAB_VISIBLE_COUNT * 2).toInt()
+        val tabCountMaxHalf = (AuxBarConfig.MAX_TAB_VISIBLE_COUNT * 2).toInt()
+        fun tabCountText(half: Int) = getString(
+            R.string.text_keyboard_layout_aux_bar_tab_count_value,
+            (half + tabCountMinHalf) / 2f
+        )
+        val tabCountLabel = TextView(this).apply {
+            text = getString(R.string.text_keyboard_layout_aux_bar_tab_count)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val tabCountSeek = SeekBar(this).apply {
+            max = tabCountMaxHalf - tabCountMinHalf
+            progress = (AuxBarConfig.normalizeTabVisibleCount(currentConfig?.tabVisibleCount) * 2).toInt() - tabCountMinHalf
+        }
+        val tabCountValue = TextView(this).apply {
+            text = tabCountText(tabCountSeek.progress)
+            textSize = 16f
+        }
+        tabCountSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                tabCountValue.text = tabCountText(progress)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar) = Unit
+        })
+        val pinLastKeySwitch = MaterialSwitch(this).apply {
+            text = getString(R.string.text_keyboard_layout_aux_bar_pin_last_key)
+            isChecked = currentConfig?.pinLastKey == true
+        }
+        val leftIdx = positions.indexOfFirst { it.second == AuxBarPosition.Left }
+        val rightIdx = positions.indexOfFirst { it.second == AuxBarPosition.Right }
+        fun updateVerticalOnlyControls(pos: Int) {
+            val vertical = pos == leftIdx || pos == rightIdx
+            val a = if (vertical) 1f else 0.5f
+            listOf(tabCountLabel, tabCountSeek, tabCountValue, pinLastKeySwitch).forEach {
+                it.isEnabled = vertical
+                it.alpha = a
+            }
+        }
+        updateVerticalOnlyControls(initialPosIdx)
         positionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 val show = pos > 0 && pos != abovePreeditIdx
@@ -3272,6 +3314,7 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 sizeSeek.alpha = if (show) 1f else 0.5f
                 sizeValue.alpha = if (show) 1f else 0.5f
                 sizeLabel.alpha = if (show) 1f else 0.5f
+                updateVerticalOnlyControls(pos)
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
         }
@@ -3282,6 +3325,10 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         container.addView(sizeLabel)
         container.addView(sizeSeek)
         container.addView(sizeValue)
+        container.addView(tabCountLabel)
+        container.addView(tabCountSeek)
+        container.addView(tabCountValue)
+        container.addView(pinLastKeySwitch)
 
         // Aux bar keys editor section (keys shown in the aux bar when there are no tabs)
         val keysTitle = TextView(this).apply {
@@ -3348,7 +3395,14 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     val pos = positions[selectedIdx].second!!
                     val size = if (pos == AuxBarPosition.AbovePreedit) currentConfig?.sizePercent ?: 15f
                         else (sizeSeek.progress + 5).toFloat()
-                    AuxBarConfig(pos, size)
+                    val vertical = pos == AuxBarPosition.Left || pos == AuxBarPosition.Right
+                    AuxBarConfig(
+                        pos,
+                        size,
+                        if (vertical) (tabCountSeek.progress + tabCountMinHalf) / 2f
+                        else AuxBarConfig.DEFAULT_TAB_VISIBLE_COUNT,
+                        vertical && pinLastKeySwitch.isChecked
+                    )
                 } else null
                 dataManager.setLayoutAuxBarConfig(layoutName, config)
                 currentLayout?.let { name ->

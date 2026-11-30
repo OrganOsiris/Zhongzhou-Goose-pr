@@ -1588,6 +1588,11 @@ object LayoutJsonUtils {
                     "position" to JsonPrimitive(posStr),
                     "size_percent" to JsonPrimitive(config.sizePercent)
                 )
+                // 仅在偏离默认值时写入，未使用新选项的布局导出结果保持不变。
+                if (config.tabVisibleCount != AuxBarConfig.DEFAULT_TAB_VISIBLE_COUNT) {
+                    auxBarObj["tab_visible_count"] = JsonPrimitive(config.tabVisibleCount)
+                }
+                if (config.pinLastKey) auxBarObj["pin_last_key"] = JsonPrimitive(true)
                 layoutAuxBarKeys[overrideKey]?.takeIf { it.isNotEmpty() }?.let { keys ->
                     auxBarObj["keys"] = JsonArray(keys.map { keyMap ->
                         JsonObject(

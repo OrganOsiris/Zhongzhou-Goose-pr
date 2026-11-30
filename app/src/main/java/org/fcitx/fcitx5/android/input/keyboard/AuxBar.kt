@@ -8,8 +8,23 @@ enum class AuxBarPosition { Top, Bottom, Left, Right, AbovePreedit }
 
 data class AuxBarConfig(
     val position: AuxBarPosition,
-    val sizePercent: Float
+    val sizePercent: Float,
+    /** 纵向（左/右）音节栏同时可见的音节数；默认 6.5（露出半个以提示可滚动）。 */
+    val tabVisibleCount: Float = DEFAULT_TAB_VISIBLE_COUNT,
+    /** 有编码时，是否在音节下方固定显示自定义辅助按键的最后一个。 */
+    val pinLastKey: Boolean = false
 ) {
+    companion object {
+        const val DEFAULT_TAB_VISIBLE_COUNT = 6.5f
+        const val MIN_TAB_VISIBLE_COUNT = 3f
+        const val MAX_TAB_VISIBLE_COUNT = 9f
+
+        fun normalizeTabVisibleCount(value: Float?): Float =
+            value?.takeIf { it.isFinite() }
+                ?.coerceIn(MIN_TAB_VISIBLE_COUNT, MAX_TAB_VISIBLE_COUNT)
+                ?: DEFAULT_TAB_VISIBLE_COUNT
+    }
+
     /**
      * 分体侧栏的百分比基准扣除设定中缝；其余位置/普通排列沿用原尺寸。
      * 侧栏与主键一起按整体宽度的 (1 - g) 缩放，保持普通排列里配好的宽度关系。
