@@ -38,7 +38,7 @@ internal class DirectRimeEngineOperations(
         fun resetSlotPresentationCaches()
     }
 
-    var activeSelection = RimeEngineSelection.Builtin
+    @Volatile var activeSelection = RimeEngineSelection.Builtin
         private set
     var newActivation = false
         private set

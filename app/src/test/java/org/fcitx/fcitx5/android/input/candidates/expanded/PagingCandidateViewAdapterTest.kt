@@ -20,6 +20,7 @@ import org.fcitx.fcitx5.android.core.CandidateActionContext
 import org.fcitx.fcitx5.android.core.CandidateSelectionTarget
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.expanded.window.BaseExpandedCandidateWindow
@@ -33,6 +34,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
@@ -107,6 +109,48 @@ class PagingCandidateViewAdapterTest {
         runRefresh.invoke(window, request)
         layout(view)
         assertEquals(0, adapter.fullBinds)
+    }
+
+    @Test fun oldPageUpdatesCannotConsumeTheSingleFirstScrollReset() = fixture { view, adapter, _, candidates ->
+        val window = Window(adapter, view.layoutManager!!)
+        SplitKeyboardStateManager.init(view.context)
+        val candidateLayout = ExpandedCandidateLayout(view.context, ThemePreset.MaterialLight)
+        ReflectionHelpers.setField(candidateLayout, "recyclerView", view)
+        ReflectionHelpers.setField(window, "candidateLayout", candidateLayout)
+        ReflectionHelpers.setField(window, "attached", true)
+        val expected = CandidateActionContext(9, 12)
+        ReflectionHelpers.setField(window, "resetAfterRefresh", expected)
+        val onPagesUpdated: () -> Unit = ReflectionHelpers.getField(window, "pagesUpdatedListener")
+        onPagesUpdated()
+        layout(view)
+        assertEquals(expected, ReflectionHelpers.getField<CandidateActionContext>(window, "resetAfterRefresh"))
+
+        val owner = Owner()
+        try {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            adapter.submitData(owner.lifecycle, PagingData.empty())
+            layout(view)
+            onPagesUpdated()
+            layout(view)
+            assertEquals(expected, ReflectionHelpers.getField<CandidateActionContext>(window, "resetAfterRefresh"))
+            val reordered = candidates.map { candidate ->
+                candidate.copy().apply { selectionTarget = candidate.selectionTarget!!.copy(context = expected) }
+            }
+            adapter.submitData(owner.lifecycle, PagingData.from(reordered))
+            layout(view)
+            onPagesUpdated()
+            layout(view)
+            assertNull(ReflectionHelpers.getField<CandidateActionContext?>(window, "resetAfterRefresh"))
+
+            // A callback posted before detach must leave the discarded view alone.
+            ReflectionHelpers.setField(window, "resetAfterRefresh", expected)
+            onPagesUpdated()
+            ReflectionHelpers.setField(window, "attached", false)
+            layout(view)
+            assertEquals(expected, ReflectionHelpers.getField<CandidateActionContext>(window, "resetAfterRefresh"))
+        } finally {
+            owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+        }
     }
 
     private class Window(
