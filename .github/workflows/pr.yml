@@ -8,6 +8,11 @@ on:
       - 'direct-rime/**'
       - 'lib/common/**'
       - 'build-logic/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
       - '.github/workflows/pr.yml'
   pull_request:
     branches:
@@ -52,12 +57,15 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Test SDK integrity and offline recovery
+      - name: Test build logic, SDK integrity and incremental recovery
         run: >-
           ./gradlew --no-daemon -p build-logic
           '-Dorg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8'
           -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
-          :convention:test --tests RimeSdkArchiveTest
+          :convention:test
+
+      - name: Require successful executed build logic tests
+        run: python3 tools/check-junit-results.py build-logic/convention/build/test-results/test/
 
       - name: Prepare pinned NDK before configuring the app
         run: |

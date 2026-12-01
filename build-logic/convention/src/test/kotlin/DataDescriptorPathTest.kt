@@ -4,7 +4,8 @@ import org.junit.Test
 import java.io.File
 
 class DataDescriptorPathTest {
-    private val root = File("/assets")
+    // Root-relative paths are not absolute on Windows.
+    private val root = File("/assets").absoluteFile
 
     @Test fun descriptorKeysAlwaysUseForwardSlashes() {
         val nested = File(File(File(root, "usr"), "share"), "rime-data")

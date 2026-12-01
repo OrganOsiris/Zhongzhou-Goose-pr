@@ -11,7 +11,6 @@ import org.gradle.api.Task
 import org.gradle.kotlin.dsl.the
 import java.io.File
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
 fun Project.runCmd(cmd: String, defaultValue: String = ""): String {
     val output = providers.exec {
@@ -74,7 +73,6 @@ val Project.signKey: File?
             val file = File(it)
             if (file.exists()) return file
         }
-        @OptIn(ExperimentalEncodingApi::class)
         signKeyBase64?.let {
             if (signKeyTempFile?.exists() == true) {
                 return signKeyTempFile

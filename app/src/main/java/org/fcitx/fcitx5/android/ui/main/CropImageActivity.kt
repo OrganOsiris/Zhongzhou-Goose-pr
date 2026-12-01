@@ -24,8 +24,14 @@ import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import androidx.appcompat.graphics.drawable.DrawerArrowDrawable
 import com.google.android.material.appbar.MaterialToolbar as Toolbar
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.lifecycle.lifecycleScope
 import com.canhub.cropper.CropImageOptions
 import com.canhub.cropper.CropImageView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import org.fcitx.fcitx5.android.R
@@ -231,45 +237,75 @@ class CropImageActivity : SettingsUiActivity() {
         imagePickerLauncher.launch(intent)
     }
 
+    private var cropping = false
+
     private fun onCropImage() {
-        val tempOutFile = File.createTempFile("cropped", ".png", cacheDir)
-        try {
-            val bitmap = cropView.getCroppedImage(
-                reqWidth = cropOption.width,
-                reqHeight = cropOption.height,
-                options = CropImageView.RequestSizeOptions.RESIZE_INSIDE,
-            )
-            tempOutFile.outputStream().use { bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            val tempSrcFile = runCatching {
-                val extension = contentResolver.getType(sourceImageUri)?.let {
-                    android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
-                }?.takeIf { it.isNotBlank() } ?: "img"
-                val src = File.createTempFile("source", ".$extension", cacheDir)
-                val input = contentResolver.openInputStream(sourceImageUri)
-                    ?: if (sourceImageUri.scheme == "file") {
-                        val srcPath = sourceImageUri.path ?: return@runCatching null
-                        File(srcPath).inputStream()
-                    } else null
-                if (input == null) return@runCatching null
-                input.use { stream ->
-                    src.outputStream().use { output -> stream.copyTo(output) }
+        if (cropping) return
+        cropping = true
+        lifecycleScope.launch {
+            var tempOutFile: File? = null
+            var tempSrcFile: File? = null
+            var delivered = false
+            try {
+                val bitmap = requireNotNull(cropView.getCroppedImage(
+                    reqWidth = cropOption.width,
+                    reqHeight = cropOption.height,
+                    options = CropImageView.RequestSizeOptions.RESIZE_INSIDE,
+                ))
+                val rect = Rect(requireNotNull(cropView.cropRect))
+                val rotation = cropView.rotatedDegrees
+                val sourceUri = sourceImageUri
+                withContext(Dispatchers.IO) {
+                    val output = File.createTempFile("cropped", ".png", cacheDir)
+                    tempOutFile = output
+                    output.outputStream().use {
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) {
+                            "Unable to encode cropped image"
+                        }
+                    }
+                    var source: File? = null
+                    tempSrcFile = runCatching {
+                        val extension = contentResolver.getType(sourceUri)?.let {
+                            android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it)
+                        }?.takeIf { it.isNotBlank() } ?: "img"
+                        val input = contentResolver.openInputStream(sourceUri)
+                            ?: if (sourceUri.scheme == "file") {
+                                val srcPath = sourceUri.path ?: return@runCatching null
+                                File(srcPath).inputStream()
+                            } else null
+                        input?.use { stream ->
+                            val src = File.createTempFile("source", ".$extension", cacheDir)
+                            source = src
+                            src.outputStream().use { stream.copyTo(it) }
+                            src.takeIf { it.length() > 0L }
+                        }
+                    }.getOrNull()
+                    if (tempSrcFile == null) source?.delete()
                 }
-                src.takeIf { it.length() > 0L }
-            }.getOrNull()
-            val success = CropResult.Success(
-                rect = cropView.cropRect!!,
-                rotation = cropView.rotatedDegrees,
-                file = tempOutFile,
-                srcUri = sourceImageUri,
-                srcFile = tempSrcFile
-            )
-            setResult(RESULT_OK, Intent().putExtra(CROP_RESULT, success))
-        } catch (e: Exception) {
-            tempOutFile.delete()
-            Timber.e("Exception when cropping image: ${e.stackTraceToString()}")
-            toast(e)
-            setResult(RESULT_CANCELED)
+                // finish() can precede lifecycle destruction and cancellation of this scope.
+                if (isFinishing || isDestroyed) return@launch
+                val success = CropResult.Success(
+                    rect = rect,
+                    rotation = rotation,
+                    file = requireNotNull(tempOutFile),
+                    srcUri = sourceUri,
+                    srcFile = tempSrcFile
+                )
+                setResult(RESULT_OK, Intent().putExtra(CROP_RESULT, success))
+                delivered = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e("Exception when cropping image: ${e.stackTraceToString()}")
+                toast(e)
+                setResult(RESULT_CANCELED)
+            } finally {
+                if (!delivered) withContext(NonCancellable + Dispatchers.IO) {
+                    tempOutFile?.delete()
+                    tempSrcFile?.delete()
+                }
+            }
+            finish()
         }
-        finish()
     }
 }

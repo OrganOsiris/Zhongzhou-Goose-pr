@@ -56,7 +56,7 @@
 
 ## 构建与验证
 
-使用 Gradle Wrapper；工具链与 ABI 查 `build-logic/convention/src/main/kotlin/Versions.kt`，依赖查 `gradle/libs.versions.toml`。从仓库根执行（POSIX 示例）：
+使用 Gradle Wrapper：当前 Gradle `9.9.3`、AGP `9.5.3`、Kotlin `2.4.21`、KSP `2.3.14`，运行与编译使用 Java 17。KSP 使用修复并发符号丢失的补丁版本，不回退到上游依赖提交中的 `2.3.13`。其余工具链与 ABI 查 `build-logic/convention/src/main/kotlin/Versions.kt`，依赖查 `gradle/libs.versions.toml`；Wrapper 分发必须通过仓库固定的 SHA-256 校验。从仓库根执行（POSIX 示例）：
 
 ```sh
 ./prepare_personal_build.sh
@@ -80,6 +80,7 @@ SDK 按锁校验生成 `native/rime-sdk/`，首次准备后才离线，不改生
 | JS 宿主 API | 相关 JVM 测试 + Debug + 真实 bundled 脚本契约测试 |
 | 性能采样工具 | `python3 -m unittest discover -s tools/input-perf -p 'test_*.py' -v`；触摸探针改动另编译 AndroidTest |
 | JNI／native | 原生契约测试、出包、APK 白名单与链接审计 |
+| Gradle／AGP／Kotlin／KSP／构建约定升级 | 全量 `./gradlew --no-daemon -p build-logic :convention:test`，并用 `python3 tools/check-junit-results.py build-logic/convention/build/test-results/test/` 核对；应用 JVM、Debug、四 ABI Release、签名与 APK 门禁；有授权时补设备与远端 CI |
 | SDK 锁／下载器 | `./gradlew --no-daemon -p build-logic :convention:test --tests RimeSdkArchiveTest`；升级另核四 ABI 和设备 |
 | 文档站 | 构建、链接、历史完整性、目录、搜索五项检查，命令见[维护约定][docs] |
 

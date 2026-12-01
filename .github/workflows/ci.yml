@@ -138,12 +138,15 @@ jobs:
       - name: Check bundled clipboard rules and license packaging guards
         run: python3 -m unittest discover -s tools -p test_verify_clearurls_assets.py -v
 
-      - name: Test SDK integrity, offline cache and incremental recovery
+      - name: Test build logic, SDK integrity and incremental recovery
         run: >-
           ./gradlew --no-daemon -p build-logic
           '-Dorg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8'
           -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
-          :convention:test --tests RimeSdkArchiveTest
+          :convention:test
+
+      - name: Require successful executed build logic tests
+        run: python3 tools/check-junit-results.py build-logic/convention/build/test-results/test/
 
       - name: Prepare pinned NDK before configuring the app
         run: |
