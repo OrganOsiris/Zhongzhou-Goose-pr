@@ -41,7 +41,8 @@ data class ClipboardEntry(
         const val SOURCE_LOCAL = ClipboardMetadata.SOURCE_LOCAL
         const val SOURCE_REMOTE = ClipboardMetadata.SOURCE_REMOTE
 
-        private val IS_SENSITIVE = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        /** 敏感标记的 extras 键：API 33 起是框架常量，之前是同一字符串。 */
+        internal val IS_SENSITIVE = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ClipDescription.EXTRA_IS_SENSITIVE
         } else {
             "android.content.extra.IS_SENSITIVE"

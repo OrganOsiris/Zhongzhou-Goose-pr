@@ -5,7 +5,6 @@
 package org.fcitx.fcitx5.android.data.clipboard
 
 import android.content.ClipboardManager
-import android.content.ClipData
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -176,19 +175,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             Timber.w("Failed to get document ID from tree URI: $treeUri")
             return null
         }
-        val parts = documentId.split(":", limit = 2)
-        if (parts.size != 2) return null
-        val (volume, relativePath) = parts[0] to parts[1]
-        return when {
-            volume.equals("primary", ignoreCase = true) -> {
-                if (relativePath.isBlank()) {
-                    "/storage/emulated/0"
-                } else {
-                    "/storage/emulated/0/$relativePath"
-                }
-            }
-            else -> "/storage/$volume/$relativePath"
-        }
+        // 文档 ID 来自剪贴板内容，`..` 段会把路径带出卷根；解析规则集中在 ClipboardUriStore。
+        return ClipboardUriStore.externalStoragePathOrNull(documentId)
     }
 
     private suspend fun insertOrUpdateEntry(
@@ -423,8 +411,10 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     fun saveEditedText(id: Int, text: String, copy: Boolean): Deferred<Unit> =
         async(Dispatchers.Main.immediate) {
             try {
+                // 复制前先取条目状态：敏感条目复制到系统剪贴板时不能丢掉 IS_SENSITIVE 标记。
+                val sensitive = clbDao.get(id)?.sensitive == true
                 updateText(id, text)
-                if (copy) clipboardManager.setPrimaryClip(ClipData.newPlainText("", text))
+                if (copy) clipboardManager.setPrimaryClip(plainTextClip(text, sensitive))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -753,6 +743,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     private fun ClipboardEntry.remoteMediaDeletionSource(): ClipboardSourceDeletionTarget? {
         if (!isUriEntry()) return null
+        // rawUri/rootUri 都可能由写入方（其他 App 的 extras、同步载荷、插件）提供，只用它们
+        // 定位目标；是否真的允许删除由 ClipboardUriStore.deleteClipboardSourceFile 判定。
         val rawUri = if (source == ClipboardEntry.SOURCE_REMOTE && originalText.isNotEmpty()) {
             originalText.takeIf { it.startsWith("content://") || it.startsWith("file://") }
         } else {
