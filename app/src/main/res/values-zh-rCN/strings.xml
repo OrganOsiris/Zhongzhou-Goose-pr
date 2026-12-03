@@ -305,6 +305,8 @@
 
     <!-- Split keyboard calibration -->
     <string name="split_keyboard_calibration_title">分体键盘校准</string>
+    <string name="split_keyboard_calibration_orientation">校准方向</string>
+    <string name="split_keyboard_calibration_preview_orientation">预览显示当前屏幕方向。旋转设备可预览所选方向。</string>
     <string name="split_keyboard_device_info">📱 设备信息</string>
     <string name="split_keyboard_threshold_label">分体阈值 (dp)</string>
     <string name="split_keyboard_gap_label">中缝间隙 (%)</string>

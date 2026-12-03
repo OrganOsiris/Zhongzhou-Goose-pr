@@ -318,6 +318,8 @@
 
     <!-- Split keyboard calibration -->
     <string name="split_keyboard_calibration_title">Split Keyboard Calibration</string>
+    <string name="split_keyboard_calibration_orientation">Orientation to calibrate</string>
+    <string name="split_keyboard_calibration_preview_orientation">The preview shows the current screen orientation. Rotate your device to preview the selected orientation.</string>
     <string name="split_keyboard_device_info">📱 Device Info</string>
     <string name="split_keyboard_threshold_label">Split Threshold (dp)</string>
     <string name="split_keyboard_gap_label">Gap (%)</string>

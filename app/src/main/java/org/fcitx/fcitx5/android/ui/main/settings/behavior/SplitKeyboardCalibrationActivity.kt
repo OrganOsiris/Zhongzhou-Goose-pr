@@ -4,38 +4,42 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.behavior
 
-import com.google.android.material.button.MaterialButton
 import android.content.res.Configuration
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.Gravity
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import org.fcitx.fcitx5.android.ui.common.SettingsSlider as SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
-import com.google.android.material.appbar.MaterialToolbar as Toolbar
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
+import com.google.android.material.appbar.MaterialToolbar as Toolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager.Companion.DEFAULT_GAP
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager.Companion.DEFAULT_THRESHOLD
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager.Companion.GAP_MAX
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager.Companion.GAP_MIN
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager.Companion.THRESHOLD_MAX
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager.Companion.THRESHOLD_MIN
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
+import org.fcitx.fcitx5.android.ui.common.SettingsSlider as SeekBar
+import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.preview.PreviewKeyBlurMaskView
 import org.fcitx.fcitx5.android.ui.main.settings.preview.PreviewInputMethodEntry
 import org.fcitx.fcitx5.android.utils.DeviceInfoCollector
 import org.fcitx.fcitx5.android.utils.DeviceType
-import splitties.dimensions.dp
 import org.fcitx.fcitx5.android.utils.settingsColor
+import splitties.dimensions.dp
 import splitties.views.backgroundColor
 
 /**
@@ -61,18 +65,30 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
     private lateinit var thresholdValueText: TextView
     private lateinit var gapValueText: TextView
     private lateinit var deviceInfoText: TextView
+    private lateinit var orientationSelector: MaterialButtonToggleGroup
+    private lateinit var previewOrientationHint: TextView
+    private val portraitButtonId = View.generateViewId()
+    private val landscapeButtonId = View.generateViewId()
 
     private val splitKeyboardManager by lazy { SplitKeyboardStateManager.getInstance() }
     private val prefs by lazy { AppPrefs.getInstance() }
     private val keyboardPrefs by lazy { prefs.keyboard }
 
-    private var currentThreshold: Int = 470
-    private var currentGap: Int = 20
-    private var currentKeyboardWidth: Int = 0
-
     private var deviceInfo: DeviceInfoCollector.DeviceInfo? = null
     private var shouldEnforceLowercaseAfterRotation: Boolean = false
     private var lastOrientation: Int = Configuration.ORIENTATION_UNDEFINED
+    private var calibrationOrientation: Int = Configuration.ORIENTATION_PORTRAIT
+    private val screenOrientation: Int
+        get() = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            Configuration.ORIENTATION_LANDSCAPE
+        } else {
+            Configuration.ORIENTATION_PORTRAIT
+        }
+
+    private val refreshPreview = Runnable {
+        updatePreview()
+        updateDeviceInfo()
+    }
 
     private val onKeyboardSizeChangeListener = ManagedPreferenceProvider.OnChangeListener { key ->
         // Refresh preview when keyboard size settings change
@@ -80,48 +96,36 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
             key == keyboardPrefs.keyboardHeightPercentLandscape.key ||
             key == keyboardPrefs.keyboardSidePadding.key ||
             key == keyboardPrefs.keyboardSidePaddingLandscape.key ||
-            key == keyboardPrefs.splitKeyboardThreshold.key ||
-            key == keyboardPrefs.splitKeyboardGapPercent.key) {
-            updatePreview()
-            updateDeviceInfo()
+            key == keyboardPrefs.splitKeyboardEnabled.key ||
+            keyboardPrefs.splitKeyboardCalibrationPrefs.any { it.key == key }) {
+            updateCalibrationControls()
+            previewKeyboardContainer.removeCallbacks(refreshPreview)
+            previewKeyboardContainer.post(refreshPreview)
         }
     }
 
     companion object {
-        private const val DEFAULT_THRESHOLD = 470
-        private const val DEFAULT_GAP = 20
-        private const val THRESHOLD_MIN = 300
-        private const val THRESHOLD_MAX = 700
-        private const val GAP_MIN = 5
-        private const val GAP_MAX = 60
+        private const val CALIBRATION_ORIENTATION = "calibrationOrientation"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lastOrientation = screenOrientation
+        calibrationOrientation = savedInstanceState?.getInt(CALIBRATION_ORIENTATION, lastOrientation)
+            ?: lastOrientation
         setContentView(createContent())
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setTitle(R.string.split_keyboard_calibration_title)
-
-
         deviceInfo = DeviceInfoCollector.collect(this)
-        // Read values via SplitKeyboardStateManager (which reads from SharedPreferences directly)
-        currentThreshold = splitKeyboardManager.getSplitKeyboardThreshold()
-        currentGap = (splitKeyboardManager.getSplitGapPercent() * 100).toInt()
-        lastOrientation = resources.configuration.orientation
-        refreshCurrentKeyboardWidth()
-
-        // Sync SeekBar and TextView with current values
-        thresholdSeekBar.progress = currentThreshold - THRESHOLD_MIN
-        gapSeekBar.progress = currentGap - GAP_MIN
-        thresholdValueText.text = "$currentThreshold dp"
-        gapValueText.text = "$currentGap %"
-
-        updatePreview()
-        updateDeviceInfo()
-        
-        // Listen to keyboard height/size changes to update preview in real-time
+        updateCalibrationControls()
+        refreshPreview.run()
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(CALIBRATION_ORIENTATION, calibrationOrientation)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
@@ -134,6 +138,7 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        previewKeyboardContainer.removeCallbacks(refreshPreview)
         previewKeyboard?.onDetach()
         previewKeyboard = null
         previewBlurMask.bindKeyboard(null)
@@ -142,18 +147,16 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val orientation = newConfig.orientation
-        if (orientation == Configuration.ORIENTATION_PORTRAIT || orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            if (orientation != lastOrientation) {
-                shouldEnforceLowercaseAfterRotation = true
-                lastOrientation = orientation
-            }
-            // Refresh device info cache for foldable inner/outer screen switch
-            splitKeyboardManager.refreshDeviceInfo()
-            refreshCurrentKeyboardWidth()
-            updatePreview()
-            updateDeviceInfo()
+        val orientation = screenOrientation
+        if (orientation != lastOrientation) {
+            shouldEnforceLowercaseAfterRotation = true
+            lastOrientation = orientation
+            calibrationOrientation = orientation
         }
+        deviceInfo = DeviceInfoCollector.collect(this)
+        updateCalibrationControls()
+        previewKeyboardContainer.removeCallbacks(refreshPreview)
+        refreshPreview.run()
     }
 
     private fun createContent(): View {
@@ -266,20 +269,51 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
+        layout.addView(TextView(this).apply {
+            setText(R.string.split_keyboard_calibration_orientation)
+            textSize = 14f
+            setTextColor(settingsColor(android.R.attr.textColorPrimary))
+        }, controlRowParams())
+
+        orientationSelector = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            listOf(portraitButtonId to R.string.portrait, landscapeButtonId to R.string.landscape)
+                .forEach { (buttonId, title) ->
+                    addView(MaterialButton(
+                        this@SplitKeyboardCalibrationActivity, null,
+                        com.google.android.material.R.attr.materialButtonOutlinedStyle
+                    ).apply {
+                        id = buttonId
+                        setText(title)
+                        isAllCaps = false
+                        minHeight = dp(48)
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+            addOnButtonCheckedListener { _, buttonId, checked ->
+                val orientation = if (buttonId == landscapeButtonId) Configuration.ORIENTATION_LANDSCAPE
+                    else Configuration.ORIENTATION_PORTRAIT
+                if (checked && calibrationOrientation != orientation) {
+                    calibrationOrientation = orientation
+                    updateCalibrationControls()
+                }
+            }
+        }
+        layout.addView(orientationSelector, controlRowParams())
+
+        previewOrientationHint = TextView(this).apply {
+            setText(R.string.split_keyboard_calibration_preview_orientation)
+            textSize = 12f
+            setTextColor(settingsColor(android.R.attr.textColorSecondary))
+        }
+        layout.addView(previewOrientationHint, controlRowParams())
+
         val thresholdRow = createSeekBarRow(
             title = getString(R.string.split_keyboard_threshold_label),
             minValue = THRESHOLD_MIN,
             maxValue = THRESHOLD_MAX,
-            initialValue = currentThreshold,
-            onValueChanged = { value ->
-                currentThreshold = value
-                thresholdValueText.text = "$value dp"
-                // Update internal prefs to trigger preview keyboard reload
-                splitKeyboardManager.setSplitKeyboardThreshold(value)
-                previewKeyboard?.refreshStyle()
-                previewBlurMask.refreshMask(hierarchyChanged = true)
-                updateDeviceInfo()
-            },
+            initialValue = splitKeyboardManager.getSplitKeyboardThreshold(calibrationOrientation),
+            onValueChanged = { splitKeyboardManager.setSplitKeyboardThreshold(calibrationOrientation, it) },
             valueTextProvider = { "$it dp" }
         )
         layout.addView(thresholdRow, LinearLayout.LayoutParams(
@@ -293,16 +327,8 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
             title = getString(R.string.split_keyboard_gap_label),
             minValue = GAP_MIN,
             maxValue = GAP_MAX,
-            initialValue = currentGap,
-            onValueChanged = { value ->
-                currentGap = value
-                gapValueText.text = "$value %"
-                // Update internal prefs to trigger preview keyboard reload
-                splitKeyboardManager.setSplitGapPercent(value)
-                previewKeyboard?.refreshStyle()
-                previewBlurMask.refreshMask(hierarchyChanged = true)
-                updateDeviceInfo()
-            },
+            initialValue = splitKeyboardManager.getSplitGapPercent(calibrationOrientation),
+            onValueChanged = { splitKeyboardManager.setSplitGapPercent(calibrationOrientation, it) },
             valueTextProvider = { "$it %" }
         )
         layout.addView(gapRow, LinearLayout.LayoutParams(
@@ -320,8 +346,9 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
         buttonLayout.addView(MaterialButton(this).apply {
             text = getString(R.string.split_keyboard_auto_calibrate)
             isAllCaps = false
+            minHeight = dp(48)
             setOnClickListener { autoCalibrate() }
-        }, LinearLayout.LayoutParams(0, dp(44)).apply {
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             weight = 1f
             setMargins(dp(16), dp(8), dp(8), dp(8))
         })
@@ -329,8 +356,9 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
         buttonLayout.addView(MaterialButton(this).apply {
             text = getString(R.string.split_keyboard_reset)
             isAllCaps = false
+            minHeight = dp(48)
             setOnClickListener { resetToDefaults() }
-        }, LinearLayout.LayoutParams(0, dp(44)).apply {
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             weight = 1f
             setMargins(dp(8), dp(8), dp(16), dp(8))
         })
@@ -341,6 +369,26 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
         ))
 
         return layout
+    }
+
+    private fun controlRowParams() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply {
+        setMargins(dp(16), 0, dp(16), dp(4))
+    }
+
+    private fun updateCalibrationControls() {
+        orientationSelector.check(
+            if (calibrationOrientation == Configuration.ORIENTATION_LANDSCAPE) landscapeButtonId else portraitButtonId
+        )
+        previewOrientationHint.isVisible = calibrationOrientation != screenOrientation
+        val threshold = splitKeyboardManager.getSplitKeyboardThreshold(calibrationOrientation)
+        val gap = splitKeyboardManager.getSplitGapPercent(calibrationOrientation)
+        thresholdSeekBar.progress = threshold - THRESHOLD_MIN
+        gapSeekBar.progress = gap - GAP_MIN
+        thresholdValueText.text = "$threshold dp"
+        gapValueText.text = "$gap %"
     }
 
     private fun createSeekBarRow(
@@ -389,6 +437,7 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
 
         layout.addView(SeekBar(this).apply {
             id = R.id.seekbar
+            isSaveEnabled = false
             max = maxValue - minValue
             progress = initialValue - minValue
 
@@ -418,7 +467,6 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
         previewKeyboard?.onDetach()
         previewKeyboard = null
         previewBlurMask.bindKeyboard(null)
-        refreshCurrentKeyboardWidth()
         TextKeyboard.cachedLayoutJsonMap = null
 
         try {
@@ -464,7 +512,7 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
                 }
                 onAttach()
                 setTextScale(1.0f)
-                setHorizontalGapScale(currentGap / 100f)
+                setHorizontalGapScale(splitKeyboardManager.getSplitGapPercent(screenOrientation) / 100f)
                 onInputMethodUpdate(previewIme)
                 updateSplitState()
                 previewBlurMask.applyTheme(theme, keyBorder)
@@ -503,7 +551,7 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
         }
     }
 
-    private fun refreshCurrentKeyboardWidth() {
+    private fun previewKeyboardWidthDp(): Int {
         val keyboardPrefs = prefs.keyboard
         val density = resources.displayMetrics.density
         val sidePadding = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -514,24 +562,25 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
             ?: (resources.displayMetrics.widthPixels - (margins?.leftMargin ?: 0) - (margins?.rightMargin ?: 0))
         val previewWidth = previewKeyboard?.width?.takeIf { it > 0 }
             ?: (containerWidth - (2 * sidePadding * density).toInt())
-        currentKeyboardWidth = (previewWidth.coerceAtLeast(0) / density).toInt()
+        return (previewWidth.coerceAtLeast(0) / density).toInt()
     }
 
     private fun updateDeviceInfo() {
         val info = deviceInfo ?: return
-        refreshCurrentKeyboardWidth()
-        val orientation = when (resources.configuration.orientation) {
+        val keyboardWidth = previewKeyboardWidthDp()
+        val orientation = when (screenOrientation) {
             Configuration.ORIENTATION_LANDSCAPE -> getString(R.string.split_keyboard_orientation_landscape)
             else -> getString(R.string.split_keyboard_orientation_portrait)
         }
-        val splitEnabled = keyboardPrefs.splitKeyboardEnabled.getValue()
-        val willSplit = splitEnabled && currentKeyboardWidth >= currentThreshold
+        val threshold = splitKeyboardManager.getSplitKeyboardThreshold(screenOrientation)
+        val gap = splitKeyboardManager.getSplitGapPercent(screenOrientation)
+        val willSplit = splitKeyboardManager.shouldUseSplitKeyboardForWidthDp(screenOrientation, keyboardWidth)
         val (recommendedThreshold, reason) = calculateRecommendedThreshold(info)
 
         val infoText = buildString {
             appendLine("${getString(R.string.split_keyboard_info_type)}: ${info.deviceType.getLocalizedName()}  ${getString(R.string.split_keyboard_info_orientation)}: $orientation  ${getString(R.string.split_keyboard_info_min_width)}: ${info.smallestWidthDp}dp")
-            appendLine("${getString(R.string.split_keyboard_info_keyboard_width)}: ${currentKeyboardWidth}dp  ${getString(R.string.split_keyboard_info_split)}: ${if (willSplit) getString(R.string.split_keyboard_split_yes) else getString(R.string.split_keyboard_split_no)}")
-            appendLine("${getString(R.string.split_keyboard_info_threshold)}: ${currentThreshold}dp  ${getString(R.string.split_keyboard_info_gap)}: ${currentGap}%")
+            appendLine("${getString(R.string.split_keyboard_info_keyboard_width)}: ${keyboardWidth}dp  ${getString(R.string.split_keyboard_info_split)}: ${if (willSplit) getString(R.string.split_keyboard_split_yes) else getString(R.string.split_keyboard_split_no)}")
+            appendLine("${getString(R.string.split_keyboard_info_threshold)}: ${threshold}dp  ${getString(R.string.split_keyboard_info_gap)}: ${gap}%")
             append("${getString(R.string.split_keyboard_info_recommended)}: ${recommendedThreshold}dp ($reason)")
             if (info.hasMultipleScreens) {
                 append("  ${getString(R.string.split_keyboard_info_multi_screen)}: ${info.screenConfigs.size}")
@@ -573,47 +622,18 @@ class SplitKeyboardCalibrationActivity : SettingsUiActivity() {
 
         val (recommended, reason) = calculateRecommendedThreshold(info)
 
-        currentThreshold = recommended
-        thresholdSeekBar.progress = recommended - THRESHOLD_MIN
-
         val recommendedGap = when (info.deviceType) {
             DeviceType.TABLET -> 25
             DeviceType.FOLDABLE -> 20
             else -> 18
         }
-        currentGap = recommendedGap
-        gapSeekBar.progress = recommendedGap - GAP_MIN
-
-        thresholdValueText.text = "$recommended dp"
-        gapValueText.text = "$recommendedGap %"
-        
-        // Save settings to trigger external keyboard refresh
-        splitKeyboardManager.setSplitKeyboardThreshold(recommended)
-        splitKeyboardManager.setSplitGapPercent(recommendedGap)
-        
-        updatePreview()
-        updateDeviceInfo()
+        splitKeyboardManager.setCalibration(calibrationOrientation, recommended, recommendedGap)
 
         Toast.makeText(this, getString(R.string.split_keyboard_auto_calibrate_toast, recommended, recommendedGap, reason), Toast.LENGTH_SHORT).show()
     }
 
     private fun resetToDefaults() {
-        currentThreshold = DEFAULT_THRESHOLD
-        currentGap = DEFAULT_GAP
-        refreshCurrentKeyboardWidth()
-
-        thresholdSeekBar.progress = DEFAULT_THRESHOLD - THRESHOLD_MIN
-        gapSeekBar.progress = DEFAULT_GAP - GAP_MIN
-
-        thresholdValueText.text = "$DEFAULT_THRESHOLD dp"
-        gapValueText.text = "$DEFAULT_GAP %"
-        
-        // Save settings to trigger external keyboard refresh
-        splitKeyboardManager.setSplitKeyboardThreshold(DEFAULT_THRESHOLD)
-        splitKeyboardManager.setSplitGapPercent(DEFAULT_GAP)
-        
-        updatePreview()
-        updateDeviceInfo()
+        splitKeyboardManager.setCalibration(calibrationOrientation, DEFAULT_THRESHOLD, DEFAULT_GAP)
 
         Toast.makeText(this, R.string.split_keyboard_reset_toast, Toast.LENGTH_SHORT).show()
     }

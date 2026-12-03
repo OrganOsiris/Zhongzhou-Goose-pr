@@ -374,9 +374,35 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             true  // Default enabled; may be adjusted based on device type on first install
         )
 
-        // Internal split keyboard settings (no UI, managed via calibration activity)
-        val splitKeyboardThreshold = ManagedPreference.PInt(sharedPreferences, "split_keyboard_threshold", 470).apply { register() }
-        val splitKeyboardGapPercent = ManagedPreference.PInt(sharedPreferences, "split_keyboard_gap_percent", 20).apply { register() }
+        // The shared values seed both orientations for older preferences and on first install.
+        val splitKeyboardThreshold = ManagedPreference.PInt(
+            sharedPreferences, "split_keyboard_threshold", SplitKeyboardStateManager.DEFAULT_THRESHOLD
+        ).apply { register() }
+        val splitKeyboardGapPercent = ManagedPreference.PInt(
+            sharedPreferences, "split_keyboard_gap_percent", SplitKeyboardStateManager.DEFAULT_GAP
+        ).apply { register() }
+
+        // Zero inherits the shared value until this orientation is calibrated.
+        val splitKeyboardThresholdPortrait = ManagedPreference.PInt(
+            sharedPreferences, "split_keyboard_threshold_portrait", 0
+        ).apply { register() }
+        val splitKeyboardThresholdLandscape = ManagedPreference.PInt(
+            sharedPreferences, "split_keyboard_threshold_landscape", 0
+        ).apply { register() }
+        val splitKeyboardGapPercentPortrait = ManagedPreference.PInt(
+            sharedPreferences, "split_keyboard_gap_percent_portrait", 0
+        ).apply { register() }
+        val splitKeyboardGapPercentLandscape = ManagedPreference.PInt(
+            sharedPreferences, "split_keyboard_gap_percent_landscape", 0
+        ).apply { register() }
+        val splitKeyboardCalibrationPrefs = listOf(
+            splitKeyboardThreshold,
+            splitKeyboardGapPercent,
+            splitKeyboardThresholdPortrait,
+            splitKeyboardThresholdLandscape,
+            splitKeyboardGapPercentPortrait,
+            splitKeyboardGapPercentLandscape
+        )
 
         // When enabled, use landscape layout parameters (height/padding/etc.) while split keyboard is active
         val splitKeyboardUseLandscapeLayout = switch(

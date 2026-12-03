@@ -61,6 +61,7 @@ import com.google.android.flexbox.FlexWrap
 import org.fcitx.fcitx5.android.input.bar.ContinuousCornerGeometry
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.utils.DarkenColorFilter
+import org.fcitx.fcitx5.android.utils.DeviceInfoCollector
 import org.fcitx.fcitx5.android.input.config.ConfigChangeListener
 import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcaster
@@ -1686,20 +1687,21 @@ class InputView(
     private val advancedPrefs = AppPrefs.getInstance().advanced
     private val keyboardHeightPercentBase = advancedPrefs.keyboardHeightPercentBase
 
-    private val keyboardSizePrefs = listOf(
+    private val keyboardLayoutPrefs = listOf(
+        textKeyboardLayoutProfile,
+        keyboardPrefs.splitKeyboardEnabled,
+        keyboardPrefs.splitKeyboardDuplicateMiddleKey,
+        keyboardPrefs.splitKeyboardAlignHalves,
+    ) + keyboardPrefs.splitKeyboardCalibrationPrefs
+
+    private val keyboardSizePrefs = keyboardLayoutPrefs + listOf(
         keyboardHeightPercent,
         keyboardHeightPercentLandscape,
         keyboardSidePadding,
         keyboardSidePaddingLandscape,
         keyboardBottomPadding,
         keyboardBottomPaddingLandscape,
-        textKeyboardLayoutProfile,
-        keyboardPrefs.splitKeyboardEnabled,
-        keyboardPrefs.splitKeyboardThreshold,
-        keyboardPrefs.splitKeyboardGapPercent,
         splitKeyboardUseLandscapeLayout,
-        keyboardPrefs.splitKeyboardDuplicateMiddleKey,
-        keyboardPrefs.splitKeyboardAlignHalves,
         keyboardHeightPercentBase,
         // 「工具栏大小」也走同一条刷新链路：它改的是 kawaiiBar 的高度约束与内部缩放，
         // 和键盘高度一样属于"整体几何"变化（updateKeyboardSize → applyToolbarHeight）。
@@ -1913,10 +1915,12 @@ class InputView(
 
             val shouldSplit = if (realWidthPx > 0) {
                 // Use the width-based API for an accurate decision
-                manager.shouldUseSplitKeyboard(realWidthPx)
+                manager.shouldUseSplitKeyboard(resources, realWidthPx)
             } else {
-                // Fallback to manager heuristic (based on display metrics)
-                manager.shouldUseSplitKeyboard()
+                val widthDp = DeviceInfoCollector.calculateKeyboardWidthDp(
+                    context, keyboardSidePaddingLandscape.getValue()
+                )
+                manager.shouldUseSplitKeyboardForWidthDp(resources.configuration.orientation, widthDp)
             }
 
             // This property is read several times while InputView is being constructed. Posting
@@ -1931,7 +1935,7 @@ class InputView(
                     val measuredWidth = keyboardView.width.takeIf { it > 0 }
                         ?: windowManager.view.width.takeIf { it > 0 }
                     if (measuredWidth != null &&
-                        manager.shouldUseSplitKeyboard(measuredWidth) != fallbackShouldSplit
+                        manager.shouldUseSplitKeyboard(resources, measuredWidth) != fallbackShouldSplit
                     ) {
                         updateKeyboardSize()
                         requestLayout()
@@ -3215,12 +3219,7 @@ class InputView(
     private val onKeyboardSizeChangeListener = ManagedPreferenceProvider.OnChangeListener { key ->
         if (keyboardSizePrefs.any { it.key == key }) {
             // Keep keyboard height source in sync with freshly reloaded key layouts.
-            if (key == keyboardPrefs.splitKeyboardEnabled.key ||
-                key == keyboardPrefs.splitKeyboardThreshold.key ||
-                key == keyboardPrefs.splitKeyboardGapPercent.key ||
-                key == keyboardPrefs.splitKeyboardDuplicateMiddleKey.key ||
-                key == keyboardPrefs.splitKeyboardAlignHalves.key ||
-                key == textKeyboardLayoutProfile.key) {
+            if (keyboardLayoutPrefs.any { it.key == key }) {
                 (windowManager.getEssentialWindow(KeyboardWindow) as? KeyboardWindow)?.refreshAllKeyboards()
             }
 

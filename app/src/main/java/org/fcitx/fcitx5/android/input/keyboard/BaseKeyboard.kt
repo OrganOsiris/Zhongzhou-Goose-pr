@@ -70,7 +70,6 @@ import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListen
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.SwipeAxis
 import org.fcitx.fcitx5.android.input.popup.PopupAction
 import org.fcitx.fcitx5.android.input.popup.PopupActionListener
-import org.fcitx.fcitx5.android.utils.DeviceInfoCollector
 import org.fcitx.fcitx5.android.utils.LogTag
 import org.fcitx.fcitx5.android.utils.Logx
 import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
@@ -136,6 +135,7 @@ abstract class BaseKeyboard(
         super.onAttachedToWindow()
         syncStickyModifierController()
         refreshStickyModifierAppearance()
+        if (resources.configuration.orientation != layoutOrientation) postSplitReload()
     }
 
     override fun onDetachedFromWindow() {
@@ -502,7 +502,8 @@ abstract class BaseKeyboard(
         const val MAX_CACHED_ROWS = 12
     }
 
-    private var lastSplitLandscapeState = false
+    private var lastSplitState = false
+    private var layoutOrientation = Configuration.ORIENTATION_UNDEFINED
 
     // onSizeChanged 在**布局过程中**被调用：此时同步 reloadLayout（removeAllViews + 重新 addView）
     // 会在当前 measure/layout 途中改动视图树，刚加回来的行可能这一趟没被测量，留下 0 高度——
@@ -588,7 +589,7 @@ abstract class BaseKeyboard(
             append("|vMargins:").append(prefs.keyVerticalMargin.getValue())
                 .append(",").append(prefs.keyVerticalMarginLandscape.getValue())
             append("|expandKeys:").append(AppPrefs.getInstance().keyboard.expandKeypressArea.getValue())
-            append("|splitGap:").append(splitKeyboardManager.getSplitGapPercent())
+            append("|splitGap:").append(splitGapPercent())
             append("|splitKeyAreaScale:").append(splitKeyAreaScale)
             // Rows are baked with the typefaces served at build time. Bump the signature
             // whenever the served font data changes so rows built while a font reload was
@@ -704,10 +705,11 @@ abstract class BaseKeyboard(
         releaseAllTouchTargets()
         composeAwareKeys.clear()
 
-        val splitKeyboard = splitKeyboardManager.shouldUseSplitKeyboard(width)
+        layoutOrientation = resources.configuration.orientation
+        val splitKeyboard = splitKeyboardManager.shouldUseSplitKeyboard(resources, width)
         // 自动判定结果单独留存：onSizeChanged 靠它判断"这一趟宽度变化是否改变了自动分体
         // 状态"，预览的强制覆盖不该参与那个比较（预览宽度不会自己变到阈值）。
-        lastSplitLandscapeState = splitKeyboard
+        lastSplitState = splitKeyboard
         currentLayoutVariant = layoutVariantOverride ?: LayoutVariant.of(splitKeyboard)
         val splitLayout = currentLayoutVariant.isSplit
         val rows = keyLayout
@@ -1280,7 +1282,7 @@ abstract class BaseKeyboard(
     open fun preferredKeyboardHeightPercentOverride(): Int? = null
 
     private fun splitGapPercent(): Float {
-        return splitKeyboardManager.getSplitGapPercent()
+        return splitKeyboardManager.getSplitGapPercent(resources.configuration.orientation) / 100f
     }
 
     /**
@@ -3066,31 +3068,33 @@ abstract class BaseKeyboard(
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A rotation can change the gap even when the available width and split state stay the same.
+        if (newConfig.orientation != layoutOrientation) postSplitReload()
+    }
+
+    private fun splitStateChanged(widthPx: Int): Boolean =
+        layoutVariantOverride == null &&
+            splitKeyboardManager.shouldUseSplitKeyboard(resources, widthPx) != lastSplitState
+
+    private fun postSplitReload() {
+        if (pendingSplitReload) return
+        pendingSplitReload = true
+        post {
+            pendingSplitReload = false
+            if (isAttachedToWindow &&
+                (layoutOrientation != resources.configuration.orientation || splitStateChanged(width))
+            ) {
+                refreshStyle()
+            }
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
 
-        // Re-evaluate split keyboard when view width changes.
-        // 推迟到本趟布局结束后再 reload：onSizeChanged 期间改视图树会让新行漏测量而塌成一行
-        // （浮动键盘来回拖宽反复越过阈值时必现）。post 保证在稳定态重建，随后的 requestLayout
-        // 触发一趟干净布局；pendingSplitReload 合并连续回调，拖动期间不重复排队。
-        if (w != oldw) {
-            val shouldSplit = splitKeyboardManager.shouldUseSplitKeyboard(w)
-            if (shouldSplit != lastSplitLandscapeState && !pendingSplitReload) {
-                pendingSplitReload = true
-                post {
-                    pendingSplitReload = false
-                    if (!isAttachedToWindow) return@post
-                    // 拖动可能已把宽度改到别处，按最新宽度重判，避免基于过期决定重建。
-                    val latestShouldSplit = splitKeyboardManager.shouldUseSplitKeyboard(width)
-                    if (latestShouldSplit != lastSplitLandscapeState) {
-                        reloadLayout()
-                        reapplyTextScale()
-                        onStyleRefreshFinished()
-                        requestLayout()
-                    }
-                }
-            }
-        }
+        if (w != oldw && splitStateChanged(w)) postSplitReload()
 
         val (x, y) = intArrayOf(0, 0).also { getLocationInWindow(it) }
         bounds.set(x, y, x + width, y + height)
