@@ -183,6 +183,17 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(KeyboardWin
     private fun numericLayoutShowing(): Boolean =
         currentKeyboardName == NumberKeyboard.Name || TextKeyboard.isNumericLayoutShowing()
 
+    internal fun preparePickerSearchInput(ready: () -> Unit) {
+        if (currentKeyboardName.isEmpty() ||
+            (currentKeyboardName == TextKeyboard.Name && !numericLayoutShowing())
+        ) {
+            ready()
+            return
+        }
+        switchLayout(TextKeyboard.Name, remember = false, fromUserKey = true)
+        viewTasks.post { ready() }
+    }
+
     private fun clearCompanionKeyboardHeightOverride() {
         companionHeightPercentOverride = null
         companionHeightPxOverride = null

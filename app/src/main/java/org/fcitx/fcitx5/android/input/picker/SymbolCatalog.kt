@@ -6,6 +6,10 @@ package org.fcitx.fcitx5.android.input.picker
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.config.UserJsonConfigStore
@@ -38,7 +42,8 @@ import timber.log.Timber
 @Serializable
 internal data class SymbolCatalogFile(
     val multiLine: Boolean = false,
-    val groups: List<SymbolGroupEntry> = emptyList()
+    val groups: List<SymbolGroupEntry> = emptyList(),
+    val keywords: JsonElement? = null
 )
 
 /** catalog 里的一个分组（与 Foxy 的 `SymbolGroupEntry` 对应）。 */
@@ -49,10 +54,18 @@ internal data class SymbolGroupEntry(
 )
 
 /** 已按当前 locale 解析好组名的分组。 */
-data class SymbolGroup(val name: String, val symbols: List<String>)
+data class SymbolGroup(
+    val name: String,
+    val symbols: List<String>,
+    val searchNames: Collection<String> = listOf(name)
+)
 
 /** 一份已解析的 catalog。 */
-data class SymbolCatalog(val groups: List<SymbolGroup>, val multiLine: Boolean)
+data class SymbolCatalog(
+    val groups: List<SymbolGroup>,
+    val multiLine: Boolean,
+    val keywords: Map<String, List<String>> = emptyMap()
+)
 
 /**
  * 三份 catalog 的种类。
@@ -175,9 +188,16 @@ object SymbolCatalogs {
         val file = json.decodeFromString<SymbolCatalogFile>(text)
         val groups = file.groups.mapNotNull { entry ->
             val name = resolveName(entry.names, languageTag) ?: return@mapNotNull null
-            if (entry.symbols.isEmpty()) null else SymbolGroup(name, entry.symbols)
+            if (entry.symbols.isEmpty()) null else SymbolGroup(name, entry.symbols, entry.names.values.toList())
         }
-        return SymbolCatalog(groups, file.multiLine)
+        // Older custom catalogs could use unknown fields freely. Malformed search terms
+        // should not make an otherwise usable catalog fall back to the built-in data.
+        val keywords = (file.keywords as? JsonObject).orEmpty().mapValues { (_, value) ->
+            (value as? JsonArray).orEmpty().mapNotNull {
+                (it as? JsonPrimitive)?.takeIf { term -> term.isString }?.content
+            }
+        }
+        return SymbolCatalog(groups, file.multiLine, keywords)
     }
 
     /**

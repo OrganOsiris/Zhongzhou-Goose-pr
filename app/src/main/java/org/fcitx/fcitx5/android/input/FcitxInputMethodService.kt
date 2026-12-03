@@ -835,15 +835,19 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
         }
         val editorInfo = currentInputEditorInfo ?: return
+        bindEditorToFcitx(editorInfo, FcitxDaemon.currentInputSession)
+    }
+
+    private fun bindEditorToFcitx(editorInfo: EditorInfo, engineGeneration: Long) {
         // Readiness/restart must not turn a visible TYPE_NULL window into a
         // session. The backend retains actual key demand for this generation.
         val shouldFocus = !editorInfo.isTypeNull()
         val flags = capabilityFlags
-        val engineGeneration = FcitxDaemon.currentInputSession
         val program = editorInfo.packageName.orEmpty()
         FcitxDaemon.prepareInputSession(engineGeneration, program, flags, shouldFocus)
         val inputSessionGeneration = this.inputSessionGeneration
         postFcitxSessionJob(inputSessionGeneration) {
+            if (!FcitxDaemon.isCurrentInputSession(engineGeneration)) return@postFcitxSessionJob
             startInputSession(engineGeneration, program)
             setCapFlags(flags)
             if (shouldFocus) focus(true)
@@ -2501,12 +2505,19 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     override fun getCurrentInputConnection(): android.view.inputmethod.InputConnection? =
         jsAppInputConnection ?: super.getCurrentInputConnection()
 
-    internal fun resetJsAppEditorState() {
+    internal fun resetJsAppEditorState(rebindInputSession: Boolean = false) {
         resetComposingState()
         val extracted = applicationInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
         if (extracted != null) selection.resetTo(extracted.startOffset + extracted.selectionStart,
             extracted.startOffset + extracted.selectionEnd)
-        postFcitxSessionJob(inputSessionGeneration) { reset() }
+        val editor = if (rebindInputSession) currentInputEditorInfo else null
+        if (editor == null) {
+            postFcitxSessionJob(inputSessionGeneration) { reset() }
+        } else {
+            // Gate queued keys and undelivered native events when the search target changes.
+            cachedKeyEvents.evictAll()
+            bindEditorToFcitx(editor, FcitxDaemon.invalidateInputSession())
+        }
     }
 
     private var showingDialog: Dialog? = null

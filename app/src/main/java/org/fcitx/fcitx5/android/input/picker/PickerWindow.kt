@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input.picker
 import androidx.core.content.ContextCompat
 import androidx.transition.Transition
 import org.fcitx.fcitx5.android.input.dependency.context
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
@@ -22,8 +23,7 @@ import org.mechdancer.dependency.manager.must
 /**
  * 符号 / 表情 / 颜文字面板窗口。
  *
- * UI 沿用 Foxy 输入法（`com.fxliang.foxy`）的符号面板模型，**面板独占整个键盘区域**：
- * 分组栏可摆在左侧（Foxy 式）或底部（Gboard 式），由 [SymbolPanelStyle] 决定，
+ * 面板独占键盘区域，左侧、底部和顶部分组由 [SymbolPanelStyle] 决定，
  * 见 `AppPrefs.symbols.symbolPanelStyle`。
  *
  * ### 为什么是 [InputWindow.SimpleInputWindow] 而不是 `ExtendedInputWindow`
@@ -35,8 +35,7 @@ import org.mechdancer.dependency.manager.must
  * 因此这里用普通窗口：窗口切换时工具栏不做任何形态切换，仍显示 `IdleUi`（主键盘工具栏），
  * 再由 `KawaiiBarComponent` 通过 `IdleUi.setBackToKeyboardMode` 只替换最左图标。
  *
- * 面板自身的键盘级操作（返回键盘 / 退格）只有两枚键，位置随面板风格而定，见 [SymbolPanelUi]；
- * **面板之间的跳转不在这里**，由布局按键或宏配置（见 [Key.layerTargetNames]）。
+ * 布局按键、宏以及天鹅风格的表情底栏都沿用同一面板切换入口。
  */
 class PickerWindow(
     override val key: Key,
@@ -89,6 +88,7 @@ class PickerWindow(
     }
 
     private val theme by manager.theme()
+    private val service by manager.inputMethodService()
     private val windowManager: InputWindowManager by manager.must()
     private val commonKeyActionListener: CommonKeyActionListener by manager.must()
     private val popup: PopupComponent by manager.must()
@@ -143,7 +143,8 @@ class PickerWindow(
         textSize,
         policy,
         keyActionListener,
-        popupActionListener
+        popupActionListener,
+        ::openSearch
     ).apply {
         pickerLayout = this
     }
@@ -160,5 +161,31 @@ class PickerWindow(
     override fun onDetached() {
         pickerLayout.symbolPanel.detach()
         popup.dismissAll()
+    }
+
+    private fun openSearch(panel: SymbolPanelUi) {
+        val editor = service.editorSession.capture() ?: return
+        val connection = service.applicationInputConnection ?: return
+        val inputView = service.inputView ?: return
+        if (!editor.isCurrent() || !windowManager.isAttached(this)) return
+        val keyboard = windowManager.getEssentialWindow(KeyboardWindow) as KeyboardWindow
+        keyboard.preparePickerSearchInput {
+            if (!editor.isCurrent() || service.applicationInputConnection !== connection ||
+                service.inputView !== inputView || !windowManager.isAttached(this)
+            ) return@preparePickerSearchInput
+            windowManager.attachWindow(KeyboardWindow)
+            PickerSearch(service, catalogType, panel) {
+                // Dismissal can happen during onStartInput, before the new editor generation is installed.
+                ContextCompat.getMainExecutor(context).execute {
+                    if (editor.isCurrent() && service.applicationInputConnection === connection &&
+                        service.inputView === inputView && service.isInputViewShown &&
+                        service.jsAppInputConnection == null && windowManager.isAttached(keyboard)
+                    ) {
+                        keyboard.prepareCompanionKeyboardHeightPercentOverride()
+                        windowManager.attachWindow(key)
+                    }
+                }
+            }.show()
+        }
     }
 }

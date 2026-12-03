@@ -105,4 +105,31 @@ class SymbolCatalogParseTest {
     fun testResolveNameReturnsNullForEmptyMap() {
         Assert.assertNull(SymbolCatalogs.resolveName(emptyMap(), "zh-Hans"))
     }
+
+    @Test fun searchUsesGroupNamesCatalogKeywordsAndAnnotationsWithoutAddingOtherSymbols() {
+        val text = """{
+            "groups": [
+                {"names": {"zh": "笑脸", "en": "Faces"}, "symbols": ["😀", "😺"]},
+                {"names": {"zh": "动物"}, "symbols": ["😺", "🐈"]}
+            ],
+            "keywords": {"😺": ["小猫"], "🐈": ["小猫"], "❌": ["小猫"]}
+        }"""
+        val catalog = SymbolCatalogs.parse(text)
+        val annotations = mapOf("😀" to listOf("happy"), "😺" to listOf("happy"), "❌" to listOf("happy"))
+        Assert.assertEquals(listOf("😀", "😺"), searchCatalog(catalog, " FACES ", annotations))
+        Assert.assertEquals(listOf("😺", "🐈"), searchCatalog(catalog, "小猫", annotations))
+        Assert.assertEquals(listOf("😀", "😺"), searchCatalog(catalog, "Happy", annotations))
+        Assert.assertEquals(listOf("😺"), searchCatalog(catalog, "😺", annotations))
+        Assert.assertTrue(searchCatalog(catalog, "no such symbol", annotations).isEmpty())
+    }
+
+    @Test fun invalidSearchMetadataDoesNotDiscardTheCustomCatalog() {
+        val text = """{
+            "groups": [{"names": {"zh": "自定义"}, "symbols": ["☺", "☹"]}],
+            "keywords": {"☺": "old format", "☹": [13, null, "难过"]}
+        }"""
+        val catalog = SymbolCatalogs.parse(text)
+        Assert.assertEquals(listOf("☺", "☹"), catalog.groups.single().symbols)
+        Assert.assertEquals(listOf("☹"), searchCatalog(catalog, "难过"))
+    }
 }

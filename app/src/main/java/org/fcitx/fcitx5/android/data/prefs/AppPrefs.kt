@@ -749,8 +749,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         /**
          * 符号 / 表情 / 颜文字面板的呈现风格，见 [SymbolPanelStyle]。
          *
-         * 默认 [SymbolPanelStyle.Sidebar]（左侧分组栏）：沿用既有外观，老用户升级后
-         * 第一眼不变；想换 Gboard 式底栏的用户自己到「便捷功能 → 表情和符号」切。
+         * 默认 [SymbolPanelStyle.Sidebar]（左侧分组栏），可在「便捷功能 → 表情和符号」切换。
          */
         val symbolPanelStyle = enumList(
             R.string.symbol_panel_style,

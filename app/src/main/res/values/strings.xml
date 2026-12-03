@@ -648,6 +648,14 @@
     <string name="symbol_panel_style">符号面板风格</string>
     <string name="symbol_panel_style_sidebar">左侧分组栏（Foxy 风格）</string>
     <string name="symbol_panel_style_bottom_bar">底部栏（Gboard 风格）</string>
+    <string name="symbol_panel_style_swan">顶部分组栏（天鹅风格）</string>
+    <string name="symbol_panel_emoji">表情</string>
+    <string name="symbol_panel_kaomoji">颜文字</string>
+    <string name="symbol_panel_symbols">符号</string>
+    <string name="symbol_panel_search_emoji">搜索表情</string>
+    <string name="symbol_panel_search_kaomoji">搜索颜文字</string>
+    <string name="symbol_panel_search_empty">没有匹配的条目</string>
+    <string name="symbol_panel_no_recent">暂无最近使用</string>
     <string name="key_border_stroke">启用按键边框描边</string>
     <string name="special_key_oval_shape">使用 Gboard 风格的操作按键</string>
     <!-- Text Keyboard Layout Editor -->

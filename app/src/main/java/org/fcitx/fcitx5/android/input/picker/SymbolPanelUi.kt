@@ -8,19 +8,29 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.DrawableWrapper
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.text.TextPaint
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.Space
+import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
+import androidx.core.os.ConfigurationCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -42,6 +52,7 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Variant
 import org.fcitx.fcitx5.android.input.keyboard.ImageKeyView
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyView
@@ -53,57 +64,13 @@ import org.fcitx.fcitx5.android.input.popup.PopupAction
 import org.fcitx.fcitx5.android.input.popup.PopupActionListener
 import org.fcitx.fcitx5.android.utils.alpha
 import org.fcitx.fcitx5.android.utils.rippleDrawable
+import java.util.Locale
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
 
 /**
- * 符号 / 表情 / 颜文字面板，**面板独占整个键盘区域**：
- * 面板按键是「点一下即时上屏」，不需要空格/回车那一整行，那行只会白白吃掉约 1/4 高度。
- *
- * 分组栏摆在哪由 [SymbolPanelStyle] 决定，两套风格共用同一份分组数据与交互：
- *
- * ```
- * [SymbolPanelStyle.Sidebar]（默认，Foxy 式）
- * ┌────────┬──────────────────────────────┐
- * │ 分组栏  │  符号网格（可纵向滚动）        │
- * │ (纵向)  │  每行 N 个                    │
- * │  最近   │                              │
- * │  ...   │                              │
- * ├────────┤                              │
- * │  ⌨  ⌫  │                              │
- * └────────┴──────────────────────────────┘
- *
- * [SymbolPanelStyle.BottomBar]（Gboard 式）
- * ┌──────────────────────────────────────────┐
- * │  符号网格（可纵向滚动），每行 N 个           │
- * ├────┬──────────────────────────────┬──────┤
- * │ ⌨  │ 最近 标点 数学 …（可横向拖动）  │  ⌫   │
- * └────┴──────────────────────────────┴──────┘
- * ```
- *
- * 键盘级操作只有这两枚小键，与 Foxy 的 `ly.j` / `ly.k` 一一对应：
- *
- * - **⌨** 返回文字键盘（与 Foxy `gu.java` case 8 的 `k5("default")` 同义）；
- * - **⌫** 退格删除，长按连续删除（与 Foxy case 15 的 `wz(j30.BACKSPACE, 0)` 同义）。
- *
- * **面板之间的切换不在这里**，而是和 Foxy 一样交由**布局按键**与**宏**配置：
- * 布局编辑器里给 LayoutSwitchKey 选 Emoji / Kaomoji 目标，或在宏里用「切层」
- * 动作指向这三个面板（见 `PickerWindow.Key.layerTargetNames`）。
- *
- * 「返回键盘」在工具栏最左侧还有第二个入口（见 `IdleUi.setBackToKeyboardMode`）：
- * 主键盘工具栏原样保留、只换最左图标。
- *
- * 与 Foxy 的差异（均为有意为之）：
- * - Foxy 的 `ly.c()` 一次性把整份 catalog（符号最多 4773 条）全部 `new` 成视图；
- *   这里改用 [RecyclerView] 复用视图，避免上千个子 View 常驻内存。
- * - 网格项复用本项目的 [TextKeyView]，因此自动继承主题圆角、边框、按压高亮与字体设置。
- * - 保留长按弹出（emoji 肤色）能力，Foxy 面板没有该交互。
- *
- * 列数由 [columns] 决定：符号/表情为 6 列，颜文字为 1 列（条目很长，见 Foxy 的
- * `multiLine` 语义）。
- *
- * 风格是**纯呈现层**：切换风格只重建视图结构（[applyStyle]），符号数据源、最近使用、
- * 过滤策略、上屏与长按行为全部不变。设置改完后下次面板显示即生效，不需要重启输入法。
+ * 键盘区内的符号、表情和颜文字浏览器。三种风格共享目录、按键、最近记录与上屏逻辑。
+ * 天鹅风格参考 boomker/fcitx5-android 的顶部分组、表情分类图标和底部操作栏。
  */
 @SuppressLint("ViewConstructor")
 class SymbolPanelUi(
@@ -114,7 +81,8 @@ class SymbolPanelUi(
     private val textSize: Float,
     private val policy: PickerPolicy,
     private val keyActionListener: KeyActionListener,
-    private val popupActionListener: PopupActionListener
+    private val popupActionListener: PopupActionListener,
+    private val onSearchRequested: (SymbolPanelUi) -> Unit = {}
 ) : Ui {
 
     private companion object {
@@ -123,13 +91,22 @@ class SymbolPanelUi(
         const val SIDEBAR_ITEM_HEIGHT_DP = 40
         const val UTILITY_ROW_HEIGHT_DP = 40
 
-        /** [SymbolPanelStyle.BottomBar]：底栏高度、两端功能键宽度、分组标签最小宽度与内边距。 */
-        const val BOTTOM_BAR_HEIGHT_DP = 40
+        const val GROUP_BAR_HEIGHT_DP = 40
         const val UTILITY_KEY_WIDTH_DP = 56
         const val TAB_MIN_WIDTH_DP = 48
         const val TAB_PADDING_H_DP = 12
 
         const val GRID_ITEM_HEIGHT_DP = 40
+        const val SWAN_ITEM_HEIGHT_DP = 44
+        const val SWAN_ACTION_WIDTH_DP = 48
+        const val SWAN_ACTION_HEIGHT_DP = 44
+        const val EMOJI_CELL_WIDTH_DP = 38
+        const val EMOJI_GROUP_WIDTH_DP = 40
+        const val KAOMOJI_GRID_SPANS = 6 // Rows with one, two, or three equal cells.
+        const val KAOMOJI_CELL_PADDING_DP = 4
+        const val SECTION_HEIGHT_DP = 32
+        const val GRID_KEY = 0
+        const val GRID_HEADER = 1
 
         /** 每个面板保留最近十行记录，颜文字面板也按单列计算。 */
         const val RECENT_ROWS = 10
@@ -153,6 +130,12 @@ class SymbolPanelUi(
 
     /** 当前已生效的风格；[applyStyle] 里从偏好重读。 */
     private var style: SymbolPanelStyle = stylePref.getValue()
+    private val showsPickerSearch: Boolean
+        get() = style == SymbolPanelStyle.Swan && catalogType != SymbolCatalogType.Symbols
+    private val showsEmojiIcons: Boolean
+        get() = showsPickerSearch && catalogType == SymbolCatalogType.Emoji
+    private val showsAdaptiveKaomoji: Boolean
+        get() = showsPickerSearch && catalogType == SymbolCatalogType.Kaomoji
 
     /**
      * 当前生效的 catalog。**不缓存在本地**：用户可能在设置里切换自备 catalog，
@@ -170,29 +153,107 @@ class SymbolPanelUi(
     private var appearanceConfiguration: Configuration? = null
     private var hasRecent = false
 
-    private val gridItemHeight = ctx.dp(GRID_ITEM_HEIGHT_DP)
+    private val gridItemHeight: Int
+        get() = ctx.dp(if (showsPickerSearch) SWAN_ITEM_HEIGHT_DP else GRID_ITEM_HEIGHT_DP)
+    private val gridTextSize: Float get() = if (showsEmojiIcons) maxOf(textSize, 26f) else textSize
+    private val gridFontSize: Float get() = FontProviders.getFontSize("key_main_font", gridTextSize)
+    private val kaomojiCellPadding: Int get() = tabKeyMargins().first.coerceAtLeast(0) + ctx.dp(KAOMOJI_CELL_PADDING_DP)
+    private val gridAdapter = GridAdapter(::commit, popups = true)
 
-    private val keyAppearance = KeyDef.Appearance.Text(
-        displayText = "",
-        textSize = textSize,
-        variant = KeyDef.Appearance.Variant.Normal,
-        border = KeyDef.Appearance.Border.Default
+    private sealed interface GridItem {
+        data class Symbol(val raw: String) : GridItem
+        data class Header(val text: String) : GridItem
+    }
+
+    private data class KaomojiLayout(
+        val textSize: Float,
+        val typeface: Typeface,
+        val locale: Locale,
+        val width: Int,
+        val padding: Int,
+        val textWidths: IntArray,
+        val spans: IntArray
     )
 
-    private val gridAdapter = object : RecyclerView.Adapter<GridHolder>() {
-
-        var items: List<String> = emptyList()
+    private inner class GridAdapter(
+        private val pick: (String) -> Unit,
+        private val popups: Boolean
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private var kaomojiLayout: KaomojiLayout? = null
+        var items: List<GridItem> = emptyList()
             set(value) {
                 if (field == value) return
                 field = value
+                kaomojiLayout = null
                 @Suppress("NotifyDataSetChanged")
                 notifyDataSetChanged()
             }
 
+        fun measureKaomoji(availableWidth: Int): Boolean {
+            val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, gridFontSize, ctx.resources.displayMetrics)
+            val face = FontProviders.resolveTypeface("key_main_font")
+            val locale = ConfigurationCompat.getLocales(ctx.resources.configuration)[0] ?: Locale.getDefault()
+            val padding = 2 * kaomojiCellPadding
+            val previous = kaomojiLayout?.takeIf {
+                it.textSize == size && it.typeface == face && it.locale == locale
+            }
+            if (previous != null && previous.width == availableWidth && previous.padding == padding) return false
+
+            val widths = previous?.textWidths ?: run {
+                val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = size
+                    typeface = face
+                    textLocale = locale
+                }
+                IntArray(items.size) { position ->
+                    when (val item = items[position]) {
+                        is GridItem.Symbol -> AutoScaleTextView.measureTextWidth(policy.transform(item.raw), paint)
+                        is GridItem.Header -> Int.MAX_VALUE // Keep headers on their own row.
+                    }
+                }
+            }
+            val third = availableWidth / 3 - padding
+            val half = availableWidth / 2 - padding
+            val spans = IntArray(widths.size)
+            var index = 0
+            while (index < widths.size) {
+                val rowItems = when {
+                    index + 2 < widths.size && widths[index] <= third &&
+                        widths[index + 1] <= third && widths[index + 2] <= third -> 3
+                    index + 1 < widths.size && widths[index] <= half && widths[index + 1] <= half -> 2
+                    else -> 1
+                }
+                spans.fill(KAOMOJI_GRID_SPANS / rowItems, index, index + rowItems)
+                index += rowItems
+            }
+            kaomojiLayout = KaomojiLayout(size, face, locale, availableWidth, padding, widths, spans)
+            return true
+        }
+
+        fun kaomojiSpanSize(position: Int): Int =
+            kaomojiLayout?.spans?.getOrNull(position) ?: (KAOMOJI_GRID_SPANS / 3)
+
         override fun getItemCount() = items.size
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GridHolder {
-            val keyView = TextKeyView(ctx, theme, keyAppearance)
+        override fun getItemViewType(position: Int): Int =
+            if (items[position] is GridItem.Header) GRID_HEADER else GRID_KEY
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            if (viewType == GRID_HEADER) return HeaderHolder(TextView(ctx).apply {
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(SECTION_HEIGHT_DP))
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(ctx.dp(10), 0, ctx.dp(10), 0)
+                setTextColor(theme.keyTextColor)
+                textSize = 14f
+            })
+            val keyView = TextKeyView(ctx, theme, KeyDef.Appearance.Text(
+                displayText = "",
+                textSize = gridTextSize
+            ))
+            if (showsAdaptiveKaomoji) {
+                val padding = keyView.hMargin + ctx.dp(KAOMOJI_CELL_PADDING_DP)
+                keyView.mainText.setPadding(padding, 0, padding, 0)
+            }
             keyView.id = View.generateViewId()
             keyView.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, gridItemHeight
@@ -200,22 +261,29 @@ class SymbolPanelUi(
             return GridHolder(keyView)
         }
 
-        override fun onBindViewHolder(holder: GridHolder, position: Int) {
-            holder.bind(items[position])
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val boundItems = items
+            when (val item = boundItems[position]) {
+                is GridItem.Header -> (holder as HeaderHolder).label.text = item.text
+                is GridItem.Symbol -> (holder as GridHolder).bind(item.raw, popups) {
+                    if (items === boundItems) pick(item.raw)
+                }
+            }
         }
     }
+
+    private class HeaderHolder(val label: TextView) : RecyclerView.ViewHolder(label)
 
     private inner class GridHolder(private val keyView: TextKeyView) :
         RecyclerView.ViewHolder(keyView) {
 
-        fun bind(raw: String) {
+        fun bind(raw: String, popups: Boolean, pick: () -> Unit) {
             val text = policy.transform(raw)
             keyView.mainText.text = text
-            keyView.mainText.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP,
-                FontProviders.getFontSize("key_main_font", textSize)
-            )
+            keyView.mainText.setTextSize(TypedValue.COMPLEX_UNIT_SP, gridFontSize)
             keyView.mainText.setFontTypeFace("key_main_font")
+            keyView.setOnClickListener { pick() }
+            if (!popups) return
             // 面板靠滚动翻页，不用滑动切页手势；但长按弹出的浮层要靠 Move/Up 驱动，
             // 接线方式与标准键盘的 KeyDef.Popup.Keyboard 分支一致。
             keyView.swipeEnabled = true
@@ -230,7 +298,6 @@ class SymbolPanelUi(
                     else -> false
                 }
             }
-            keyView.setOnClickListener { commit(raw) }
             keyView.setOnLongClickListener {
                 val popup = policy.popup(raw)
                 if (popup == null) {
@@ -265,8 +332,10 @@ class SymbolPanelUi(
             val label = AutoScaleTextView(ctx).apply {
                 gravity = Gravity.CENTER
                 scaleMode = AutoScaleTextView.Mode.Proportional
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, TAB_TEXT_SIZE)
-                layoutParams = if (style == SymbolPanelStyle.Sidebar) {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (showsEmojiIcons) 18f else TAB_TEXT_SIZE)
+                layoutParams = if (showsEmojiIcons) {
+                    RecyclerView.LayoutParams(ctx.dp(EMOJI_GROUP_WIDTH_DP), ViewGroup.LayoutParams.MATCH_PARENT)
+                } else if (style == SymbolPanelStyle.Sidebar) {
                     // 纵向分组栏：整列等宽、固定行高。
                     // 文字内边距要压过按键边距，否则文字会压在高亮边框上。
                     val h = ctx.dp(TAB_PADDING_H_DP)
@@ -302,13 +371,23 @@ class SymbolPanelUi(
 
         fun bind(position: Int) {
             val active = position == selectedIndex
-            label.text = groups[position].name
+            val group = groups[position]
+            label.text = if (showsEmojiIcons) emojiGroupIcon(group, position == 0 && hasRecent) else group.name
+            label.contentDescription = group.name
+            label.isSelected = active
             label.setTextColor(
                 if (active) theme.accentKeyTextColor else theme.keyTextColor.alpha(0.65f)
             )
             label.background = tabFill(active)
             label.setOnClickListener { selectGroup(position) }
         }
+    }
+
+    private fun emojiGroupIcon(group: SymbolGroup, recent: Boolean): String {
+        if (recent) return "🕘"
+        val first = group.symbols.firstOrNull()?.takeIf { it.isNotEmpty() } ?: return group.name
+        val codePoint = first.codePointAt(0)
+        return if (codePoint in 0x1f1e6..0x1f1ff || codePoint == 0x1f3c1) "🏳️" else first
     }
 
     private lateinit var sidebarRecycler: RecyclerView
@@ -379,22 +458,19 @@ class SymbolPanelUi(
      * 的内边距，于是标签在「选中 / 未选中」之间切换时格子宽度会变（选中后变窄、文字被挤出
      * 高亮），包一层后格子尺寸只由 [SidebarHolder] 创建时设的内边距决定，切换状态不再抖动。
      */
-    internal fun tabFill(active: Boolean): Drawable {
-        val fill = when {
-            active -> tabKeyBackground(theme.accentKeyBackgroundColor)
-            // 涟漪用同形状的 mask 裁切，否则按下时涟漪会溢出到按键边距以外
-            ThemeManager.prefs.keyRippleMode.getValue() != KeyRippleMode.None ->
-                rippleDrawable(theme.keyPressHighlightColor, tabHighlightMask(Color.WHITE))
+    internal fun tabFill(active: Boolean): Drawable = NoBackgroundPaddingDrawable(
+        if (active) tabKeyBackground(theme.accentKeyBackgroundColor) else keyPressBackground()
+    )
 
-            else -> StateListDrawable().apply {
-                addState(
-                    intArrayOf(android.R.attr.state_pressed),
-                    tabHighlightMask(theme.keyPressHighlightColor)
-                )
-            }
+    private fun keyPressBackground(): Drawable =
+        if (ThemeManager.prefs.keyRippleMode.getValue() != KeyRippleMode.None) {
+            rippleDrawable(theme.keyPressHighlightColor, tabHighlightMask(Color.WHITE))
+        } else StateListDrawable().apply {
+            addState(
+                intArrayOf(android.R.attr.state_pressed),
+                tabHighlightMask(theme.keyPressHighlightColor)
+            )
         }
-        return NoBackgroundPaddingDrawable(fill)
-    }
 
     init {
         applyStyle()
@@ -424,7 +500,7 @@ class SymbolPanelUi(
 
     private fun buildSidebarRecycler() = RecyclerView(ctx).apply {
         id = View.generateViewId()
-        layoutManager = if (style == SymbolPanelStyle.BottomBar) {
+        layoutManager = if (style != SymbolPanelStyle.Sidebar) {
             // 横向排列，分组较多时可左右拖动
             LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
         } else {
@@ -435,18 +511,53 @@ class SymbolPanelUi(
         overScrollMode = View.OVER_SCROLL_NEVER
     }
 
-    private fun buildGridRecycler() = RecyclerView(ctx).apply {
-        id = View.generateViewId()
-        layoutManager = GridLayoutManager(ctx, columns)
-        adapter = gridAdapter
-        itemAnimator = null
-        overScrollMode = View.OVER_SCROLL_NEVER
+    private fun buildGridRecycler(items: GridAdapter = gridAdapter): RecyclerView {
+        val emoji = showsEmojiIcons
+        val kaomoji = showsAdaptiveKaomoji
+        val layout = GridLayoutManager(ctx, if (kaomoji) KAOMOJI_GRID_SPANS else columns)
+        layout.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int = when {
+                items.items.getOrNull(position) is GridItem.Header -> layout.spanCount
+                kaomoji -> items.kaomojiSpanSize(position)
+                else -> 1
+            }
+        }.apply {
+            setSpanIndexCacheEnabled(kaomoji)
+            setSpanGroupIndexCacheEnabled(kaomoji)
+        }
+        val recycler = if (emoji || kaomoji) object : RecyclerView(ctx) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Set the spans before RecyclerView measures or lays out any children.
+                val width = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+                if (width > 0 && kaomoji) {
+                    if (items.measureKaomoji(width)) {
+                        layout.spanSizeLookup.invalidateSpanIndexCache()
+                        layout.spanSizeLookup.invalidateSpanGroupIndexCache()
+                    }
+                } else if (width > 0) {
+                    val spans = (width / ctx.dp(EMOJI_CELL_WIDTH_DP)).coerceIn(4, 16)
+                    val spansChanged = layout.spanCount != spans
+                    layout.spanCount = spans
+                    val height = MeasureSpec.getSize(heightMeasureSpec)
+                    if (items === gridAdapter && hasRecent && selectedIndex == 0 &&
+                        height > 0 && (spansChanged || height != measuredHeight)) {
+                        updateGroupItems(height)
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        } else RecyclerView(ctx)
+        return recycler.apply {
+            id = View.generateViewId()
+            layoutManager = layout
+            adapter = items
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
     }
 
     /**
-     * 构造分组栏底部（或底栏两端）的一个小功能键。
-     *
-     * 两个功能键共享图标主题的现有槽位，保留按键背景、圆角、边框与按压反馈。
+     * 功能键复用图标主题的现有槽位和键帽外观。
      * 图标变化时只更新功能键，保留分组和网格的滚动位置。
      */
     private fun createUtilityKey(
@@ -454,9 +565,12 @@ class SymbolPanelUi(
         @DrawableRes fallbackIcon: Int,
         @StringRes descriptionRes: Int,
         action: KeyAction,
-        repeat: Boolean = false
+        repeat: Boolean = false,
+        selected: Boolean = false
     ): FrameLayout {
         val container = FrameLayout(ctx)
+        val variant = if (selected) Variant.Accent else Variant.Alternative
+        val border = if (selected) KeyDef.Appearance.Border.On else KeyDef.Appearance.Border.Default
         val update: () -> Unit = {
             val text = IconThemeManager.resolveIcon(iconSlot)?.takeUnless {
                 ButtonIconFile.isFileIcon(it) || it.removePrefix("\uFEFF").trimStart().startsWith("<")
@@ -465,8 +579,8 @@ class SymbolPanelUi(
                 TextKeyView(ctx, theme, KeyDef.Appearance.Text(
                     displayText = text,
                     textSize = UTILITY_KEY_TEXT_SIZE,
-                    variant = KeyDef.Appearance.Variant.Alternative,
-                    border = KeyDef.Appearance.Border.Default
+                    variant = variant,
+                    border = border
                 )).apply {
                     mainText.text = text
                     mainText.setTextSize(
@@ -478,23 +592,11 @@ class SymbolPanelUi(
             } else {
                 ImageKeyView(ctx, theme, KeyDef.Appearance.Image(
                     src = fallbackIcon,
-                    variant = KeyDef.Appearance.Variant.Alternative,
-                    border = KeyDef.Appearance.Border.Default
+                    variant = variant,
+                    border = border
                 ), iconSlot = iconSlot)
             }
-            key.apply {
-                id = View.generateViewId()
-                contentDescription = ctx.getString(descriptionRes)
-                // 功能键不参与滑动切页/长按弹窗等键盘手势
-                swipeEnabled = false
-                onGestureListener = null
-                val fire = { keyActionListener.onKeyAction(action, KeyActionListener.Source.Keyboard) }
-                setOnClickListener { fire() }
-                if (repeat) {
-                    repeatEnabled = true
-                    onRepeatListener = { fire() }
-                }
-            }
+            key.bindUtilityAction(descriptionRes, action, repeat, selected)
             container.removeAllViews()
             container.addView(key, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -503,6 +605,27 @@ class SymbolPanelUi(
         utilityKeyUpdates.add(update)
         update()
         return container
+    }
+
+    private fun KeyView.bindUtilityAction(
+        @StringRes description: Int,
+        action: KeyAction,
+        repeat: Boolean = false,
+        selected: Boolean = false
+    ) {
+        id = View.generateViewId()
+        contentDescription = ctx.getString(description)
+        isSelected = selected
+        isFocusable = true
+        // 功能键不参与滑动切页和长按弹窗。
+        swipeEnabled = false
+        onGestureListener = null
+        val fire = { keyActionListener.onKeyAction(action, KeyActionListener.Source.Keyboard) }
+        setOnClickListener { if (!selected) fire() }
+        if (repeat) {
+            repeatEnabled = true
+            onRepeatListener = { fire() }
+        }
     }
 
     // ⌨ 返回键盘 —— 与 Foxy 的 ly.j 对应
@@ -563,14 +686,13 @@ class SymbolPanelUi(
         }
     }
 
-    /** 上：符号网格；下：底栏 = ⌨ · 分组栏（横向，可拖动） · ⌫。 */
-    private fun buildBottomBarLayout(): View {
+    private fun buildBottomGroupLayout(): View {
         val keyLp = {
             LinearLayout.LayoutParams(
                 ctx.dp(UTILITY_KEY_WIDTH_DP), ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        val bottomBar = LinearLayout(ctx).apply {
+        val groupBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(backToKeyboardKey(), keyLp())
             addView(
@@ -586,22 +708,111 @@ class SymbolPanelUi(
                 gridRecycler,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             )
-            addView(
-                bottomBar,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(BOTTOM_BAR_HEIGHT_DP)
-                )
-            )
+            addView(groupBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(GROUP_BAR_HEIGHT_DP)))
         }
     }
 
-    /**
-     * 按当前偏好重建视图结构。
-     *
-     * 视图对象整体换新（而不是只改布局参数）：分组标签在两种风格下的外层布局参数
-     * 差别太大（`MATCH_PARENT × 40dp` 对 `WRAP_CONTENT × MATCH_PARENT`），
-     * 复用旧 holder 反而要逐项修补，且回收池里的陈旧布局会漏改。
-     */
+    private fun buildSwanLayout(): View {
+        val search = if (showsPickerSearch) createSearchButton() else null
+        val keys = listOf(
+            backToKeyboardKey(),
+            createUtilityKey(
+                iconSlot = "keys.emoji",
+                fallbackIcon = R.drawable.ic_baseline_tag_faces_24,
+                descriptionRes = R.string.symbol_panel_emoji,
+                action = KeyAction.PickerSwitchAction(PickerWindow.Key.Emoji),
+                selected = showsEmojiIcons
+            ),
+            kaomojiCategoryKey(),
+            createUtilityKey(
+                iconSlot = "keys.symbols",
+                fallbackIcon = R.drawable.ic_baseline_emoji_symbols_24,
+                descriptionRes = R.string.symbol_panel_symbols,
+                action = KeyAction.PickerSwitchAction(PickerWindow.Key.Symbol),
+                selected = catalogType == SymbolCatalogType.Symbols
+            ),
+            backspaceKey()
+        )
+        val actionWidth = ctx.dp(SWAN_ACTION_WIDTH_DP)
+        val actionHeight = ctx.dp(SWAN_ACTION_HEIGHT_DP)
+        val groupHeight = ctx.dp(GROUP_BAR_HEIGHT_DP)
+        val searchMargin = ctx.dp(4)
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            keys.dropLast(1).forEach { addView(it, LinearLayout.LayoutParams(actionWidth, -1)) }
+            addView(search ?: Space(ctx), LinearLayout.LayoutParams(0, -1, 1f).apply {
+                marginStart = searchMargin
+                marginEnd = searchMargin
+            })
+            addView(keys.last(), LinearLayout.LayoutParams(actionWidth, -1))
+        }
+        return object : LinearLayout(ctx) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val width = MeasureSpec.getSize(widthMeasureSpec)
+                val height = MeasureSpec.getSize(heightMeasureSpec)
+                if (width > 0) {
+                    val keyWidth = minOf(actionWidth, (width - ctx.dp(48)).coerceAtLeast(0) / keys.size)
+                    keys.forEach { it.layoutParams.width = keyWidth }
+                    if (search != null) {
+                        val textWidth = width - keys.size * keyWidth - 2 * searchMargin -
+                            search.compoundPaddingStart - search.compoundPaddingEnd
+                        val label = search.contentDescription.toString()
+                        val visibleLabel = if (textWidth >= search.paint.measureText(label)) label else ""
+                        if (search.text.toString() != visibleLabel) search.text = visibleLabel
+                    }
+                }
+                if (height > 0) {
+                    // Even a 100 dp floating keyboard needs a complete grid row.
+                    sidebarRecycler.layoutParams.height = minOf(groupHeight, height / 5)
+                    footer.layoutParams.height = minOf(actionHeight, height / 3)
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sidebarRecycler, LinearLayout.LayoutParams(-1, groupHeight))
+            addView(gridRecycler, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(footer, LinearLayout.LayoutParams(-1, actionHeight))
+        }
+    }
+
+    private fun createSearchButton() = TextView(ctx).apply {
+        gravity = Gravity.CENTER
+        setSingleLine(true)
+        ellipsize = TextUtils.TruncateAt.END
+        textSize = 14f
+        contentDescription = ctx.getString(catalogType.searchHint)
+        text = contentDescription
+        setTextColor(theme.keyTextColor)
+        val icon = ContextCompat.getDrawable(ctx, R.drawable.ic_baseline_search_24)?.mutate()?.apply {
+            setTint(theme.altKeyTextColor)
+            setBounds(0, 0, ctx.dp(16), ctx.dp(16))
+        }
+        setCompoundDrawablesRelative(icon, null, null, null)
+        compoundDrawablePadding = ctx.dp(4)
+        background = NoBackgroundPaddingDrawable(tabKeyBackground(theme.keyBackgroundColor))
+        foreground = keyPressBackground()
+        val padding = ctx.dp(8) + tabKeyMargins().first
+        setPadding(padding, 0, padding, 0)
+        isFocusable = true
+        setOnClickListener { onSearchRequested(this@SymbolPanelUi) }
+    }
+
+    private fun kaomojiCategoryKey(): TextKeyView = TextKeyView(ctx, theme, KeyDef.Appearance.Text(
+        displayText = ":-)",
+        textSize = 18f,
+        variant = if (showsAdaptiveKaomoji) Variant.Accent else Variant.Alternative,
+        border = if (showsAdaptiveKaomoji) KeyDef.Appearance.Border.On else KeyDef.Appearance.Border.Default
+    )).apply {
+        mainText.setFontTypeFace("key_main_font")
+        bindUtilityAction(
+            R.string.symbol_panel_kaomoji,
+            KeyAction.PickerSwitchAction(PickerWindow.Key.Kaomoji),
+            selected = showsAdaptiveKaomoji
+        )
+    }
+
+    /** 重新创建 RecyclerView，使不同风格的标签和按键使用相符的布局参数。 */
     private fun applyStyle() {
         style = stylePref.getValue()
         utilityKeyUpdates.clear()
@@ -610,7 +821,8 @@ class SymbolPanelUi(
         gridRecycler = buildGridRecycler()
         val content = when (style) {
             SymbolPanelStyle.Sidebar -> buildSidebarLayout()
-            SymbolPanelStyle.BottomBar -> buildBottomBarLayout()
+            SymbolPanelStyle.BottomBar -> buildBottomGroupLayout()
+            SymbolPanelStyle.Swan -> buildSwanLayout()
         }
         rootContainer.addView(
             content,
@@ -638,13 +850,13 @@ class SymbolPanelUi(
             filterKey = nextKey
             filteredGroups = catalog.groups.mapNotNull { group ->
                 val filtered = group.symbols.filter(policy::filter)
-                if (filtered.isEmpty()) null else SymbolGroup(group.name, filtered)
+                if (filtered.isEmpty()) null else group.copy(symbols = filtered)
             }
         }
         val recent = recentlyUsed.items.filter(policy::filter)
-        val nextGroups = if (recent.isEmpty()) filteredGroups else
+        val nextHasRecent = recent.isNotEmpty() || showsPickerSearch
+        val nextGroups = if (!nextHasRecent) filteredGroups else
             listOf(SymbolGroup(ctx.getString(R.string.symbol_panel_recent), recent)) + filteredGroups
-        val nextHasRecent = recent.isNotEmpty()
         if (groups != nextGroups) {
             val wasEmpty = groups.isEmpty()
             groups = nextGroups
@@ -671,22 +883,67 @@ class SymbolPanelUi(
     }
 
     private fun selectGroup(index: Int) {
+        if (index !in groups.indices) return
         selectedIndex = index
         @Suppress("NotifyDataSetChanged")
         sidebarAdapter.notifyDataSetChanged()
         // 横向分组栏：点到边缘半露的标签时，把它完整滑进视野。
         // 纵向分组栏不需要——标签是整行等宽的，点谁谁本来就完整可见。
-        if (style == SymbolPanelStyle.BottomBar) {
+        if (style != SymbolPanelStyle.Sidebar) {
             sidebarRecycler.smoothScrollToPosition(index)
         }
         applySelectedGroup()
     }
 
     private fun applySelectedGroup() {
+        updateGroupItems()
+        if (gridAdapter.itemCount > 0) gridRecycler.scrollToPosition(0)
+    }
+
+    private fun updateGroupItems(gridHeight: Int = gridRecycler.measuredHeight) {
         val group = groups.getOrNull(selectedIndex)
-        gridAdapter.items = group?.symbols ?: emptyList()
-        if (group != null) {
-            gridRecycler.scrollToPosition(0)
+        gridAdapter.items = when {
+            group == null -> emptyList()
+            showsEmojiIcons && hasRecent && selectedIndex == 0 -> recentEmojiItems(group, gridHeight)
+            showsPickerSearch && group.symbols.isEmpty() ->
+                listOf(GridItem.Header(ctx.getString(R.string.symbol_panel_no_recent)))
+            else -> group.symbols.map { GridItem.Symbol(it) }
+        }
+    }
+
+    private fun recentEmojiItems(recent: SymbolGroup, gridHeight: Int): List<GridItem> = buildList {
+        val visibleHeight = gridHeight.takeIf { it > 0 } ?: (gridItemHeight * 3)
+        val headerHeight = ctx.dp(SECTION_HEIGHT_DP)
+        val showHeaders = visibleHeight >= gridItemHeight + headerHeight
+        if (recent.symbols.isNotEmpty()) {
+            if (showHeaders) add(GridItem.Header(recent.name))
+            addAll(recent.symbols.map { GridItem.Symbol(it) })
+        }
+        val columns = (gridRecycler.layoutManager as GridLayoutManager).spanCount
+        val contentHeight = if (showHeaders) visibleHeight - headerHeight else visibleHeight
+        val capacity = (contentHeight / gridItemHeight) * columns
+        if (recent.symbols.isEmpty() || recent.symbols.size < capacity) {
+            filteredGroups.firstOrNull()?.let { group ->
+                if (showHeaders) add(GridItem.Header(group.name))
+                addAll(group.symbols.map { GridItem.Symbol(it) })
+            }
+        }
+    }
+
+    internal data class SearchResults(
+        val view: RecyclerView,
+        val catalog: SymbolCatalog,
+        val initialItems: List<String>,
+        val render: (List<String>) -> Unit
+    )
+
+    internal fun createSearchResults(pick: (String) -> Unit): SearchResults {
+        val results = GridAdapter(pick, popups = false)
+        val view = buildGridRecycler(results)
+        val initialItems = gridAdapter.items.mapNotNull { (it as? GridItem.Symbol)?.raw }
+        return SearchResults(view, catalog.copy(groups = filteredGroups), initialItems) { symbols ->
+            results.items = symbols.map { GridItem.Symbol(it) }
+            if (symbols.isNotEmpty()) view.scrollToPosition(0)
         }
     }
 
@@ -695,7 +952,7 @@ class SymbolPanelUi(
         sidebarRecycler.scrollToPosition(selectedIndex.coerceAtLeast(0))
     }
 
-    private fun commit(raw: String) {
+    internal fun commit(raw: String) {
         val text = policy.transform(raw)
         keyActionListener.onKeyAction(KeyAction.CommitAction(text), KeyActionListener.Source.Keyboard)
         insertRecent(text)
