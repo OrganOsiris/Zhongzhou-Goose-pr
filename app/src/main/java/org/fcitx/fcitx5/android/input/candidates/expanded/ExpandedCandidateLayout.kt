@@ -137,8 +137,7 @@ class ExpandedCandidateLayout(context: Context, private val theme: Theme) : Cons
     /**
      * 「全/字」按键：固定在音节栏下方，不随音节列表滚动。
      *
-     * 直接用与右侧翻页、回车同一个 [TextKeyView]，圆角、描边、边距、按压效果都来自同一套
-     * 主题设置。高度 = 窗口高度 ÷ 右侧按键行数；音节栏约束在它上方，所以不会与音节重叠。
+     * 复用键帽主题和候选项的单行高度，音节栏约束在按钮上方。
      * 「全/字」同时显示，当前状态的字加粗，另一个缩小变淡。
      */
     val singleFirstKey = TextKeyView(
@@ -211,7 +210,7 @@ class ExpandedCandidateLayout(context: Context, private val theme: Theme) : Cons
                 singleSideBorderDrawable(dp(1), theme.dividerColor, Gravity.LEFT, inset)
         }
 
-        add(singleFirstKey, lParams {
+        add(singleFirstKey, lParams(0, resources.getDimensionPixelSize(R.dimen.expanded_candidate_row_height)) {
             matchConstraintPercentWidth = 0.15f
             leftOfParent()
             bottomOfParent()
@@ -248,16 +247,6 @@ class ExpandedCandidateLayout(context: Context, private val theme: Theme) : Cons
             rightOfParent()
             bottomOfParent()
         })
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        val keyHeight = if (h > 0) h / Keyboard.Layout.size else 0
-        val lp = singleFirstKey.layoutParams
-        if (lp != null && lp.height != keyHeight) {
-            lp.height = keyHeight
-            singleFirstKey.layoutParams = lp
-        }
     }
 
     fun resetPosition() = resetPosition(0)

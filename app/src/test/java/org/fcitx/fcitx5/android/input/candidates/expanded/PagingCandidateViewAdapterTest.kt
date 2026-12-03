@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.paging.PagingData
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -39,6 +40,39 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 28], application = FcitxApplication::class, shadows = [EditorApplicationShadow::class])
 class PagingCandidateViewAdapterTest {
+    @Test fun singleFirstKeyMatchesOneCandidateRowAtDifferentPanelHeights() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val owner = Owner()
+        try {
+            val activity = controller.get()
+            SplitKeyboardStateManager.init(activity)
+            val theme = ThemePreset.MaterialLight
+            val panel = ExpandedCandidateLayout(activity, theme)
+            val adapter = object : GridPagingCandidateViewAdapter(theme) {}
+            panel.recyclerView.layoutManager = GridLayoutManager(activity, 4)
+            panel.recyclerView.adapter = adapter
+            activity.setContentView(panel)
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            adapter.submitData(owner.lifecycle, PagingData.from(listOf(CandidateWord("1", "你", ""))))
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val width = 1400
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+            for (height in listOf(360, 560)) {
+                panel.measure(widthSpec, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                panel.layout(0, 0, width, height)
+                val row = checkNotNull(panel.recyclerView.findViewHolderForAdapterPosition(0)).itemView
+                assertEquals(row.height, panel.singleFirstKey.height)
+                assertEquals(height, panel.singleFirstKey.bottom)
+                assertEquals(panel.singleFirstKey.top, panel.tabsContainer.bottom)
+            }
+        } finally {
+            owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+            shadowOf(Looper.getMainLooper()).idle()
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun fontChangeStillAcceptsTheNewOffsetBeforeAnyHolderConsumesIt() = fixture { view, adapter, fonts, candidates ->
         fonts.publish()
         adapter.fullBinds = 0
