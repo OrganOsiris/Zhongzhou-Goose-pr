@@ -1,16 +1,25 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
+import androidx.core.view.allViews
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import org.fcitx.fcitx5.android.FcitxApplication
+import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
+import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -170,6 +179,120 @@ class CustomGestureViewSwipeTest {
             assertEquals("有格数时不再打空格", 0, h.clicks)
         } finally {
             h.destroy()
+        }
+    }
+
+    @Test fun spaceAndMiniSpaceCanChangeAxesBeforeTheFingerLifts() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val prefs = AppPrefs.getInstance().keyboard
+        val pref = prefs.spaceSwipeMoveCursor
+        val previous = pref.getValue()
+        val previousLongPress = prefs.spaceKeyLongPressBehavior.getValue()
+        try {
+            pref.setValue(true)
+            prefs.spaceKeyLongPressBehavior.setValue(SpaceLongPressBehavior.ShowPicker)
+            val activity = controller.get()
+            SplitKeyboardStateManager.init(activity)
+            val configuredText = "自定义划动"
+            val configuredSwipe = MacroAction(listOf(MacroStep.Text(configuredText)))
+            val rows = listOf(listOf(
+                SpaceKey(percentWidth = 0.5f, swipe = configuredSwipe, swipeLabel = "↓"),
+                MiniSpaceKey(percentWidth = 0.5f)
+            ))
+            val keyboard = object : BaseKeyboard(activity, ThemePreset.PixelLight, { rows }) {
+                override fun currentLayoutSignature() = "space-cursor-drag"
+            }
+            activity.setContentView(keyboard)
+            keyboard.measure(
+                View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY)
+            )
+            keyboard.layout(0, 0, 400, 160)
+            val actions = mutableListOf<KeyAction>()
+            keyboard.keyActionListener = KeyActionListener { action, _ -> actions += action }
+
+            val release = KeyAction.VoiceInputHoldEnd
+            fun gesture(
+                keyId: Int,
+                steps: List<Pair<Int, Int>>,
+                duringPress: List<KeyAction>,
+                onRelease: List<KeyAction> = listOf(release),
+                finishWithShortMove: Boolean = false,
+                holdMillis: Long = 0L
+            ) {
+                val key = keyboard.allViews.filterIsInstance<KeyView>().single { it.def.viewId == keyId }
+                val slop = ViewConfiguration.get(key.context).scaledTouchSlop
+                if (finishWithShortMove) key.swipeThresholdX = slop * 2f
+                val bounds = Rect(0, 0, key.width, key.height)
+                keyboard.offsetDescendantRectToMyCoords(key, bounds)
+                var x = bounds.exactCenterX()
+                var y = bounds.exactCenterY()
+                val start = SystemClock.uptimeMillis()
+
+                fun touch(action: Int, elapsed: Long) {
+                    val event = MotionEvent.obtain(start, start + elapsed, action, x, y, 0)
+                    try {
+                        assertTrue(keyboard.dispatchTouchEvent(event))
+                    } finally {
+                        event.recycle()
+                    }
+                }
+
+                actions.clear()
+                touch(MotionEvent.ACTION_DOWN, 0)
+                steps.forEachIndexed { index, (dx, dy) ->
+                    x += dx * key.swipeThresholdX
+                    y += dy * key.swipeThresholdY
+                    touch(MotionEvent.ACTION_MOVE, (index + 1) * 16L)
+                }
+                var elapsed = (steps.size + 1) * 16L
+                if (finishWithShortMove) {
+                    x += (slop + key.swipeThresholdX) / 2f
+                    touch(MotionEvent.ACTION_MOVE, elapsed)
+                    elapsed += CustomGestureView.SlowSwipeMinMillis
+                }
+                if (holdMillis > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(holdMillis))
+                assertEquals(duringPress, actions)
+                touch(MotionEvent.ACTION_UP, elapsed + holdMillis)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(duringPress + onRelease, actions)
+            }
+
+            fun arrow(sym: Int) = KeyAction.SymAction(KeySym(sym))
+            val right = arrow(FcitxKeyMapping.FcitxKey_Right)
+            val left = arrow(FcitxKeyMapping.FcitxKey_Left)
+            val up = arrow(FcitxKeyMapping.FcitxKey_Up)
+            val down = arrow(FcitxKeyMapping.FcitxKey_Down)
+            gesture(
+                R.id.button_space,
+                listOf(1 to 0, 0 to -1, -1 to 0, 0 to 1, 1 to -2),
+                listOf(right, up, left, down, up, right, up)
+            )
+            gesture(
+                R.id.button_mini_space,
+                listOf(0 to 1, -1 to 0, 0 to -1, 1 to 0),
+                listOf(down, left, up, right),
+                finishWithShortMove = true
+            )
+
+            pref.setValue(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            gesture(
+                R.id.button_space, listOf(0 to 1), emptyList(),
+                onRelease = listOf(release, KeyAction.CommitAction(configuredText), KeyAction.MacroConsumedAction)
+            )
+            gesture(
+                R.id.button_space, emptyList(), emptyList(),
+                onRelease = listOf(release, KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))
+            )
+            gesture(
+                R.id.button_space, emptyList(), listOf(KeyAction.SpaceLongPressAction),
+                holdMillis = prefs.longPressDelay.getValue() + 20L
+            )
+        } finally {
+            pref.setValue(previous)
+            prefs.spaceKeyLongPressBehavior.setValue(previousLongPress)
+            controller.pause().stop().destroy()
         }
     }
 

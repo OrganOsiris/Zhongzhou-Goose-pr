@@ -38,7 +38,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         val totalX: Int,
         val totalY: Int,
         val cancelled: Boolean = false,
-        val clickEligible: Boolean = false
+        val clickEligible: Boolean = false,
+        /** A small movement synthesized at release. */
+        val releaseStep: Boolean = false
     )
 
     fun interface OnGestureListener {
@@ -577,7 +579,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         val netY = y - pressDownY
         if (abs(netX) < touchSlop || abs(netX) <= abs(netY)) return
         if (eventTime - pressDownTime < SlowSwipeMinMillis) return
-        dispatchGestureEvent(GestureType.Move, x, y, if (netX > 0f) 1 else -1, 0)
+        dispatchGestureEvent(
+            GestureType.Move, x, y, countX = if (netX > 0f) 1 else -1, releaseStep = true
+        )
     }
 
     private fun dispatchGestureEvent(
@@ -587,11 +591,12 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         countX: Int = 0,
         countY: Int = 0,
         cancelled: Boolean = false,
-        clickEligible: Boolean = false
+        clickEligible: Boolean = false,
+        releaseStep: Boolean = false
     ) {
         val event = Event(
             type, gestureConsumed, x, y, countX, countY, swipeTotalX, swipeTotalY,
-            cancelled, clickEligible
+            cancelled, clickEligible, releaseStep
         )
         val consumed = onGestureListener?.onGesture(this, event) ?: return
         if (consumed && !gestureConsumed) {

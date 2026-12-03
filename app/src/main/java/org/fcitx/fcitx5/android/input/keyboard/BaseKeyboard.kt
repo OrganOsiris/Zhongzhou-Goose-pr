@@ -293,6 +293,38 @@ abstract class BaseKeyboard(
         }
     }
 
+    private fun moveSpaceCursor(view: View, event: CustomGestureView.Event): Boolean {
+        // A drag may return to zero net steps after moving the cursor in both directions.
+        if (event.releaseStep && event.consumed) return false
+        val countX = event.countX
+        val countY = event.countY
+        var horizontalSteps = countX.absoluteValue
+        var verticalSteps = countY.absoluteValue
+        if (horizontalSteps == 0 && verticalSteps == 0) return false
+
+        val horizontal = KeyAction.SymAction(
+            KeySym(if (countX > 0) FcitxKeyMapping.FcitxKey_Right else FcitxKeyMapping.FcitxKey_Left),
+            KeyStates.Virtual
+        )
+        val vertical = KeyAction.SymAction(
+            KeySym(if (countY > 0) FcitxKeyMapping.FcitxKey_Down else FcitxKeyMapping.FcitxKey_Up),
+            KeyStates.Virtual
+        )
+        // With both axes active, drain the larger remaining movement first, as on the cursor pad.
+        while (horizontalSteps > 0 || verticalSteps > 0) {
+            val action = if (horizontalSteps >= verticalSteps) {
+                horizontalSteps--
+                horizontal
+            } else {
+                verticalSteps--
+                vertical
+            }
+            onAction(action)
+            if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
+        }
+        return true
+    }
+
     /**
      * 登记/更新一个空格键条目。
      *
@@ -1996,8 +2028,6 @@ abstract class BaseKeyboard(
                 swipeEnabled = spaceSwipeEnabledFor(swipeAction)
                 swipeRepeatEnabled = true
                 applySpaceSwipeThresholds(this)
-                // Track the locked swipe direction to avoid conflicting gestures
-                var swipeDirectionLocked: SwipeAxis? = null
                 onGestureListener = OnGestureListener { view, event ->
                     // 每次事件都重读开关：设置里切换后无需重建键盘即可生效，且复用的
                     // 缓存行也不会拿着旧模式的判断继续跑。
@@ -2010,55 +2040,10 @@ abstract class BaseKeyboard(
                                 // 才能看到真实的 totalX/totalY。
                                 false
                             } else {
-                                val countX = event.countX
-                                val countY = event.countY
-
-                                // Lock direction on first swipe
-                                if (swipeDirectionLocked == null && (countX != 0 || countY != 0)) {
-                                    swipeDirectionLocked = if (kotlin.math.abs(countX) >= kotlin.math.abs(countY)) {
-                                        SwipeAxis.X
-                                    } else {
-                                        SwipeAxis.Y
-                                    }
-                                }
-
-                                val handled = when (swipeDirectionLocked) {
-                                    SwipeAxis.X -> {
-                                        if (countX != 0) {
-                                            val sym =
-                                                if (countX > 0) FcitxKeyMapping.FcitxKey_Right else FcitxKeyMapping.FcitxKey_Left
-                                            val action = KeyAction.SymAction(KeySym(sym), KeyStates.Virtual)
-                                            repeat(countX.absoluteValue) {
-                                                onAction(action)
-                                                if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
-                                            }
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    SwipeAxis.Y -> {
-                                        if (countY != 0) {
-                                            val sym =
-                                                if (countY > 0) FcitxKeyMapping.FcitxKey_Down else FcitxKeyMapping.FcitxKey_Up
-                                            val action = KeyAction.SymAction(KeySym(sym), KeyStates.Virtual)
-                                            repeat(countY.absoluteValue) {
-                                                onAction(action)
-                                                if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
-                                            }
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    null -> false
-                                }
-                                handled
+                                moveSpaceCursor(view, event)
                             }
                         }
                         GestureType.Up -> {
-                            // Reset direction lock on finger up
-                            swipeDirectionLocked = null
                             onAction(KeyAction.VoiceInputHoldEnd)
                             // 划动模式：抬手时按总位移方向触发用户配置的动作，语义与其它
                             // 键的 Behavior.Swipe 一致（一次划动只触发一次）。光标模式不触发。
