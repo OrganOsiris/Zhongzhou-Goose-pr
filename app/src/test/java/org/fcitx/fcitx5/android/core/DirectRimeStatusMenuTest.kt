@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DirectRimeStatusMenuTest {
-    private val labels = DirectRimeStatusMenu.Labels("英文模式", "中文模式")
+    private val labels = DirectRimeStatusMenu.Labels("英文模式", "中文模式", "中州韵")
     private val schemas = listOf("wanxiang" to "万象", "luna" to "朙月")
     private val options = listOf(
         listOf("emoji", "表情关 → 表情开", "0", ""),
@@ -80,7 +80,7 @@ class DirectRimeStatusMenuTest {
             emptyList(),
             labels,
         )[0]
-        assertEquals("Rime", unnamed.shortText)
+        assertEquals("中州韵", unnamed.shortText)
     }
 
     @Test fun resolvesOwnerCommandsWithoutOwningNativeState() {

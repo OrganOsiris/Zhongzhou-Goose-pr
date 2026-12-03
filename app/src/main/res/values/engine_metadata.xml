@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="rime_engine_packaged_name">Built-in Rime</string>
-    <string name="rime_engine_metadata_unknown">Unknown / not declared</string>
-    <string name="rime_engine_sdk_commit">Source commit: %1$s</string>
-    <string name="rime_engine_sdk_base_commit">Base commit: %1$s</string>
-    <string name="rime_engine_sdk_development_tree">Development build · Source tree: %1$s</string>
+    <string name="rime_engine_packaged_name">内置中州韵</string>
+    <string name="rime_engine_metadata_unknown">未知／未声明</string>
+    <string name="rime_engine_sdk_commit">源码提交：%1$s</string>
+    <string name="rime_engine_sdk_base_commit">基线提交：%1$s</string>
+    <string name="rime_engine_sdk_development_tree">开发构建 · 源码树：%1$s</string>
 </resources>

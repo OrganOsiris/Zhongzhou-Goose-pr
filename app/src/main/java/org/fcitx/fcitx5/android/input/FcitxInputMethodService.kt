@@ -109,6 +109,7 @@ import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.utils.ClipboardSharedContent
 import org.fcitx.fcitx5.android.utils.ClipboardUriStore
+import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.LogTag
 import org.fcitx.fcitx5.android.utils.Logx
 import org.fcitx.fcitx5.android.utils.alpha
@@ -857,6 +858,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     override fun onCreate() {
         val startedAt = SystemClock.elapsedRealtime()
         Logx.i(LogTag.ColdStart, "service.onCreate begin")
+        Locales.pinSimplifiedChinese(resources)
         fcitx = FcitxDaemon.connect(javaClass.name)
         startFcitxJobQueue()
         lifecycleScope.launch {
@@ -901,7 +903,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         super.onCreate()
         decorView = window.window!!.decorView
         contentView = decorView.findViewById(android.R.id.content)
-        lastKnownConfig = resources.configuration
+        lastKnownConfig = Locales.uiConfiguration(resources.configuration)
         Logx.i(LogTag.ColdStart, "service.onCreate duration=${SystemClock.elapsedRealtime() - startedAt}ms")
     }
 
@@ -1418,7 +1420,15 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     private lateinit var lastKnownConfig: Configuration
 
+    override fun onInitializeInterface() {
+        super.onInitializeInterface()
+        // 绑定输入法窗口 token 后，框架会为该窗口重新应用资源配置。
+        Locales.pinSimplifiedChinese(resources)
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
+        val uiConfig = Locales.uiConfiguration(newConfig)
+        Locales.pinSimplifiedChinese(resources)
         /**
          * skip keyboard|keyboardHidden changes, because we have [inputDeviceManager]
          * skip uiMode (system light/dark mode) changes, because we have [onThemeChangeListener]
@@ -1430,13 +1440,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         val f = ActivityInfo.CONFIG_KEYBOARD or
                 ActivityInfo.CONFIG_KEYBOARD_HIDDEN or
                 ActivityInfo.CONFIG_UI_MODE
-        val diff = lastKnownConfig.diff(newConfig)
+        val diff = lastKnownConfig.diff(uiConfig)
         Timber.d("onConfigurationChanged diff=$diff")
         val hasMeaningfulDiff = diff and f != diff
         if (hasMeaningfulDiff) {
             postFcitxJob { reset() }
         } else {
-            Timber.d("onConfigurationChanged: skip reset for keyboard/uiMode-only diff=$diff")
+            Timber.d("onConfigurationChanged: skip reset for diff=$diff")
         }
         /**
          * perform `super.onConfigurationChanged` only when `newConfig` diff fall outside "skipped" flags
@@ -1444,9 +1454,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
          * https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r36/core/java/android/inputmethodservice/InputMethodService.java#1876
          */
         if (hasMeaningfulDiff) {
-            super.onConfigurationChanged(newConfig)
+            super.onConfigurationChanged(uiConfig)
         }
-        lastKnownConfig = newConfig
+        lastKnownConfig = uiConfig
     }
 
     override fun onWindowShown() {

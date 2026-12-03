@@ -3,6 +3,7 @@ package org.fcitx.fcitx5.android.core
 
 import android.content.Context
 import android.os.Build
+import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.RimeDataDirectoryState
 import org.fcitx.fcitx5.android.data.RimeProfileRestorePlan
 import org.fcitx.fcitx5.android.data.WanxiangUpdateTransaction
@@ -229,19 +230,24 @@ internal class DirectRimeConfig(private val context: Context) {
             arrayOf(RawConfig("Type", type), RawConfig("Description", title), *attributes))
         fun external(name: String, title: String, path: String) = field(name, "External", title, RawConfig("External", path))
         val options = arrayOf(
-            external("SchemaSelector", "启用的输入方案", "fcitx://multiselect/addon/rime/schema-selector?option=Items&min=1&app_proto=2"),
-            field("PreeditMode", "Enum", "编辑器内预编辑", RawConfig("DefaultValue", "No"),
+            external("SchemaSelector", context.getString(R.string.rime_schema_selector_title),
+                "fcitx://multiselect/addon/rime/schema-selector?option=Items&min=1&app_proto=2"),
+            field("PreeditMode", "Enum", context.getString(R.string.direct_rime_preedit_mode), RawConfig("DefaultValue", "No"),
                 RawConfig("Enum", arrayOf(RawConfig("0", "No"), RawConfig("1", "ComposingText"), RawConfig("2", "CommitPreview"))),
-                RawConfig("EnumI18n", arrayOf(RawConfig("0", "不显示"), RawConfig("1", "编码"), RawConfig("2", "候选预览")))),
-            external("UserDataDir", "用户数据目录", "xdg-open"),
-            external("DataDirManager", "数据目录管理", "fcitx://addon-dir-profile/addon/rime/profile-manager?app_proto=2"),
-            external("ImportProfile", "导入 Rime 方案 ZIP", "fcitx://direct-rime/import"),
-            external("DeployAction", "重新部署", "fcitx://addon-action/addon/rime/deploy?app_proto=2"),
-            external("SynchronizeAction", "同步用户词典", "fcitx://addon-action/addon/rime/sync?app_proto=2")
+                RawConfig("EnumI18n", context.resources.getStringArray(R.array.direct_rime_preedit_labels)
+                    .mapIndexed { index, label -> RawConfig(index.toString(), label) }.toTypedArray())),
+            external("UserDataDir", context.getString(R.string.direct_rime_user_data_dir), "xdg-open"),
+            external("DataDirManager", context.getString(R.string.direct_rime_data_dir_manager),
+                "fcitx://addon-dir-profile/addon/rime/profile-manager?app_proto=2"),
+            external("ImportProfile", context.getString(R.string.direct_rime_import), "fcitx://direct-rime/import"),
+            external("DeployAction", context.getString(R.string.direct_rime_redeploy),
+                "fcitx://addon-action/addon/rime/deploy?app_proto=2"),
+            external("SynchronizeAction", context.getString(R.string.direct_rime_sync_user_dictionary),
+                "fcitx://addon-action/addon/rime/sync?app_proto=2")
         )
         return RawConfig(arrayOf(
             RawConfig("cfg", arrayOf(RawConfig("PreeditMode", preeditMode))),
-            RawConfig("desc", arrayOf(RawConfig("Rime 直连", options)))
+            RawConfig("desc", arrayOf(RawConfig(context.getString(R.string.direct_rime_ime_name), options)))
         ))
     }
 

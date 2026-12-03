@@ -54,6 +54,7 @@ import org.fcitx.fcitx5.android.utils.LogSink
 import org.fcitx.fcitx5.android.utils.iso8601UTCDateTime
 import org.fcitx.fcitx5.android.utils.settingsColor
 import org.fcitx.fcitx5.android.utils.toast
+import timber.log.Timber
 
 class LogActivity : SettingsUiActivity() {
 
@@ -526,7 +527,8 @@ class LogActivity : SettingsUiActivity() {
                     )
                 }
             } catch (e: Exception) {
-                toast("Failed to share log: ${e.message}")
+                Timber.w(e, "Failed to prepare the log for sharing")
+                toast(getString(R.string.log_share_failed))
                 return@launch
             }
 
@@ -542,7 +544,8 @@ class LogActivity : SettingsUiActivity() {
                 }
                 startActivity(Intent.createChooser(intent, getString(R.string.share)))
             } catch (e: Exception) {
-                toast("Failed to share log: ${e.message}")
+                Timber.w(e, "Failed to share the log")
+                toast(getString(R.string.log_share_failed))
             }
         }
     }

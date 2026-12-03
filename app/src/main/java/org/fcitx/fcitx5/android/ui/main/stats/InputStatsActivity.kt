@@ -32,6 +32,7 @@ import org.fcitx.fcitx5.android.data.stats.*
 import org.fcitx.fcitx5.android.ui.common.OperationStatusView
 import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
+import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.settingsColor
 import java.io.File
 import java.text.NumberFormat
@@ -424,9 +425,9 @@ class InputStatsActivity : SettingsUiActivity() {
     private fun block(bottom: Int=12)=LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(bottom) }
     private fun gap(top: Int=8)=LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(top) }
     private fun count(value: Long)=NumberFormat.getNumberInstance().format(value)
-    private fun decimal(value: Double)=String.format(java.util.Locale.getDefault(),"%.1f",value)
+    private fun decimal(value: Double) = String.format(Locales.uiLocale, "%.1f", value)
     private fun percent(value: Double)=NumberFormat.getPercentInstance().apply { maximumFractionDigits=1 }.format(value.coerceIn(0.0,1.0))
-    private fun duration(value: Long)=String.format(java.util.Locale.getDefault(),"%d:%02d",value/60000,value/1000%60)
+    private fun duration(value: Long) = String.format(Locales.uiLocale, "%d:%02d", value / 60000, value / 1000 % 60)
     private fun dp(value: Int)=(value*resources.displayMetrics.density).toInt()
     private companion object { const val SHARE=0x535401; const val REFRESH=SHARE+1; const val EXPORT=SHARE+2; const val IMPORT=SHARE+3; const val CLEAR_PERIOD=SHARE+4; const val CLEAR_PEAK=SHARE+5; const val CLEAR_ALL=SHARE+6 }
 }

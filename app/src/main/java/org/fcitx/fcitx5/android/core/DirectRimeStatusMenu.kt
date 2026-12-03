@@ -21,6 +21,7 @@ internal object DirectRimeStatusMenu {
     data class Labels(
         val asciiMode: String,
         val chineseMode: String,
+        val inputMethodName: String,
     )
 
     data class OptionChange(val name: String, val enabled: Boolean)
@@ -63,7 +64,7 @@ internal object DirectRimeStatusMenu {
 
         menu += action(DEPLOY_ID, "deploy", "重新部署")
         menu += action(SYNC_ID, "sync", "同步用户词典")
-        val label = if (state.ascii) labels.asciiMode else state.schemaName.ifEmpty { "Rime" }
+        val label = if (state.ascii) labels.asciiMode else state.schemaName.ifEmpty { labels.inputMethodName }
         return arrayOf(action(ROOT_ID, "rime", label, menu = menu.toTypedArray()), *options.toTypedArray())
     }
 

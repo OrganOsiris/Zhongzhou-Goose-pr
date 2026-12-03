@@ -70,8 +70,7 @@ android {
     androidResources {
         @Suppress("UnstableApiUsage")
         generateLocaleConfig = true
-        // 界面只提供简体中文：应用与依赖库的其它语言资源都不打进 APK，
-        // 系统语言、RTL 或第三方库自带的翻译都不会改变界面语言。
+        // 应用默认资源为简体中文，依赖库的限定语言资源只保留简体中文。
         localeFilters += "zh-rCN"
     }
 

@@ -25,8 +25,8 @@ import org.fcitx.fcitx5.android.input.voice.js.JsVoicePluginRecord
 import org.fcitx.fcitx5.android.input.voice.js.JsVoicePluginStore
 import org.fcitx.fcitx5.android.input.voice.js.JsVoiceProviders
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
+import org.fcitx.fcitx5.android.utils.Locales
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 
 /**
  * 插件清单页：导入入口 + 全部插件平铺（内置与导入不作区分）。
@@ -187,7 +187,7 @@ class JsVoicePluginsFragment : PaddingPreferenceFragment() {
                 runCatching {
                     JsVoiceImporter.inspect(
                         script = script,
-                        locale = Locale.getDefault().toLanguageTag(),
+                        locale = Locales.uiLanguageTag,
                         builtInIds = JsVoiceProviders.builtInIds(),
                         importedIds = JsVoicePluginStore.importedIds(),
                         targetPluginId = targetPluginId,

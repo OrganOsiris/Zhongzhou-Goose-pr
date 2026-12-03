@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.DirectRimeConfig
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
@@ -39,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -201,6 +204,21 @@ class SettingsEntryNavigationTest {
                 activity.getString(R.string.allow_ime_in_password_fields)),
                 rime.preferenceScreen.entries().map { it.title })
             assertNull(rime.preferenceScreen.findPreference<Preference>("webdav_sync"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun rimeSettingsUseSimplifiedChineseWithEnglishSystemLanguage() {
+        val descriptor = DirectRimeConfig(RuntimeEnvironment.getApplication()).describe()
+        rimePage(descriptor) { _, rime ->
+            val screen = rime.preferenceScreen
+            assertEquals("中州韵引擎设置", rime.getPageTitle())
+            listOf("启用的输入方案", "用户数据目录", "数据目录管理", "导入中州韵方案 ZIP",
+                "重新部署", "同步用户词典").forEach { screen.find(it) }
+            val preedit = screen.find("编辑器内预编辑") as ListPreference
+            assertEquals(listOf("不显示", "编码", "候选预览"), preedit.entries.toList())
+            assertEquals(listOf("No", "ComposingText", "CommitPreview"), preedit.entryValues.toList())
         }
     }
 

@@ -28,6 +28,7 @@ import org.fcitx.fcitx5.android.input.voice.js.JsVoiceProviders
 import org.fcitx.fcitx5.android.input.voice.js.JsVoiceServices
 import org.fcitx.fcitx5.android.input.voice.js.JsVoiceSettingsStore
 import org.fcitx.fcitx5.android.ui.common.PaddingPreferenceFragment
+import org.fcitx.fcitx5.android.utils.Locales
 
 /**
  * 按插件声明渲染设置项。
@@ -106,7 +107,7 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
                     // 目录要排除自己：一个插件不能把自己声明成可调用的服务方。
                     val catalog = if (fields.any { it.kind == JsVoiceField.KIND_SERVICE_SELECT }) {
                         JsVoiceServices.catalog(
-                            java.util.Locale.getDefault().toLanguageTag(),
+                            Locales.uiLanguageTag,
                             excludePluginId = pluginId,
                         )
                     } else emptyList()

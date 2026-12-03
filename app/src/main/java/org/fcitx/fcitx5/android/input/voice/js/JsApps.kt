@@ -21,9 +21,9 @@ import org.fcitx.fcitx5.android.input.clipboard.ClipboardSearchController
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginSettingsActivity
 import org.fcitx.fcitx5.android.ui.main.settings.voice.JsVoicePluginsActivity
+import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.toast
-import java.util.Locale
 
 internal object JsAppPermissions {
     private fun prefs() = appContext.getSharedPreferences("js_app_permissions", Context.MODE_PRIVATE)
@@ -136,7 +136,7 @@ internal object JsApps {
         val token = service.editorSession.capture()
         val connection = service.applicationInputConnection
         val scope = CoroutineScope(service.lifecycleScope.coroutineContext + SupervisorJob(service.lifecycleScope.coroutineContext[Job]))
-        val locale = Locale.getDefault().toLanguageTag()
+        val locale = Locales.uiLanguageTag
         var js: QuickJs? = null
         @Volatile var closed = false
         @Volatile private var sourceCurrent = true

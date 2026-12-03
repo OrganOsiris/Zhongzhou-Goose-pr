@@ -501,6 +501,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
         DirectRimeStatusMenu.Labels(
             context.getString(R.string.direct_rime_ascii_mode),
             context.getString(R.string.direct_rime_chinese_mode),
+            context.getString(R.string.direct_rime_ime_name),
         ),
     )
 
@@ -846,7 +847,10 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override suspend fun setAddonConfig(addon: String, config: RawConfig) = setImConfig(addon, config)
     override suspend fun getImConfig(key: String) = onOwner { config.describe() }
     override suspend fun setImConfig(key: String, config: RawConfig) { onOwner { this.config.setOptions(config); refreshPresentation() } }
-    override suspend fun addons() = arrayOf(AddonInfo("rime", "Rime", "librime 直连引擎", AddonCategory.InputMethod, true, true, true, false))
+    override suspend fun addons() = arrayOf(
+        AddonInfo("rime", context.getString(R.string.direct_rime_ime_name),
+            context.getString(R.string.rime_settings), AddonCategory.InputMethod, true, true, true, false)
+    )
     override suspend fun setAddonState(name: Array<String>, state: BooleanArray) { require(state.all { it }) { "Rime 引擎不可关闭" } }
     override suspend fun getAddonSubConfig(addon: String, path: String): RawConfig {
         if (path.startsWith("input-types/")) return onOwner { inputTypeOperations.read(path.removePrefix("input-types/")) }

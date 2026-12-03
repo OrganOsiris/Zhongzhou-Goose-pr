@@ -5,9 +5,9 @@ import okhttp3.OkHttpClient
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderRegistry
+import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.appContext
 import java.io.File
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -200,7 +200,7 @@ internal object JsVoiceProviders {
     }
 
     /** 读取插件声明的设置项；设置页与会话共用这一份声明。 */
-    suspend fun describe(pluginId: String, locale: String = Locale.getDefault().toLanguageTag()): List<JsVoiceField> {
+    suspend fun describe(pluginId: String, locale: String = Locales.uiLanguageTag): List<JsVoiceField> {
         val spec = specOf(pluginId) ?: return emptyList()
         return JsVoiceScript.describe(readScript(spec), locale)
     }
@@ -229,7 +229,7 @@ internal object JsVoiceProviders {
                 scriptSource = { readScript(spec) },
                 declaredHosts = spec.hosts,
                 declaredSampleRate = spec.sampleRate,
-                locale = Locale.getDefault().toLanguageTag(),
+                locale = Locales.uiLanguageTag,
                 http = http,
             )
             VoiceInputProviderRegistry.register(

@@ -347,7 +347,7 @@ class MonetThemeEditorActivity : SettingsUiActivity() {
             addView(colorPreview)
 
             TextView(this@MonetThemeEditorActivity).apply {
-                text = "Water Ripple"
+                setText(R.string.theme_color_water_ripple)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     weight = 1f
                 }
@@ -355,7 +355,7 @@ class MonetThemeEditorActivity : SettingsUiActivity() {
             }.also { addView(it) }
 
             val colorText = TextView(this@MonetThemeEditorActivity).apply {
-                text = waterRippleResource?.let { formatResourceName(it) } ?: "Auto"
+                text = waterRippleResource?.let { formatResourceName(it) } ?: getString(R.string.automatic)
                 setTextColor(settingsColor(android.R.attr.textColorSecondary))
                 textSize = 12f
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -434,7 +434,7 @@ class MonetThemeEditorActivity : SettingsUiActivity() {
     private fun updateWaterRippleEditorUi(resourceId: SystemColorResourceId?) {
         val color = resourceId?.let { getColorForResource(it) } ?: computeWaterRippleColor(currentTheme)
         waterRippleColorPreview?.backgroundColor = color
-        waterRippleColorText?.text = resourceId?.let { formatResourceName(it) } ?: "Auto"
+        waterRippleColorText?.text = resourceId?.let { formatResourceName(it) } ?: getString(R.string.automatic)
     }
     
     private fun applyThemePreview(theme: Theme) {

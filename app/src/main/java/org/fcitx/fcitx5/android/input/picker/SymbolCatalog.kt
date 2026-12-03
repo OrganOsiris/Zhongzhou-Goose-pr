@@ -4,12 +4,12 @@
  */
 package org.fcitx.fcitx5.android.input.picker
 
-import android.os.Build
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.config.UserJsonConfigStore
+import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.appContext
 import timber.log.Timber
 
@@ -107,12 +107,11 @@ object SymbolCatalogs {
      */
     fun get(type: SymbolCatalogType): SymbolCatalog {
         val selection = selectedName(type)
-        val languageTag = currentLanguageTag()
-        val cacheKey = "${type.name}|$selection|$languageTag"
+        val cacheKey = "${type.name}|$selection"
         synchronized(this) {
             cache[cacheKey]?.let { return it }
         }
-        val catalog = load(type, selection, languageTag)
+        val catalog = load(type, selection)
         synchronized(this) {
             cache[cacheKey] = catalog
         }
@@ -127,72 +126,52 @@ object SymbolCatalogs {
     fun availableFiles(type: SymbolCatalogType): List<String> =
         UserConfigFiles.listSymbolCatalogFiles(type.subDir)
 
-    /** 清除缓存。切换选择或语言变化后调用。 */
+    /** 清除缓存。切换目录后调用。 */
     fun invalidate() {
         synchronized(this) {
             cache.clear()
         }
     }
 
-    private fun load(type: SymbolCatalogType, selection: String, languageTag: String): SymbolCatalog {
+    private fun load(type: SymbolCatalogType, selection: String): SymbolCatalog {
         if (selection != UserConfigFiles.SYMBOL_CATALOG_BUILTIN) {
-            val catalog = loadUserCatalog(type, selection, languageTag)
+            val catalog = loadUserCatalog(type, selection)
             if (catalog != null) return catalog
             Timber.w(
                 "Symbol catalog %s/%s unusable, falling back to builtin",
                 type.subDir, selection
             )
         }
-        return loadBuiltin(type, languageTag)
+        return loadBuiltin(type)
     }
 
     /**
      * 读取用户自备 catalog。任一环节失败（文件不存在、解析异常、解析后无有效分组）
      * 都返回 null，由调用方回退内置。
      */
-    private fun loadUserCatalog(
-        type: SymbolCatalogType,
-        selection: String,
-        languageTag: String
-    ): SymbolCatalog? {
+    private fun loadUserCatalog(type: SymbolCatalogType, selection: String): SymbolCatalog? {
         val file = UserConfigFiles.symbolCatalogFile(type.subDir, selection) ?: return null
         if (!file.exists()) return null
         return runCatching {
             // 与其它用户 JSON 配置一致：容忍 // 行注释
             val text = UserJsonConfigStore.stripLineComments(file.readText())
-            parse(text, languageTag)
+            parse(text)
         }.onFailure {
             Timber.w(it, "Failed to parse user symbol catalog %s", selection)
         }.getOrNull()?.takeIf { it.groups.isNotEmpty() }
     }
 
-    private fun loadBuiltin(type: SymbolCatalogType, languageTag: String): SymbolCatalog =
+    private fun loadBuiltin(type: SymbolCatalogType): SymbolCatalog =
         runCatching {
             val text = appContext.assets.open(type.assetPath)
                 .use { it.readBytes().decodeToString() }
-            parse(text, languageTag)
+            parse(text)
         }.onFailure {
             Timber.w(it, "Failed to load builtin symbol catalog %s", type.assetPath)
         }.getOrNull() ?: SymbolCatalog(emptyList(), multiLine = false)
 
-    /**
-     * 当前首选 locale 的 BCP-47 标签。
-     *
-     * `Configuration.locales` 需要 API 24，而本模块 minSdk 为 23，故在旧版本回退到
-     * 已废弃的 `Configuration.locale`（行为等价，仅取首选语言）。
-     */
-    private fun currentLanguageTag(): String {
-        val configuration = appContext.resources.configuration
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            configuration.locales[0].toLanguageTag()
-        } else {
-            @Suppress("DEPRECATION")
-            configuration.locale.toLanguageTag()
-        }
-    }
-
-    /** 解析一份 catalog 文本，按 [languageTag] 挑选组名。 */
-    internal fun parse(text: String, languageTag: String): SymbolCatalog {
+    /** 按 [languageTag] 选择组名，面板默认使用应用的固定界面语言。 */
+    internal fun parse(text: String, languageTag: String = Locales.uiLanguageTag): SymbolCatalog {
         val file = json.decodeFromString<SymbolCatalogFile>(text)
         val groups = file.groups.mapNotNull { entry ->
             val name = resolveName(entry.names, languageTag) ?: return@mapNotNull null

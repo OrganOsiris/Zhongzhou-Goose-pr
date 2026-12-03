@@ -87,7 +87,7 @@ abstract class SettingsUiActivity : AppCompatActivity() {
         // 设置界面的语言同样固定为简体中文，与 Application 保持一致；只更新资源配置，
         // 不替换 base context。
         super.attachBaseContext(storageContext)
-        Locales.pinSimplifiedChinese(storageContext, resources)
+        Locales.pinSimplifiedChinese(resources)
     }
 
     @OptIn(PredictiveBackControl::class)

@@ -29,7 +29,6 @@ import org.fcitx.fcitx5.android.utils.queryFileName
 import org.fcitx.fcitx5.android.utils.toast
 import timber.log.Timber
 import java.io.File
-import java.util.Locale
 
 /**
  * 「表情和符号」设置页。
@@ -155,7 +154,7 @@ class SymbolSettingsFragment : ManagedPreferenceFragment(AppPrefs.getInstance().
                     // 与加载路径一致：先剥掉 // 行注释再校验
                     val stripped = UserJsonConfigStore.stripLineComments(text)
                     // 先做一次解析校验，避免把坏文件装进去让面板变空
-                    val parsed = SymbolCatalogs.parse(stripped, Locale.getDefault().toLanguageTag())
+                    val parsed = SymbolCatalogs.parse(stripped)
                     require(parsed.groups.isNotEmpty()) { "no usable group" }
                     val name = resolveImportName(type, displayName)
                     val dest = UserConfigFiles.symbolCatalogFile(type.subDir, name)
