@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "id": "invalid-ranking",
+  "name": "Invalid executable assertion",
+  "scope": { "profileId": "default", "schemaIds": ["luna_pinyin"] },
+  "cases": [
+    {
+      "id": "bad-assertion",
+      "name": "Scripts are not valid assertions",
+      "schemaId": "luna_pinyin",
+      "steps": [{
+        "type": "keySequence",
+        "value": "nihao",
+        "assertions": [{ "type": "javascript", "source": "cand[0].text === '你好'" }]
+      }]
+    }
+  ]
+}

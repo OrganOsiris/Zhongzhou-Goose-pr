@@ -73,9 +73,21 @@ internal object WanxiangUpdateTransaction {
         FileUtil.removeFile(tx).getOrThrow()
     }
 
-    fun install(user: File, payload: File, activate: () -> Unit, deactivate: () -> Unit, settings: Boolean = false, overrides: Boolean = false, generic: Boolean = false) {
+    fun install(
+        user: File,
+        payload: File,
+        activate: () -> Unit,
+        deactivate: () -> Unit,
+        settings: Boolean = false,
+        overrides: Boolean = false,
+        generic: Boolean = false,
+        validateAfterRecovery: () -> Unit = {},
+        assistantUndo: RimeAssistantFiles.UndoRecord? = null,
+    ) {
         val root = user.canonicalFile
         recover(root)
+        // Recovery can change confirmed source files; recheck before preparing a new transaction.
+        validateAfterRecovery()
         require(root.isDirectory && payload.isDirectory)
         val files = payload.walkTopDown().filter { it.isFile }.map { file ->
             val path = file.relativeTo(payload).invariantSeparatorsPath
@@ -83,8 +95,15 @@ internal object WanxiangUpdateTransaction {
             require(WanxiangPayload.child(payload.canonicalFile, path) == file.absoluteFile)
             path to file
         }.toList()
-        require(files.size in 1..WanxiangPayload.MAX_ENTRIES) { "No update files" }
-        val entries = files.map { (path, _) ->
+        // There is deliberately no list-of-paths delete API. Only a successful assistant save
+        // receipt can authorize removal, and only for its unchanged root-level creations.
+        val removals = assistantUndo?.let { record ->
+            require(generic && !settings && !overrides)
+            RimeAssistantFiles.validateUndo(payload, record, root)
+            record.created
+        }.orEmpty()
+        require(files.size + removals.size in 1..WanxiangPayload.MAX_ENTRIES) { "No update files" }
+        val entries = (files.map { it.first } + removals).map { path ->
             val target = WanxiangPayload.child(root, path)
             require(!target.exists() || target.isFile) { "Update destination is not a file: $path" }
             // Reject parent file conflicts before touching the profile.
@@ -99,16 +118,21 @@ internal object WanxiangUpdateTransaction {
         var committed = false
         try {
             FileUtil.writeAtomically(WanxiangPayload.child(tx, "owner"), OWNER)
-            files.zip(entries).forEach { (item, entry) ->
+            entries.forEach { entry ->
                 if (entry.existed) copy(WanxiangPayload.child(root, entry.path), WanxiangPayload.child(tx, "old/${entry.path}"))
-                copy(item.second, WanxiangPayload.child(tx, "new/${entry.path}"))
             }
+            files.forEach { (path, source) -> copy(source, WanxiangPayload.child(tx, "new/$path")) }
             val manifest = WanxiangPayload.child(tx, "journal.json")
             FileUtil.writeAtomically(manifest, Json.encodeToString(Journal(entries, settings = settings, overrides = overrides, generic = generic)))
             entries.forEach { entry ->
                 val target = WanxiangPayload.child(root, entry.path)
-                check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
-                FileUtil.replaceAtomically(WanxiangPayload.child(tx, "new/${entry.path}"), target)
+                if (entry.path in removals) {
+                    checkNotNull(assistantUndo).verifyCreated(root, entry.path)
+                    if (!target.delete()) throw IOException("Cannot undo new Rime configuration: ${entry.path}")
+                } else {
+                    check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
+                    FileUtil.replaceAtomically(WanxiangPayload.child(tx, "new/${entry.path}"), target)
+                }
             }
             activate()
             FileUtil.writeAtomically(manifest, Json.encodeToString(Journal(entries, committed = true, settings = settings, overrides = overrides, generic = generic)))

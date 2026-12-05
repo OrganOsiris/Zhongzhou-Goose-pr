@@ -14,7 +14,8 @@ internal class KeyboardEditorChrome(context: Context, toolbar: Toolbar, workspac
     private val headerBehavior = object : AppBarLayout.Behavior() {
         override fun onStartNestedScroll(parent: CoordinatorLayout, child: AppBarLayout, directTargetChild: View,
             target: View, axes: Int, type: Int): Boolean =
-            target.id == R.id.layout_editor_properties_scroll && type == ViewCompat.TYPE_TOUCH &&
+            (target.id == R.id.layout_editor_properties_scroll || target.id == R.id.assistant_conversation_scroll) &&
+                type == ViewCompat.TYPE_TOUCH && (axes and ViewCompat.SCROLL_AXIS_VERTICAL) != 0 &&
                 (target.canScrollVertically(1) || target.canScrollVertically(-1) || topAndBottomOffset < 0) &&
                 super.onStartNestedScroll(parent, child, directTargetChild, target, axes, type)
     }.apply {

@@ -1,0 +1,213 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.ui.main.settings.assistant
+
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.junit.Assert.*
+import org.junit.Test
+import java.net.InetAddress
+import java.net.Proxy
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+class AssistantClientTest {
+    private fun server(): Pair<MockWebServer, OkHttpClient> {
+        val certificate = HeldCertificate.Builder().commonName("localhost")
+            .addSubjectAlternativeName("localhost").addSubjectAlternativeName("127.0.0.1").build()
+        val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val trust = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        val server = MockWebServer()
+        server.useHttps(serverTls.sslSocketFactory(), false)
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+        return server to OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
+            .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()
+    }
+
+    private fun sse(protocol: String, text: String, finish: Boolean = true): String {
+        val event = when (protocol) {
+            "chat" -> buildJsonObject { put("choices", buildJsonArray { add(buildJsonObject {
+                put("delta", buildJsonObject { put("content", text) })
+            }) }) }
+            "responses" -> buildJsonObject { put("type", "response.output_text.delta"); put("delta", text) }
+            else -> buildJsonObject { put("type", "content_block_delta"); put("delta", buildJsonObject {
+                put("type", "text_delta"); put("text", text)
+            }) }
+        }
+        val end = when (protocol) {
+            "chat" -> "[DONE]"
+            "responses" -> "{\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}"
+            else -> "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\ndata: {\"type\":\"message_stop\"}"
+        }
+        return "data: " + event + "\n\n" + if (finish) "data: " + end + "\n\n" else ""
+    }
+
+    @Test fun threeProtocolsStreamAndInjectOnlyTheNativeCredential() = runBlocking {
+        val (server, transport) = server()
+        try {
+            for (protocol in AssistantProtocol.protocols) {
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                    sse(protocol, "{\"message\":\"hello\",\"operations\":[]}")))
+                val partial = mutableListOf<String>()
+                val response = withTimeout(10_000) { AssistantClient(transport, { "fixture-secret" }, { true }).complete(
+                    AssistantConnection(server.url("/v1").toString(), "fixture-model", protocol), "contract",
+                    listOf(AssistantMessage("user", "request"))) { partial += it }
+                }
+                assertEquals("hello", response.getValue("message").jsonPrimitive.content)
+                assertTrue(partial.contains("hello"))
+                val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+                assertEquals(when (protocol) { "chat" -> "/v1/chat/completions"; "responses" -> "/v1/responses"; else -> "/v1/messages" }, request.path)
+                assertEquals(if (protocol == "anthropic") "fixture-secret" else "Bearer fixture-secret",
+                    request.getHeader(if (protocol == "anthropic") "x-api-key" else "Authorization"))
+                if (protocol == "anthropic") assertEquals("2023-06-01", request.getHeader("anthropic-version"))
+                val body = request.body.readUtf8()
+                assertFalse(body.contains("fixture-secret"))
+                assertTrue(Json.parseToJsonElement(body).jsonObject.getValue("stream").jsonPrimitive.boolean)
+            }
+        } finally { server.shutdown() }
+    }
+
+    @Test fun cancellationClosesTheRequestAndSuppressesDelayedReply() = runBlocking {
+        val (server, transport) = server()
+        try {
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+                .setBody(sse("chat", "{\"message\":\"late\"}")).setBodyDelay(1, TimeUnit.SECONDS))
+            val updates = AtomicInteger()
+            val request = async { AssistantClient(transport, { "fixture-secret" }, { true }).complete(
+                AssistantConnection(server.url("/v1").toString(), "model"), "contract",
+                listOf(AssistantMessage("user", "request"))) { updates.incrementAndGet() }
+            }
+            assertNotNull(withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) })
+            withTimeout(5_000) { request.cancelAndJoin() }
+            assertTrue(request.isCancelled)
+            assertEquals(0, updates.get())
+        } finally { server.shutdown() }
+    }
+
+    @Test fun permissionRevokedWhileLoadingKeyPreventsEveryNetworkSend() = runBlocking {
+        val (server, transport) = server()
+        try {
+            val authorized = AtomicBoolean(true)
+            val keyReads = AtomicInteger()
+            val error = runCatching { withTimeout(5_000) {
+                AssistantClient(transport, { keyReads.incrementAndGet(); authorized.set(false); "fixture-secret" }, { authorized.get() }).complete(
+                    AssistantConnection(server.url("/v1").toString(), "model"), "contract",
+                    listOf(AssistantMessage("user", "request"))) { }
+            } }.exceptionOrNull()
+            assertNotNull(error)
+            assertEquals(1, keyReads.get())
+            assertEquals(0, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun completeLookingJsonInInterruptedStreamIsNeverAccepted() = runBlocking {
+        val (server, transport) = server()
+        try {
+            for (protocol in AssistantProtocol.protocols) {
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+                    .setBody(sse(protocol, "{\"message\":\"not complete\",\"operations\":[]}", finish = false)))
+                val error = runCatching { withTimeout(5_000) { AssistantClient(transport, { "fixture-secret" }, { true }).complete(
+                    AssistantConnection(server.url("/v1").toString(), "model", protocol), "contract",
+                    listOf(AssistantMessage("user", "request"))) { }
+                } }.exceptionOrNull()
+                assertTrue(error is AssistantFailure)
+                assertEquals("response_incomplete", (error as AssistantFailure).reason)
+                assertNull(error.displayText)
+            }
+        } finally { server.shutdown() }
+    }
+
+    @Test fun authoritativeCompletionsSurviveCrLfMultilineDataAndFinalEof() = runBlocking {
+        val (server, transport) = server()
+        try {
+            for (protocol in listOf("chat", "responses")) {
+                val text = "{\"message\":\"complete\",\"operations\":[]}"
+                val terminal = when (protocol) {
+                    "chat" -> buildJsonObject { put("choices", buildJsonArray { add(buildJsonObject {
+                        put("finish_reason", "stop")
+                        put("message", buildJsonObject { put("content", text) })
+                    }) }) }
+                    else -> buildJsonObject {
+                        put("type", "response.completed")
+                        put("response", buildJsonObject {
+                            put("status", "completed")
+                            put("output", buildJsonArray { add(buildJsonObject {
+                                put("type", "message"); put("content", buildJsonArray { add(buildJsonObject {
+                                    put("type", "output_text"); put("text", text)
+                                }) })
+                            }) })
+                        })
+                    }
+                }.toString()
+                val split = terminal.indexOf(',')
+                val wire = "\uFEFF: keepalive\r\n\r\n" + sse(protocol, "{\"message\":", finish = false).replace("\n", "\r\n") +
+                    "event: " + (if (protocol == "responses") "response.completed" else "message") + "\r\n" +
+                    "data: " + terminal.substring(0, split + 1) + "\r\ndata: " + terminal.substring(split + 1)
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(wire))
+                val reply = withTimeout(5_000) { AssistantClient(transport, { "fixture-secret" }, { true }).complete(
+                    AssistantConnection(server.url("/v1").toString(), "model", protocol), "contract",
+                    listOf(AssistantMessage("user", "request"))) { }
+                }
+                assertEquals("complete", reply.getValue("message").jsonPrimitive.content)
+                assertTrue(reply.getValue("operations").jsonArray.isEmpty())
+            }
+            assertEquals(2, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun completedPureProseIsReadOnlyAndDamagedJsonRemainsUnusable() = runBlocking {
+        val (server, transport) = server()
+        try {
+            for (protocol in AssistantProtocol.protocols) {
+                for (text in listOf("Please read the current schema first.", "{\"message\":\"cut")) {
+                    server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse(protocol, text)))
+                    val error = runCatching { withTimeout(5_000) { AssistantClient(transport, { "fixture-secret" }, { true }).complete(
+                        AssistantConnection(server.url("/v1").toString(), "model", protocol), "contract",
+                        listOf(AssistantMessage("user", "request"))) { }
+                    } }.exceptionOrNull()
+                    assertTrue(error is AssistantFailure)
+                    assertEquals("response_format", (error as AssistantFailure).reason)
+                    assertEquals(if (text.startsWith("{")) null else text, error.displayText)
+                }
+            }
+            assertEquals(6, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun revocationDuringPreviewSuppressesCompletedJsonAndReadOnlyProse() = runBlocking {
+        val (server, transport) = server()
+        try {
+            for (text in listOf("{\"message\":\"complete\"}", "A completed explanation.")) {
+                val authorized = AtomicBoolean(true)
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse("chat", text)))
+                val error = runCatching { withTimeout(5_000) { AssistantClient(transport, { "fixture-secret" }, { authorized.get() }).complete(
+                    AssistantConnection(server.url("/v1").toString(), "model"), "contract",
+                    listOf(AssistantMessage("user", "request"))) { authorized.set(false) }
+                } }.exceptionOrNull()
+                assertTrue(error is AssistantFailure)
+                assertEquals("connection_changed", (error as AssistantFailure).reason)
+                assertNull(error.displayText)
+            }
+        } finally { server.shutdown() }
+    }
+
+    @Test fun errorsNeverIncludeAnEchoedCredentialOrRemoteBody() = runBlocking {
+        val (server, transport) = server()
+        try {
+            server.enqueue(MockResponse().setResponseCode(401).setBody("fixture-secret: untrusted remote error"))
+            val error = runCatching { withTimeout(5_000) { AssistantClient(transport, { "fixture-secret" }, { true }).complete(
+                AssistantConnection(server.url("/v1").toString(), "model"), "contract",
+                listOf(AssistantMessage("user", "request"))) { }
+            } }.exceptionOrNull()
+            assertTrue(error is AssistantFailure)
+            assertEquals(401, (error as AssistantFailure).status)
+            assertFalse(error.toString().contains("fixture-secret"))
+            assertFalse(error.toString().contains("remote error"))
+        } finally { server.shutdown() }
+    }
+}

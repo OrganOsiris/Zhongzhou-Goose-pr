@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "skill": "zhongzhou-goose-layout",
+  "files": {
+    "SKILL.md": "c38d6a8d2d190ce91a11e7d04e9769b7afe8d2b7e9d983c07026dc6d926ee68c",
+    "references/actions.md": "b2e65d37f599a0ff4513ed48fda5836f4dd99d16746348498d0590bc292e0e10",
+    "references/configuration.md": "511a2cb7fe2611c15f3498a23a8c1f6ab6369bb82442a89a75a1e95397955a52",
+    "references/format.md": "fd59d49e331f50d792f67d2caff68eb74a6c0f42c1574caa74aecda41710a0a2",
+    "references/keys.md": "65a3cf32ac762bc6a56d89fd8d534d8571c2ea6fa3e59cdb593e8702e0233ee2",
+    "references/sources.md": "33df87d9bdeacb4bac350adbf36ae6c572a8c0ae1ff3a5577520c54682ba61fd",
+    "references/special-layouts.md": "95712020a36910ccb3d4aee7accb81f4c80e1e10e63486e7c7c814d89445ce52",
+    "references/troubleshooting.md": "9cc6764e094480656f8a3836aac3155d99dc496c336224730ea85fc773e5b468",
+    "references/verification.md": "17d2acbcd1b046a6c12cf56e662a8333fe720e9f710b512c687eadbfd2f1baa9",
+    "examples/00-minimal.json": "5406dc5d54cbfad6954f86a9339bf12e54f2df598db549a04b17fbefb7a2dc54",
+    "examples/01-qwerty.json": "6297e418ae041cdcbaa49ce50495920e786a3ed3cabb1b5b12f5b1e759c79698",
+    "examples/02-layers-split.json": "267654f301bd27da9a3c2ac622a1dc1167cd7a22f5d6be4fe0759350cc61f254",
+    "examples/03-key-features.json": "ca8eef2c193235ff03d01eb802ed0c12aba49274ff9ee89b209f750790572ebb",
+    "examples/04-editing-grid.json": "1874387bfedff5c23adf6b28979f699e600ff9ed2709edf5b83b5306641e6272"
+  }
+}

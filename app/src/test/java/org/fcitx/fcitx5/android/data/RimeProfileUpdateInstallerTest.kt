@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data
 
 import android.app.Application
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,6 +43,31 @@ class RimeProfileUpdateInstallerTest {
         assertEquals("new", File(user, "default.yaml").readText())
     }
 
+    @Test fun confirmedSourcesAreValidatedAfterRecoveryBeforeTheNewTransaction() {
+        val (plan, user) = plan()
+        val source = File(user, "default.yaml")
+        val recovery = File(user, ".wanxiang-update").apply { mkdirs() }
+        File(recovery, "owner").writeText(WanxiangUpdateTransaction.OWNER)
+        File(recovery, "old/default.yaml").apply { parentFile!!.mkdirs(); writeText("recovered") }
+        File(recovery, "journal.json").writeText(Json.encodeToString(WanxiangUpdateTransaction.Journal(
+            listOf(WanxiangUpdateTransaction.Entry("default.yaml", true)), settings = true,
+        )))
+        val calls = mutableListOf<String>()
+        val confirmed = plan.copy(validateAfterRecovery = {
+            calls += "validate:${source.readText()}"
+            assertFalse(recovery.exists())
+        })
+
+        RimeProfileUpdateInstaller.install(confirmed, stop = {
+            assertEquals("old", source.readText())
+            calls += "stop"
+        }, restart = { calls += "restart:${source.readText()}" })
+
+        assertEquals(listOf("stop", "validate:recovered", "restart:new"), calls)
+        assertEquals("new", source.readText())
+        assertFalse(recovery.exists())
+    }
+
     @Test fun failedActivationRetriesRecoveryBeforeRestartingTheOriginalFiles() {
         val (plan, user) = plan()
         val calls = mutableListOf<String>()
@@ -75,13 +101,16 @@ class RimeProfileUpdateInstallerTest {
 
     @Test fun initialStopFailureNeverAttemptsRecoveryOrRestart() {
         val (plan, user) = plan()
+        var validated = false
         var restarted = false
 
         val error = runCatching {
-            RimeProfileUpdateInstaller.install(plan, stop = { error("stop failed") }, restart = { restarted = true })
+            RimeProfileUpdateInstaller.install(plan.copy(validateAfterRecovery = { validated = true }),
+                stop = { error("stop failed") }, restart = { restarted = true })
         }.exceptionOrNull()
 
         assertEquals("stop failed", error?.message)
+        assertFalse(validated)
         assertFalse(restarted)
         assertEquals("old", File(user, "default.yaml").readText())
     }

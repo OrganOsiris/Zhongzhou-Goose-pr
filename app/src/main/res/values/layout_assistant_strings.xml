@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_assistant_tab">AI 助手</string>
+    <string name="layout_assistant_finish_key">请先完成或修正当前按键，再使用助手。</string>
+    <string name="layout_assistant_unavailable">请先选择可用的布局。</string>
+    <string name="layout_assistant_context_large">当前布局过大，无法发送给助手。</string>
+    <string name="layout_assistant_stale">布局或编辑上下文已变化，请重新发送请求。</string>
+    <string name="layout_assistant_no_changes">提案未改变当前布局。</string>
+    <string name="layout_assistant_proposal">请核对布局及动作差异，再应用到草稿。</string>
+    <string name="layout_assistant_before">改前</string>
+    <string name="layout_assistant_after">改后</string>
+    <string name="layout_assistant_applied">已应用到布局草稿，可撤销本次修改。点击保存后才会写入布局文件。</string>
+</resources>

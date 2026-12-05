@@ -1,0 +1,88 @@
+# 键型与字段权威表
+
+本页依据手机 `parseKeyJson/createKeyDef` 与预设行为；网页表单更严格的要求单独标明。来源：[P1](<sources.md#p1>)、[P4](<sources.md#p4>)、[E1](<sources.md#e1>)。本文的“必填”是建议生成并能经原生编辑器保存的规范要求，不表示所有读取入口都会拒绝省略项。
+
+## 支持的 14 种 type
+
+类型名区分大小写。普通键盘未知类型可能退成 SpaceKey，而不是报错；缺少 type 会跳过。不能以“仍有键出现”判断拼写正确。
+
+| type | 规范必填/可选专属字段 | 默认 weight | 实际行为 |
+| --- | --- | --- | --- |
+| AlphabetKey | main、alt：非空、各 1 个 UTF-16 code unit；可选 displayText | 0.1 | 点击 main、滑动 alt，均发键事件；多字文本改用宏 |
+| CapsKey | 可选物理双向滑动宏和标签 | 0.15 | 点击切临时大写，长按/双击锁定；不是任意 tap 容器 |
+| LayoutSwitchKey | label 非空；subLabel 是目标字符串 | 0.15 | 内置切层/窗口，长按有符号/数字菜单；空 subLabel 有内置默认行为 |
+| CommaKey | 无专属必填字段 | 0.1 | 固定逗号，带表情入口 |
+| LanguageKey | 无专属必填字段 | 0.1 | 切 Rime 中英/ASCII，长按方案菜单；受显示语言键设置过滤 |
+| SpaceKey | 可选 label、旧 swipe/swipeLabel | 0（弹性） | 空格、专用长按/滑动路径；label 非空白才覆盖显示 |
+| SymbolKey | label 非空；可选物理双向滑动宏和标签 | 0.1 | **点击发标准句点**；label 仅键面，不是提交任意符号的方法 |
+| ReturnKey | 可选物理双向滑动宏和标签 | 0.15 | 回车或编辑器动作 |
+| BackspaceKey | 可选物理双向滑动宏和标签 | 0.15 | BackSpace，内置重复删除 |
+| NumPadKey | label；推荐显式 sym | 0.1 | sym 决定 keysym，带 NumLock；不能从自定义键面猜输入 |
+| MiniSpaceKey | 无专属必填字段 | 0.15 | 发送小空格键 |
+| PlaceholderKey | 可选 main、alt、transparent | 0.1 | 静态装饰/占位，无输入、手势和 popup |
+| StickyModifierKey | modifier：严格小写 ctrl/shift/alt；可选 label、双划和长按宏 | 0.1 | 点击锁存一次修饰状态；不消费自定义 tap |
+| MacroKey | label 非空；tap 动作对象；可选 displayText、双划和长按 | 0.1 | 按相应槽执行宏；缺 tap 会被跳过 |
+
+网页表单以 Unicode code point 计数，原生保存以 UTF-16 长度计数。不要将 emoji/非 BMP 字符用作 AlphabetKey.main/alt 的单字符。用 MacroKey 的 `text` 宏步骤输出完整文本。
+
+## 全量字段与适用范围
+
+| 字段 | 规范值与用途 |
+| --- | --- |
+| type | 上表 14 个字符串之一 |
+| main / alt | AlphabetKey 实际输入/备选输入；PlaceholderKey 静态显示。非通用提交字段 |
+| displayText | AlphabetKey/MacroKey 显示字符串，或 schema→字符串对象；不改动作 |
+| label | MacroKey、StickyModifierKey、SpaceKey、LayoutSwitchKey、SymbolKey、NumPadKey 的键面，语义依键型 |
+| subLabel | LayoutSwitchKey 目标；不是所有按键的通用副标签 |
+| modifier | 仅 StickyModifierKey：ctrl/shift/alt；错值使该键被跳过 |
+| sym | NumPadKey keysym：推荐 KP_0..KP_9、KP_Add、KP_Subtract、KP_Multiply、KP_Divide、KP_Decimal、KP_Enter；可用命名 keysym/整数/数字字符串 |
+| altLabel | MacroKey 旧滑动标签；新写法用明确方向字段 |
+| swipeLabel | 支持键型的旧滑动标签；SpaceKey 专用旧槽继续用它 |
+| swipeUpLabel / swipeDownLabel | 物理上下方向标签，不自动创建动作 |
+| longPressLabel | MacroKey 的长按宏候选/预览文字 |
+| tap / swipeUp / swipeDown / swipe / longPress | 动作对象；按[支持矩阵](<actions.md#slots>)使用 |
+| weight | 数字 0..1；省略/null 使用键型默认，0 为弹性，不是“隐藏” |
+| rowHeightPercent | 数字 1..100，可小数；同一行取最大有效值 |
+| splitAfter | 布尔；分体在该键之后断开，同一行最后有效标记胜出 |
+| splitRowDisabled | 布尔；只写行首，分体时该行保持连接 |
+| transparent | PlaceholderKey 布尔；省略/true 透明，false 绘制键底/边距，依旧不能点击 |
+| iconSlot | 非空主题图标槽名；覆盖该键图标，不改动作，也不接受任意文件路径 |
+| composeOverride | 合成态独立键定义，见[覆盖规则](#compose) |
+| independentColor | 仅 composeOverride 内有效，布尔，缺省 false |
+| textColor / altTextColor / backgroundColor / shadowColor | 静态主字/副字/键底/阴影颜色；副字颜色只对实际有相应副标签的键型有效 |
+| activeBackgroundColor / activeTextColor | 点亮态颜色，主要用于粘滞修饰状态 |
+| 上述 6 色名 + Monet | 例如 backgroundColorMonet；字符串引用，优先解析引用再回静态值 |
+
+数值新生成直接写 JSON number，布尔写 true/false；虽然手机可把部分数字字符串、空字符串、字符串 null 视为数值缺省，不应依赖这些兼容形式。颜色 null/缺省沿主题；不要把所有普通字符串字段都设为 null 来清空，清除显示覆盖优先删除字段。
+
+<a id="appearance"></a>
+## 显示、图标、颜色与尺寸
+
+`displayText` 对象取值顺序为 schemaId → subMode.label → subMode.name → default → 空字符串键。前面的值是空字符串也算命中映射，随后键构造将空串视作未设置，回到 main/label，不再继续查后面的映射。显式非空值按原样显示并保留大小写和空白；省略时恢复键型固有 Shift/Caps 显示。不要把它当 Rime 输入映射。([P1](<sources.md#p1>))
+
+静态颜色接受加引号的 `#RGB`、`#ARGB`、`#RRGGBB`、`#AARRGGBB`、`0xAARRGGBB` 或十进制整数/字符串；六位补不透明 alpha，不接受任意 CSS 颜色名。建议使用 `"#FF336699"`。([P5](<sources.md#p5>))
+
+Monet 后缀字段同时容纳两种引用：`theme:字段名` 读取当前主题；其他非空字符串按 Android 系统颜色资源名解析，如 `system_accent1_500`。引用解析失败回该角色静态色，再按外观默认主题处理。theme 引用不限于 Android 12；系统资源是否存在由设备决定。([P5](<sources.md#p5>))
+
+可用 theme 字段名：backgroundColor、barColor、keyboardColor、keyBackgroundColor、keyTextColor、candidateTextColor、candidateLabelColor、candidateCommentColor、altKeyBackgroundColor、altKeyTextColor、accentKeyBackgroundColor、accentKeyTextColor、keyPressHighlightColor、keyShadowColor、popupBackgroundColor、popupTextColor、spaceBarColor、dividerColor、clipboardEntryColor、genericActiveBackgroundColor、genericActiveForegroundColor。前缀和大小写必须准确；不支持 CSS var()/算式。
+
+`iconSlot` 应复制编辑器槽选择器中的真实值，例如 `keys.capslock.none`。它不是 SVG 内容、图片 URL 或新的行为字段；图标主题无该槽时仍按既有图标回退。静态标签、主题字体和图标主题可能共同影响最终键面。
+
+普通行宽度以整行为 1。正 weight 固定占相应比例，所有 weight≤0 的键平分 `max(1−固定比例之和,0)`；正数不会自动归一化。推荐每行固定比例≤1，并给弹性键留下空间。要 10% 写 0.1，不写 10。省略 BackspaceKey.weight 仍是 0.15，省略 SpaceKey.weight 才是弹性。分体另有缩放，不用它掩盖普通宽度超配。([P6](<sources.md#p6>))
+
+行高：同行取最大有效 rowHeightPercent；未声明的行分享剩余，若无剩余使用默认份额，然后统一归一化为 100%。总和不是 100 时不会简单裁切。推荐整行使用一致值，避免增删键改变最大值。键盘总高度则是[元数据](<format.md#selection>)；两种百分比不可互换。
+
+分体：splitAfter 放在非末尾键；多标记以最后一个为准，末键标记不能形成有效断点时回自动。splitRowDisabled 放在行首；其优先让该行不拆分并禁用中键复制。LanguageKey 被隐藏时，解析器仍把原行首标记传给首个可见键。移动/复制行首键要保留行语义；普通单键复制不应意外带走行设置。([P1](<sources.md#p1>)、[P6](<sources.md#p6>))
+
+<a id="compose"></a>
+## 合成态覆盖
+
+合成态按 preedit 或候选非空判断。`composeOverride` 在外层键的位置上重新构造另一份显示/动作定义，**不逐字段继承**；只在它省略 type 时补入外层 type。例：外层 MacroKey 里只写覆盖 label，会因覆盖缺 tap 而无法构造。需明确写齐覆盖态动作。
+
+`weight`、`rowHeightPercent` 及更深 composeOverride 不参与覆盖态尺寸构造；键位尺寸和排列保持外层，写在覆盖内的 split 标记也不会重新排版。independentColor=false（缺省）跟外层颜色；true 使用覆盖色。PlaceholderKey 自身保持静态显示/无动作语义，不用于制作交互合成键。([P1](<sources.md#p1>)、[P6](<sources.md#p6>))
+
+```json
+{"type":"MacroKey","label":"a","tap":{"macro":[{"type":"tap","keys":[{"fcitx":"a"}]}]},"composeOverride":{"type":"MacroKey","label":"选1","tap":{"macro":[{"type":"tap","keys":[{"fcitx":"1"}]}]},"independentColor":true,"backgroundColor":"#FF336699"}}
+```
+
+这只是单键对象；放进目标 Rows 才是文件。实际示例见[键型与手势文件](<../examples/03-key-features.json>)。

@@ -1,0 +1,12 @@
+config_version: "1.0"
+
+schema_list:
+  - schema: rimeapi_qjs_test
+
+switcher:
+  caption: RimeApi QJS Test
+  hotkeys: []
+  save_options: []
+
+menu:
+  page_size: 2

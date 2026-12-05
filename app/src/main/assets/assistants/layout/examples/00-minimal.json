@@ -1,0 +1,24 @@
+{
+  "default": [
+    [
+      {
+        "type": "AlphabetKey",
+        "main": "a",
+        "alt": "1",
+        "weight": 0.25
+      },
+      {
+        "type": "BackspaceKey",
+        "weight": 0.25
+      },
+      {
+        "type": "SpaceKey",
+        "weight": 0.25
+      },
+      {
+        "type": "ReturnKey",
+        "weight": 0.25
+      }
+    ]
+  ]
+}

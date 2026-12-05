@@ -16,7 +16,10 @@ internal class KeyboardEditorWorkspace(
     selectors: View,
     actions: View,
     preview: View,
-    properties: View
+    properties: View,
+    private val tabs: View? = null,
+    private val assistant: View? = null,
+    @Suppress("UNUSED_PARAMETER") assistantHeader: ViewGroup? = null,
 ) : LinearLayout(context) {
     internal var expandedTitleHeight = 0
         set(value) {
@@ -39,11 +42,16 @@ internal class KeyboardEditorWorkspace(
         id = R.id.layout_editor_preview_scroll
         addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
-    private val content = LinearLayout(context).apply {
+    private val editorContent = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         listOf(selectors, actions, properties).forEach {
             addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+    }
+    private val content = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        tabs?.let { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        addView(editorContent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
     private val propertiesScroll = NestedScrollView(context).apply {
         id = R.id.layout_editor_properties_scroll
@@ -52,18 +60,45 @@ internal class KeyboardEditorWorkspace(
     }
     private var pendingPreviewScroll: Int? = null
     private var pendingPropertiesScroll: Int? = null
+    private var showingAssistant = false
 
     init {
         orientation = VERTICAL
         addView(previewViewport, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(propertiesScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        assistant?.let {
+            it.visibility = View.GONE
+            addView(it, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+
+    /** The assistant owns the full page below fixed tabs; editor pages keep their preview and scrolling tabs. */
+    fun showAssistantPanel(show: Boolean) {
+        if (showingAssistant == show) return
+        showingAssistant = show
+        val tabHost = if (show) this else content
+        tabs?.let {
+            if (it.parent !== tabHost) {
+                (it.parent as? ViewGroup)?.removeView(it)
+                tabHost.addView(it, if (show) 1 else 0,
+                    LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }
+        }
+        previewViewport.visibility = if (show) View.GONE else View.VISIBLE
+        editorContent.visibility = if (show) View.GONE else View.VISIBLE
+        propertiesScroll.visibility = if (show) View.GONE else View.VISIBLE
+        assistant?.visibility = if (show) View.VISIBLE else View.GONE
+        requestLayout()
     }
 
     internal fun setVisibleTitleHeight(height: Int) {
-        val params = propertiesScroll.layoutParams as LayoutParams
-        if (params.bottomMargin == height) return
-        params.bottomMargin = height
-        propertiesScroll.layoutParams = params
+        listOfNotNull(propertiesScroll, assistant).forEach { page ->
+            val params = page.layoutParams as LayoutParams
+            if (params.bottomMargin != height) {
+                params.bottomMargin = height
+                page.layoutParams = params
+            }
+        }
     }
 
     fun scrollPositions() = intArrayOf(pendingPreviewScroll ?: previewViewport.scrollY,
@@ -78,11 +113,11 @@ internal class KeyboardEditorWorkspace(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (previewViewport.height > 0) pendingPreviewScroll?.let {
+        if (previewViewport.visibility == View.VISIBLE && previewViewport.height > 0) pendingPreviewScroll?.let {
             previewViewport.scrollTo(0, it)
             pendingPreviewScroll = null
         }
-        if (propertiesScroll.height > 0) pendingPropertiesScroll?.let {
+        if (propertiesScroll.visibility == View.VISIBLE && propertiesScroll.height > 0) pendingPropertiesScroll?.let {
             propertiesScroll.scrollTo(0, it)
             pendingPropertiesScroll = null
         }

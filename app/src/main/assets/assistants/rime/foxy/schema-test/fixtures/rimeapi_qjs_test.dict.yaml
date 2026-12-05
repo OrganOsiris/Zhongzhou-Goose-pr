@@ -1,0 +1,17 @@
+# encoding: utf-8
+---
+name: rimeapi_qjs_test
+version: "1.0"
+sort: by_weight
+use_preset_vocabulary: false
+columns: [text, code, weight]
+...
+啊	a	1000
+阿	a	900
+吖	a	800
+你	ni	1000
+好	hao	1000
+你好	nihao	1000
+为	wei	1000
+爲	wei	900
+𠮷	u	1000

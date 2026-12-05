@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "id": "example-pinyin-commit",
+  "name": "Pinyin commit example",
+  "scope": { "profileId": "default", "schemaIds": ["luna_pinyin"] },
+  "cases": [
+    {
+      "id": "nihao-commit",
+      "name": "nihao commits 你好",
+      "schemaId": "luna_pinyin",
+      "steps": [
+        { "type": "keySequence", "value": "nihao", "assertions": [{ "type": "candidateContains", "value": "你好" }] },
+        { "type": "keySequence", "value": "{space}", "assertions": [{ "type": "commitEquals", "value": "你好" }] }
+      ]
+    }
+  ]
+}

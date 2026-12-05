@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "source": {
+    "kind": "Foxy rime-ai asset bundle and smali static prompt extraction",
+    "originalFileCount": 24,
+    "promptArchive": "foxy/foxy-prompts.json",
+    "licenseNotice": "Preserve knowledge/SOURCES.md verbatim; its Foxy-specific authorization statement is not a grant to this project."
+  },
+  "files": {
+    "foxy/foxy-prompts.json": "eb664989f3f477224422c3bbc388fead2c9502f43de67f5f1e7f0682ca24c9d3",
+    "foxy/knowledge/SOURCES.md": "133bd181ffda0164fcb8089206073c20730a583529e96a6a2fc019d201557c58",
+    "foxy/knowledge/rime-gears/SKILL.md": "7901ca80c122d25378f336361c6b680d5fd1f36269ba63ab91a354134d2a36f7",
+    "foxy/knowledge/rime-gears/references/full-reference.md": "930e0966102ca3b5ea27c9e536ac622a85ba129155cdfcd2a8fc7e306a2b7661",
+    "foxy/knowledge/rime-lua/SKILL.md": "7a3283c543378232b347fb622f05052e7b1c354bbaf9d9bbbfd1930ab9618d2b",
+    "foxy/knowledge/rime-lua/assets/librime.lua": "a2f8d73aa750923b945de1c922768a39d33ca30b6bdfc2cd8bbf70d5a4b21f30",
+    "foxy/knowledge/rime-lua/references/full-reference.md": "dbb0440433582165cb993b987efc1b1a819b2a587b25265813153c6af479526a",
+    "foxy/knowledge/rime-schema/SKILL.md": "5c274e35f516780cbf8885e93c2a2d5d5ca20f643f144f00233e2b5a030f722d",
+    "foxy/knowledge/rime-schema/references/full-reference.md": "92b16d0905f0c2aa43993a39ca388eb857b0ca8e236abb6d3d22a56244fe51dc",
+    "foxy/knowledge/rime-spelling-algebra/SKILL.md": "bfc1088d15a3a34f964e6e709ea591abd3500223970b8188cc54165449c2924a",
+    "foxy/knowledge/rime-spelling-algebra/references/full-reference.md": "7fb6704112339be209e4033f377e076adc81cf0afac8ed5eb8e9fc4f208e737b",
+    "foxy/knowledge/rime-workflow/SKILL.md": "596343b5b778ecf20a0a0db9a679e7c96ce7d0dbeb8d4bd90a4da0d7b5dbbf9f",
+    "foxy/knowledge/rime-workflow/references/operations.md": "300bb449462bdad3b9e45490ce13d1b06200098c70be54df74a260137bdc87e5",
+    "foxy/schema-test/fixtures/default.yaml": "5a0a44f9cd232490e33fcb0f6f123e31fbeba361d2e7446ddbf4fcfd7376f43d",
+    "foxy/schema-test/fixtures/rimeapi_qjs_test.dict.yaml": "b34fc69343f06fa39c4a7ea29d6dfa12096dfc68a5decb100285178b0ab79b16",
+    "foxy/schema-test/fixtures/rimeapi_qjs_test.schema.yaml": "f402adbd021ad7d26786983312c3e1e83b8e8f57ddd973cf068460839fd1992c",
+    "foxy/schema-test/v1/schema-test.schema.json": "e4e0980b193bca1c83a487972d6a67c94b75990f675dfa2db43aa841f14d3530",
+    "foxy/skills/rime-schema-edit/SKILL.md": "1266fa0d79947463fd17263fcd6efb4be2fcfd1bdbdc58884d5c55e2f205d187",
+    "foxy/skills/rime-schema-edit/examples/invalid-path.json": "a3800d6ac6b37a67808fa9dc3fa2b23f8538977e48b44f883549b9e994a8ff11",
+    "foxy/skills/rime-schema-edit/examples/patch.json": "69f77ed350bf4eff6178ac4757b489e746be1f9d8574aa8879cb56c2c3659cea",
+    "foxy/skills/rime-schema-test/SKILL.md": "bccef92b077c81a057251c1bca28798959fe5a8a81ca21acd14627728fbf1771",
+    "foxy/skills/rime-schema-test/examples/report-cases.json": "040c4a9ff5a04cecaa42f23ffd0fd6ee486edd64f3fb85bc867ad8573989b658",
+    "foxy/skills/schema-tester-config/SKILL.md": "ff1bfb21dfc5b922c049734dee82312e5d45324dd3257177d75d3512725a8265",
+    "foxy/skills/schema-tester-config/examples/invalid.json": "f5107638043ae6724280839419541254bb2a7643e29ef3d51a0625e83deebec9",
+    "foxy/skills/schema-tester-config/examples/valid.json": "0d944d9ec0ac1164744f36fd5658846b1ecd947f5019c41f71adc20ad647eea8"
+  }
+}

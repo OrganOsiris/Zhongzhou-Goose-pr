@@ -1,0 +1,120 @@
+{
+  "editor": [
+    [
+      {
+        "type": "NumPadKey",
+        "label": "左",
+        "sym": "Left",
+        "column": 0,
+        "columnSpan": 6,
+        "rowSpan": 3
+      },
+      {
+        "type": "NumPadKey",
+        "label": "上",
+        "sym": "Up",
+        "column": 6,
+        "columnSpan": 6
+      },
+      {
+        "type": "NumPadKey",
+        "label": "右",
+        "sym": "Right",
+        "column": 12,
+        "columnSpan": 6,
+        "rowSpan": 3
+      },
+      {
+        "type": "MacroKey",
+        "label": "全选",
+        "tap": {
+          "macro": [
+            {
+              "type": "edit",
+              "action": "selectAll"
+            }
+          ]
+        },
+        "column": 18,
+        "columnSpan": 6
+      }
+    ],
+    [
+      {
+        "type": "MacroKey",
+        "label": "选择",
+        "tap": {
+          "macro": [
+            {
+              "type": "edit",
+              "action": "toggleSelection"
+            }
+          ]
+        },
+        "column": 6,
+        "columnSpan": 6
+      },
+      {
+        "type": "MacroKey",
+        "label": "复制",
+        "tap": {
+          "macro": [
+            {
+              "type": "edit",
+              "action": "copy"
+            }
+          ]
+        },
+        "column": 18,
+        "columnSpan": 6
+      }
+    ],
+    [
+      {
+        "type": "NumPadKey",
+        "label": "下",
+        "sym": "Down",
+        "column": 6,
+        "columnSpan": 6
+      },
+      {
+        "type": "NumPadKey",
+        "label": "行首",
+        "sym": "Home",
+        "column": 18,
+        "columnSpan": 3
+      },
+      {
+        "type": "NumPadKey",
+        "label": "行尾",
+        "sym": "End",
+        "column": 21,
+        "columnSpan": 3
+      }
+    ],
+    [
+      {
+        "type": "LayoutSwitchKey",
+        "label": "ABC",
+        "subLabel": "Text",
+        "column": 0,
+        "columnSpan": 6
+      },
+      {
+        "type": "MiniSpaceKey",
+        "column": 6,
+        "columnSpan": 12
+      },
+      {
+        "type": "BackspaceKey",
+        "column": 18,
+        "columnSpan": 3
+      },
+      {
+        "type": "ReturnKey",
+        "column": 21,
+        "columnSpan": 3
+      }
+    ]
+  ]
+}

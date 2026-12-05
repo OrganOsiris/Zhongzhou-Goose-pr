@@ -1,0 +1,171 @@
+{
+  "rime": {
+    "default": [
+      [
+        {
+          "type": "AlphabetKey",
+          "main": "q",
+          "alt": "1"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "w",
+          "alt": "2"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "e",
+          "alt": "3"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "r",
+          "alt": "4"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "t",
+          "alt": "5"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "y",
+          "alt": "6"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "u",
+          "alt": "7"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "i",
+          "alt": "8"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "o",
+          "alt": "9"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "p",
+          "alt": "0"
+        }
+      ],
+      [
+        {
+          "type": "AlphabetKey",
+          "main": "a",
+          "alt": "@"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "s",
+          "alt": "*"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "d",
+          "alt": "+"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "f",
+          "alt": "-"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "g",
+          "alt": "="
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "h",
+          "alt": "/"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "j",
+          "alt": "#"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "k",
+          "alt": "("
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "l",
+          "alt": ")"
+        }
+      ],
+      [
+        {
+          "type": "CapsKey"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "z",
+          "alt": "'"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "x",
+          "alt": "<"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "c",
+          "alt": "\""
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "v",
+          "alt": "?"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "b",
+          "alt": "!"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "n",
+          "alt": "~"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "m",
+          "alt": "\\"
+        },
+        {
+          "type": "BackspaceKey"
+        }
+      ],
+      [
+        {
+          "type": "LayoutSwitchKey",
+          "label": "?123",
+          "subLabel": ""
+        },
+        {
+          "type": "CommaKey"
+        },
+        {
+          "type": "LanguageKey"
+        },
+        {
+          "type": "SpaceKey"
+        },
+        {
+          "type": "SymbolKey",
+          "label": "."
+        },
+        {
+          "type": "ReturnKey"
+        }
+      ]
+    ]
+  }
+}

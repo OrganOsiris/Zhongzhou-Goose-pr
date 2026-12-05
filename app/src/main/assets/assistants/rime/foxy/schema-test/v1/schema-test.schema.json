@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:foxy:rime-schema-test:1",
+  "title": "Foxy Rime schema test suite",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "name", "scope", "cases"],
+  "properties": {
+    "formatVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "scope": { "$ref": "#/$defs/scope" },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/case" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "workspacePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?/)(?!.*(?:^|/)\\.)[A-Za-z0-9_./-]+$",
+      "description": "Workspace-relative, non-hidden Rime text path. Generated directories and private metadata files cannot be read by tests."
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profileId", "schemaIds"],
+      "properties": {
+        "profileId": { "$ref": "#/$defs/id" },
+        "schemaIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "focusedSchemaId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "schemaId", "steps"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "schemaId": { "$ref": "#/$defs/id" },
+        "options": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "properties": { "type": "object", "additionalProperties": { "type": "string" } },
+        "steps": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/step" } },
+        "assertions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/assertion" } }
+      },
+      "anyOf": [
+        { "required": ["assertions"], "properties": { "assertions": { "minItems": 1 } } },
+        { "properties": { "steps": { "contains": { "required": ["assertions"], "properties": { "assertions": { "minItems": 1 } } } } } }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "keySequence" },
+        "value": { "type": "string", "maxLength": 4096 },
+        "assertions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/assertion" } }
+      }
+    },
+    "assertion": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "candidateContains" }, "value": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "index", "value"], "properties": { "type": { "const": "candidateAtIndex" }, "index": { "type": "integer", "minimum": 0 }, "value": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "candidateCommentContains" }, "value": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "index", "value"], "properties": { "type": { "const": "candidateCommentAtIndex" }, "index": { "type": "integer", "minimum": 0 }, "value": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "path", "value"], "properties": { "type": { "const": "fileContains" }, "path": { "$ref": "#/$defs/workspacePath" }, "value": { "type": "string", "minLength": 1, "maxLength": 4096 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "path", "value"], "properties": { "type": { "const": "fileNotContains" }, "path": { "$ref": "#/$defs/workspacePath" }, "value": { "type": "string", "minLength": 1, "maxLength": 4096 } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "preeditEquals" }, "value": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "commitEquals" }, "value": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "commitNotEmpty" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "value"], "properties": { "type": { "const": "handled" }, "value": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "name", "value"], "properties": { "type": { "const": "optionEquals" }, "name": { "$ref": "#/$defs/id" }, "value": { "type": "boolean" } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "name", "value"], "properties": { "type": { "const": "propertyEquals" }, "name": { "$ref": "#/$defs/id" }, "value": { "type": ["string", "null"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["type", "name", "value"], "properties": { "type": { "const": "statusEquals" }, "name": { "$ref": "#/$defs/id" }, "value": { "type": ["string", "boolean"] } } }
+      ]
+    }
+  }
+}

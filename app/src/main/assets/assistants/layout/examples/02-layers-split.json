@@ -1,0 +1,262 @@
+{
+  "rime": {
+    "default": [
+      [
+        {
+          "type": "MacroKey",
+          "label": "123",
+          "tap": {
+            "macro": [
+              {
+                "type": "layer",
+                "mode": "to",
+                "target": "__layer__:数字"
+              }
+            ]
+          },
+          "weight": 0.15
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "q",
+          "alt": "1"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "w",
+          "alt": "2"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "e",
+          "alt": "3"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "r",
+          "alt": "4"
+        },
+        {
+          "type": "BackspaceKey",
+          "weight": 0.15
+        }
+      ],
+      [
+        {
+          "type": "AlphabetKey",
+          "main": "a",
+          "alt": "@"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "s",
+          "alt": "*"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "d",
+          "alt": "+"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "f",
+          "alt": "-"
+        },
+        {
+          "type": "SpaceKey"
+        },
+        {
+          "type": "ReturnKey"
+        }
+      ]
+    ],
+    "__variant__:split": [
+      [
+        {
+          "type": "AlphabetKey",
+          "main": "q",
+          "alt": "1",
+          "splitAfter": true
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "w",
+          "alt": "2"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "e",
+          "alt": "3"
+        },
+        {
+          "type": "BackspaceKey"
+        }
+      ],
+      [
+        {
+          "type": "AlphabetKey",
+          "main": "r",
+          "alt": "4",
+          "splitAfter": true
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "t",
+          "alt": "5"
+        },
+        {
+          "type": "AlphabetKey",
+          "main": "y",
+          "alt": "6"
+        }
+      ]
+    ],
+    "wanxiang_t9": {
+      "default": [
+        [
+          {
+            "type": "AlphabetKey",
+            "main": "a",
+            "alt": "1",
+            "displayText": {
+              "wanxiang_t9": "一"
+            }
+          },
+          {
+            "type": "AlphabetKey",
+            "main": "b",
+            "alt": "2",
+            "displayText": {
+              "wanxiang_t9": "丨"
+            }
+          },
+          {
+            "type": "SpaceKey"
+          }
+        ]
+      ],
+      "__variant__:split": [
+        [
+          {
+            "type": "AlphabetKey",
+            "main": "a",
+            "alt": "1",
+            "displayText": {
+              "wanxiang_t9": "一"
+            },
+            "splitAfter": true
+          },
+          {
+            "type": "SpaceKey"
+          }
+        ],
+        [
+          {
+            "type": "AlphabetKey",
+            "main": "b",
+            "alt": "2",
+            "displayText": {
+              "wanxiang_t9": "丨"
+            }
+          }
+        ]
+      ],
+      "__meta__": {
+        "keyboard_height_percent": 38,
+        "keyboard_height_percent_landscape": 46
+      }
+    },
+    "__layer__:数字": {
+      "default": [
+        [
+          {
+            "type": "NumPadKey",
+            "label": "1",
+            "sym": "KP_1"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "2",
+            "sym": "KP_2"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "3",
+            "sym": "KP_3"
+          }
+        ],
+        [
+          {
+            "type": "MacroKey",
+            "label": "返回",
+            "tap": {
+              "macro": [
+                {
+                  "type": "layer",
+                  "mode": "back",
+                  "target": ""
+                }
+              ]
+            }
+          },
+          {
+            "type": "NumPadKey",
+            "label": "0",
+            "sym": "KP_0"
+          },
+          {
+            "type": "ReturnKey"
+          }
+        ]
+      ],
+      "__variant__:split": [
+        [
+          {
+            "type": "NumPadKey",
+            "label": "1",
+            "sym": "KP_1",
+            "splitAfter": true
+          },
+          {
+            "type": "NumPadKey",
+            "label": "2",
+            "sym": "KP_2"
+          }
+        ],
+        [
+          {
+            "type": "NumPadKey",
+            "label": "3",
+            "sym": "KP_3"
+          },
+          {
+            "type": "NumPadKey",
+            "label": "0",
+            "sym": "KP_0"
+          },
+          {
+            "type": "MacroKey",
+            "label": "返回",
+            "tap": {
+              "macro": [
+                {
+                  "type": "layer",
+                  "mode": "back",
+                  "target": ""
+                }
+              ]
+            }
+          }
+        ]
+      ],
+      "__meta__": {
+        "keyboard_height_percent": 32,
+        "aux_bar": {
+          "position": "above_preedit",
+          "tab_visible_count": 6.5,
+          "pin_last_key": true
+        }
+      }
+    }
+  }
+}

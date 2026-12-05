@@ -92,6 +92,10 @@
             android:exported="false"
             android:label="@string/rime_engine_variants_title" />
         <activity
+            android:name=".ui.main.settings.assistant.rime.RimeAssistantActivity"
+            android:exported="false"
+            android:label="@string/rime_assistant_title" />
+        <activity
             android:name=".ui.main.settings.behavior.webdav.WebDavSyncActivity"
             android:exported="false"
             android:label="@string/webdav_sync_title" />

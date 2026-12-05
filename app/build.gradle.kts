@@ -1,3 +1,8 @@
+import groovy.json.JsonSlurper
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import org.gradle.api.tasks.testing.Test
 
 plugins {
@@ -93,10 +98,66 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = 1
 }
 
+// Validate only checked-in assets; builds never depend on a maintainer's skill directory.
+val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
+    group = "verification"
+    description = "Verify bundled layout skill and original Rime knowledge manifests"
+    val assistantRoot = layout.projectDirectory.dir("src/main/assets/assistants")
+    inputs.dir(assistantRoot)
+    doLast {
+        fun verify(kind: String, manifestName: String, canonicalLf: Boolean) {
+            val root = assistantRoot.dir(kind).asFile
+            val manifest = JsonSlurper().parse(root.resolve(manifestName)) as? Map<*, *>
+                ?: error("Invalid $kind assistant manifest")
+            require(manifest["version"].toString() == "1") { "Unsupported $kind assistant manifest" }
+            val rawFiles = manifest["files"] as? Map<*, *>
+                ?: error("Missing $kind assistant manifest files")
+            require(rawFiles.isNotEmpty()) { "Empty $kind assistant manifest" }
+            val files = rawFiles.entries.associate { (path, hash) ->
+                require(path is String && path.isNotBlank() && !path.startsWith("/") &&
+                    !path.contains('\\') && path.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+                    "Invalid $kind assistant asset path: $path"
+                }
+                require(hash is String && hash.matches(Regex("[0-9a-f]{64}"))) {
+                    "Invalid $kind assistant asset hash: $path"
+                }
+                path to hash
+            }
+            val contentRoot = if (kind == "rime") root.resolve("foxy") else root
+            val actual = fileTree(contentRoot).files.filter { it.isFile }.map {
+                it.relativeTo(root).invariantSeparatorsPath
+            }.filterNot { kind == "layout" && it in setOf("system.md", manifestName) }.toSet()
+            require(files.keys == actual) {
+                "$kind assistant manifest differs from bundled files: missing=${actual - files.keys}, extra=${files.keys - actual}"
+            }
+            files.forEach { (path, expected) ->
+                val file = root.resolve(path)
+                require(file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) {
+                    "$kind assistant asset escapes its bundle: $path"
+                }
+                val bytes = file.readBytes().let {
+                    if (!canonicalLf) it else StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(it)).toString().replace("\r\n", "\n")
+                        .toByteArray(StandardCharsets.UTF_8)
+                }
+                val actualHash = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                require(actualHash == expected) { "$kind assistant asset changed: $path" }
+            }
+            logger.lifecycle("Verified $kind assistant assets: ${files.size} files")
+        }
+        verify("layout", "skill-manifest.json", canonicalLf = true)
+        verify("rime", "source-manifest.json", canonicalLf = false)
+    }
+}
+tasks.named("preBuild") { dependsOn(verifyAssistantAssets) }
+
 run {
     val directAssets = layout.buildDirectory.dir("generated/direct-assets")
     val prepareDirectRimeAssets = tasks.register<Sync>("prepareDirectRimeAssets") {
-        dependsOn(rootProject.tasks.named("prepareRimeSdk"))
+        dependsOn(verifyAssistantAssets, rootProject.tasks.named("prepareRimeSdk"))
         into(directAssets)
         from("src/main/assets") { exclude("usr/**", "descriptor.json") }
         into("usr/share/rime-data") {
@@ -126,6 +187,7 @@ generateDataDescriptor {
     excludes.addAll(
         listOf(
             "clearurls", // Host-only catalog/licenses; read from APK, never copied to Rime data.
+            "assistants", // Native assistant prompts/skills are loaded from APK, outside Rime data.
             "bundled",
             "bundled/keyboard_layouts",
             "bundled/keyboard_layouts/PopupPreset.json",

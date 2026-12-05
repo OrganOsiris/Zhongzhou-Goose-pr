@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.ui.main.modified.MySwitchPreference
 import org.fcitx.fcitx5.android.ui.main.settings.FcitxPreferenceFragment
 import org.fcitx.fcitx5.android.ui.main.settings.SettingsRoute
+import org.fcitx.fcitx5.android.ui.main.settings.assistant.rime.RimeAssistantActivity
 import org.fcitx.fcitx5.android.utils.lazyRoute
 
 class InputMethodConfigFragment : FcitxPreferenceFragment() {
@@ -49,6 +50,15 @@ class InputMethodConfigFragment : FcitxPreferenceFragment() {
             isSingleLineTitle = false
             widgetLayoutResource = R.layout.preference_settings_navigation
             intent = Intent(context, RimeEngineManagerActivity::class.java)
+        })
+        screen.addPreference(Preference(screen.context).apply {
+            key = "rime_configuration_assistant"
+            setTitle(R.string.rime_assistant_title)
+            setSummary(R.string.rime_assistant_summary)
+            isIconSpaceReserved = false
+            isSingleLineTitle = false
+            widgetLayoutResource = R.layout.preference_settings_navigation
+            intent = Intent(context, RimeAssistantActivity::class.java)
         })
     }
 

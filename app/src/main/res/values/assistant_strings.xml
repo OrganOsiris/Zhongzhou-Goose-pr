@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_connection">模型连接</string>
+    <string name="assistant_clear_history">清空历史</string>
+    <string name="assistant_privacy">描述你想要的修改。助手会把请求和当前工作区上下文发送到你选择的模型服务。请先检查变更预览，再明确应用。</string>
+    <string name="assistant_connection_shared">布局助手与 Rime 助手共用此处的模型连接和密钥，分别保留聊天历史。现有 JS 工具使用各自的设置。</string>
+    <string name="assistant_protocol">API 协议</string>
+    <string-array name="assistant_protocol_names">
+        <item>OpenAI Chat Completions</item>
+        <item>OpenAI Responses</item>
+        <item>Anthropic Messages</item>
+    </string-array>
+    <string name="assistant_endpoint">HTTPS API 基础地址或完整接口地址</string>
+    <string name="assistant_model">模型名称</string>
+    <string name="assistant_key">新 API 密钥</string>
+    <string name="assistant_key_keep">密钥留空将保留已保存的密钥。密钥加密保存在本机，不会放入提示词。</string>
+    <string name="assistant_save_connection">保存连接</string>
+    <string name="assistant_clear_key">清除已存密钥</string>
+    <string name="assistant_key_cleared">已清除保存的密钥。</string>
+    <string name="assistant_connected_model">%1$s · %2$s</string>
+    <string name="assistant_setup_needed">发送请求前，请设置 API 地址、模型和密钥。</string>
+    <string name="assistant_connection_saved">连接已保存。下次请求时将确认目标主机授权。</string>
+    <string name="assistant_history_user">你</string>
+    <string name="assistant_history_reply">助手</string>
+    <string name="assistant_history_empty">此助手还没有聊天历史。历史消息只供参考，不能直接应用修改。</string>
+    <string name="assistant_history_cleared">已清除此助手的历史和待应用预览。</string>
+    <string name="assistant_request">描述想要的修改</string>
+    <string name="assistant_request_empty">请先输入请求。</string>
+    <string name="assistant_send">发送</string>
+    <string name="assistant_cancel">取消</string>
+    <string name="assistant_apply">应用已审阅的修改</string>
+    <string name="assistant_working">正在等待模型回复…</string>
+    <string name="assistant_reading">正在读取参考内容：%1$s</string>
+    <string name="assistant_review">请检查说明、完整差异和预览，确认符合要求后再应用。</string>
+    <string name="assistant_finished">已收到回复，尚未应用任何修改。</string>
+    <string name="assistant_applying">正在应用已审阅的修改…</string>
+    <string name="assistant_cancelled">已取消，不会应用待确认的方案。</string>
+    <string name="assistant_host_title">允许连接此模型服务？</string>
+    <string name="assistant_host_message">是否向 %1$s 发送请求？\n\n当前目标：%2$s\n\n你的请求、当前草稿或配置上下文，以及本次按需读取的配置文件和参考内容，将发送给此服务。两个助手共用此主机授权；修改连接后需要重新确认。</string>
+    <string name="assistant_host_allow">允许并发送</string>
+    <string name="assistant_error_configuration">请检查 HTTPS 地址、协议和模型名称。地址不能包含用户名、密码、查询参数或片段。</string>
+    <string name="assistant_error_key">保存的 API 密钥不存在或无法解密，请输入并保存新密钥。</string>
+    <string name="assistant_error_key_save">密钥加密失败，原有密钥已保留。</string>
+    <string name="assistant_error_stale">目标或模型连接已经变化，请重新发送请求以生成新预览。</string>
+    <string name="assistant_error_http">模型服务返回 HTTP %1$d，请检查地址、协议、模型和 API 密钥。</string>
+    <string name="assistant_error_network">请求失败，请检查网络和 API 地址后重试。</string>
+    <string name="assistant_error_timeout">请求超时，可以重试或选择响应更快的模型。</string>
+    <string name="assistant_error_reads">已达到按需读取次数上限，请缩小请求范围后重试。</string>
+    <string name="assistant_error_response">回复不完整、过大或不符合支持的修改格式，无法据此应用修改。</string>
+    <string name="assistant_error_workspace">工作区拒绝了本次请求：%1$s</string>
+    <string name="assistant_clear_history_confirm">清空当前助手的聊天历史和待应用预览？另一助手的历史会保留。</string>
+    <string name="assistant_clear_key_confirm">清除两个助手共用的已存 API 密钥？再次发送前需要重新填写密钥。</string>
+    <string name="assistant_reapply">重新应用改动</string>
+    <string name="assistant_undoing">正在撤销修改…</string>
+    <string name="assistant_draft_undone">已撤销一次布局草稿修改。</string>
+    <string name="assistant_restoring">正在核对上次未应用的提案…</string>
+    <string name="assistant_restored">已恢复未应用的提案，请检查差异后再应用。</string>
+    <string name="assistant_proposal_outdated">已保留上次提案供查看。目标、源内容或连接已变化，当前不能应用；请重新发送请求。</string>
+    <string name="assistant_error_response_incomplete">模型回复在完成前中断或达到输出上限，尚未生成可应用的修改。请缩小修改范围后重试。</string>
+    <string name="assistant_error_response_limit">模型回复超过本机可处理的大小，尚未应用修改。请一次只修改较少文件或按键。</string>
+    <string name="assistant_error_response_format">模型已结束回复，但未返回受支持的修改 JSON。可读说明会保留；尚未应用任何修改。</string>
+    <string name="assistant_error_response_provider">模型服务返回失败或拒绝结果，尚未生成可应用的修改。请检查模型及协议设置后重试。</string>
+</resources>

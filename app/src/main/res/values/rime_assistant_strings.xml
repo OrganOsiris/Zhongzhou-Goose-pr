@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_assistant_title">Rime AI 助手</string>
+    <string name="rime_assistant_summary">查看当前 Rime 配置并预览修改建议</string>
+    <string name="rime_assistant_scope">助手可读取当前配置根目录的 YAML，并提出新增或覆盖建议；词典、数据库、脚本、子目录和状态文件不在范围内。逐项查看差异并确认后，才通过现有 Rime 保存与部署事务应用。</string>
+    <string name="rime_assistant_reload">重新加载当前配置</string>
+    <string name="rime_assistant_loading">正在读取当前 Rime 配置…</string>
+    <string name="rime_assistant_target">配置：%1$s\n目录：%2$s\n配置文件：%3$d 个</string>
+    <string name="rime_assistant_error">无法打开 Rime 工作区：%1$s</string>
+    <string name="rime_assistant_locked">请先解锁设备，再打开 Rime 助手。</string>
+    <string name="rime_assistant_stale">Rime 配置、目录或文件内容已变化。请重新加载当前配置，并请求新的修改建议。</string>
+    <string name="rime_assistant_proposal">修改 %1$d 个 Rime 配置文件</string>
+    <string name="rime_assistant_saved">已保存并部署 %1$d 个 Rime 配置文件，请验证实际输入效果。</string>
+    <string name="rime_assistant_undone">已撤销最近一次 AI 保存并重新部署 Rime。</string>
+    <string name="rime_assistant_line_endings">换行格式变化：%1$s → %2$s</string>
+</resources>

@@ -325,6 +325,11 @@ object SettingsSearchIndex {
             activityClass = org.fcitx.fcitx5.android.ui.main.settings.im.RimeEngineManagerActivity::class.java
         ),
         SettingsSearchEntry(
+            R.string.rime_assistant_title, P_ENGINE,
+            listOf("rime ai", "ai assistant", "rime助手", "配置助手", "方案诊断", "yaml", "custom"),
+            activityClass = org.fcitx.fcitx5.android.ui.main.settings.assistant.rime.RimeAssistantActivity::class.java
+        ),
+        SettingsSearchEntry(
             R.string.rime_input_types, P_RIME,
             listOf("input types", "输入类型", "双拼", "自然码", "小鹤", "输入方案", "prisms"),
             route = SettingsRoute.MultiSelect(

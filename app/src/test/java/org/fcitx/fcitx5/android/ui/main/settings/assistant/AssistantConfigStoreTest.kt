@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.ui.main.settings.assistant
+
+import org.fcitx.fcitx5.android.FcitxApplication
+import org.fcitx.fcitx5.android.input.voice.js.JsVoiceSecretCrypto
+import org.fcitx.fcitx5.android.input.voice.js.JsVoiceSettingsStore
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
+import org.fcitx.fcitx5.android.utils.appContext
+import org.junit.Before
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import java.util.Base64
+
+/** A deterministic test cipher only; storage/namespace/authorization use the production code. */
+@Implements(value = JsVoiceSecretCrypto::class, isInAndroidSdk = false)
+class AssistantSecretCryptoShadow {
+    @Implementation fun encrypt(plaintext: String): String? {
+        beforeEncrypt?.invoke()
+        return if (failEncryption) null else "fixture:" + Base64.getEncoder().encodeToString(plaintext.toByteArray())
+    }
+    @Implementation fun decrypt(payload: String): String? = runCatching {
+        require(payload.startsWith("fixture:"))
+        String(Base64.getDecoder().decode(payload.removePrefix("fixture:")))
+    }.getOrNull()
+    companion object {
+        var failEncryption = false
+        var beforeEncrypt: (() -> Unit)? = null
+        fun reset() { failEncryption = false; beforeEncrypt = null }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = FcitxApplication::class,
+    shadows = [EditorApplicationShadow::class, AssistantSecretCryptoShadow::class])
+class AssistantConfigStoreTest {
+    private val owner = "configuration-assistants"
+    private val legacy = "js:llm-assistant"
+    private fun connection(model: String = "fixture-model") = AssistantConnection("https://model.example/v1", model)
+
+    @Before fun reset() {
+        AssistantSecretCryptoShadow.reset()
+        assertTrue(appContext.getSharedPreferences("js_voice_plugins", 0).edit().clear().commit())
+        assertTrue(appContext.getSharedPreferences("configuration_assistant_history", 0).edit().clear().commit())
+    }
+
+    @Test fun sharedNativeConnectionNeverLoadsOrChangesLegacyJsNamespace() {
+        JsVoiceSettingsStore.setValue(legacy, "endpoint", "https://legacy.example/v1")
+        JsVoiceSettingsStore.setValue(legacy, "model", "legacy-model")
+        assertTrue(JsVoiceSettingsStore.setSecret(legacy, "apiKey", "legacy-fixture-key"))
+        assertEquals("", AssistantConfigStore.load().endpoint)
+        assertFalse(AssistantConfigStore.hasKey())
+        assertTrue(AssistantConfigStore.save(connection(), "native-fixture-key"))
+        assertEquals("native-fixture-key", AssistantConfigStore.secret())
+        assertEquals("legacy-fixture-key", JsVoiceSettingsStore.secret(legacy, "apiKey"))
+        assertEquals("https://legacy.example/v1", JsVoiceSettingsStore.value(legacy, "endpoint"))
+        assertEquals("legacy-model", JsVoiceSettingsStore.value(legacy, "model"))
+        assertFalse(JsVoiceSettingsStore.values(owner).containsKey("apiKey"))
+        val stored = appContext.getSharedPreferences("js_voice_plugins", 0)
+            .getString(JsVoiceSettingsStore.secretKey(owner, "apiKey"), null)
+        assertNotNull(stored)
+        assertFalse(stored!!.contains("native-fixture-key"))
+    }
+
+    @Test fun savingANewModelChangesRevisionAndRequiresNewHostApprovalWhileKeepingTheKey() {
+        assertTrue(AssistantConfigStore.save(connection(), "fixture-key"))
+        val first = AssistantConfigStore.load()
+        assertTrue(first.revision.isNotBlank())
+        AssistantConfigStore.approve(first)
+        assertTrue(AssistantConfigStore.authorized(first))
+        assertTrue(AssistantConfigStore.save(first.copy(model = "other-model"), null))
+        val second = AssistantConfigStore.load()
+        assertNotEquals(first.revision, second.revision)
+        assertFalse(AssistantConfigStore.authorized(first))
+        assertFalse(AssistantConfigStore.authorized(second))
+        assertEquals("fixture-key", AssistantConfigStore.secret())
+        AssistantConfigStore.approve(second)
+        assertTrue(AssistantConfigStore.authorized(second))
+        assertTrue(runCatching { AssistantConfigStore.approve(first) }.isFailure)
+    }
+
+    @Test fun replacementRevokesOldApprovalBeforeEncryptionAndFailurePreservesTheOldKey() {
+        assertTrue(AssistantConfigStore.save(connection(), "old-fixture-key"))
+        val previous = AssistantConfigStore.load()
+        AssistantConfigStore.approve(previous)
+        var reachedEncryption = false
+        AssistantSecretCryptoShadow.beforeEncrypt = {
+            reachedEncryption = true
+            assertFalse("The new key must never be visible to an approved old connection", AssistantConfigStore.authorized(previous))
+        }
+        AssistantSecretCryptoShadow.failEncryption = true
+        assertFalse(AssistantConfigStore.save(previous.copy(endpoint = "https://new.example/v1"), "replacement-fixture-key"))
+        assertTrue(reachedEncryption)
+        assertEquals("old-fixture-key", AssistantConfigStore.secret())
+        assertEquals(previous.endpoint, AssistantConfigStore.load().endpoint)
+        assertNotEquals(previous.revision, AssistantConfigStore.load().revision)
+        assertFalse(AssistantConfigStore.authorized(previous))
+        assertFalse(AssistantConfigStore.authorized(AssistantConfigStore.load()))
+    }
+
+    @Test fun clearKeyRevokesBothOldAndCurrentApprovalWithoutDeletingTheJsKey() {
+        assertTrue(JsVoiceSettingsStore.setSecret(legacy, "apiKey", "legacy-fixture-key"))
+        assertTrue(AssistantConfigStore.save(connection(), "native-fixture-key"))
+        val previous = AssistantConfigStore.load()
+        AssistantConfigStore.approve(previous)
+        AssistantConfigStore.clearKey()
+        val current = AssistantConfigStore.load()
+        assertNotEquals(previous.revision, current.revision)
+        assertFalse(AssistantConfigStore.hasKey())
+        assertNull(AssistantConfigStore.secret())
+        assertFalse(AssistantConfigStore.authorized(previous))
+        assertFalse(AssistantConfigStore.authorized(current))
+        assertEquals("legacy-fixture-key", JsVoiceSettingsStore.secret(legacy, "apiKey"))
+    }
+
+    @Test fun historyPersistsSeparatelyAcrossNewInstancesAndClearingOneKeepsTheOther() {
+        AssistantHistory(appContext, "layout").append("layout request", "layout explanation")
+        AssistantHistory(appContext, "rime").append("rime request", "rime explanation")
+        val layout = AssistantHistory(appContext, "layout")
+        val rime = AssistantHistory(appContext, "rime")
+        assertEquals(listOf("layout request", "layout explanation"), layout.read().map { it.text })
+        assertEquals(listOf("rime request", "rime explanation"), rime.read().map { it.text })
+        val preferences = appContext.getSharedPreferences("configuration_assistant_history", 0)
+        assertEquals(setOf("history:layout", "history:rime"), preferences.all.keys)
+        layout.clear()
+        assertTrue(AssistantHistory(appContext, "layout").read().isEmpty())
+        assertEquals(listOf("rime request", "rime explanation"), AssistantHistory(appContext, "rime").read().map { it.text })
+        repeat(40) { rime.append("user ".repeat(2000), "reply ".repeat(2000)) }
+        val restored = AssistantHistory(appContext, "rime").read()
+        assertTrue(restored.size <= AssistantHistoryCodec.MAX_MESSAGES)
+        assertTrue(restored.sumOf { it.text.length } <= AssistantHistoryCodec.MAX_CHARS)
+    }
+}

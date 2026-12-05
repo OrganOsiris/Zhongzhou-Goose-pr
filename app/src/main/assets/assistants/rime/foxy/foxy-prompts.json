@@ -1,0 +1,1227 @@
+{
+  "formatVersion": 1,
+  "description": "Verbatim static string literals from Foxy's actual Rime prompt assembly methods. Includes supporting protocol/error literals; this is not a complete runtime system prompt. Dynamic workspace facts, selected references, hashes, request, suite/report and revision are supplied at runtime.",
+  "extraction": "Read UTF-8 smali; select exact method signatures; retain every const-string/const-string-jumbo in source order with original quoted literal, Java-escape-decoded text and 1-based source line. No trimming, translation, omission or execution.",
+  "sources": [
+    {
+      "path": "qs1.smali",
+      "sha256": "c3628aa7759ce9f4e7f5cf715cc1cd53437effbec0bbd7a1010b4987d38426f3",
+      "bytes": 84759
+    },
+    {
+      "path": "kz1.smali",
+      "sha256": "3638ea8ff67614ef400a3c9ee7c776a43d4dd27fa5d687bd4b66e556b57ec3e9",
+      "bytes": 476492
+    }
+  ],
+  "callChain": [
+    "RimeAiWorkspaceFragment.g0",
+    "ts1",
+    "ss1",
+    "qs1.n",
+    "kz1.g",
+    "kz1.l"
+  ],
+  "composition": [
+    {
+      "stage": "load",
+      "method": "qs1.n",
+      "description": "nz1.a = schema-tester-config SKILL + authoritative complete schema-test v1 JSON schema; nz1.b = rime-schema-edit SKILL; nz1.c = rime-schema-test SKILL; nz1.d = selected generic knowledge excerpts. Exact wrapper literals are preserved below."
+    },
+    {
+      "stage": "initial",
+      "method": "kz1.g",
+      "system": "nz1.a + optional knowledge (nz1.d)",
+      "user": "request + authoritative workspace facts + exact file hashes/content + decide-intent template"
+    },
+    {
+      "stage": "repair",
+      "method": "kz1.g",
+      "system": "nz1.b + separator + nz1.c + optional knowledge (nz1.d)",
+      "user": "request + workspace facts/content + preserved-value constraints + unchanged suite summary + report + authoritative workspace revision + patch template"
+    },
+    {
+      "stage": "context/retry",
+      "method": "kz1.l",
+      "description": "Bounded read/search results and a single-complete-JSON retry reminder; stage and dynamic values are not reconstructed here."
+    }
+  ],
+  "literals": [
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 1175,
+      "literal": "\"call to \\'resume\\' before \\'invoke\\' with coroutine\"",
+      "text": "call to 'resume' before 'invoke' with coroutine"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 1501,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2343,
+      "literal": "\"rime-ai/schema-test/v1/schema-test.schema.json\"",
+      "text": "rime-ai/schema-test/v1/schema-test.schema.json"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2402,
+      "literal": "\"$id\"",
+      "text": "$id"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2406,
+      "literal": "\"description\"",
+      "text": "description"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2410,
+      "literal": "\"$schema\"",
+      "text": "$schema"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2462,
+      "literal": "\"schema-tester-config/SKILL.md\"",
+      "text": "schema-tester-config/SKILL.md"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2474,
+      "literal": "\"\\n\\n## Authoritative JSON Schema for schema-test v1\\nThis complete schema is embedded here; do not request it using a workspace path.\\n```json\\n\"",
+      "text": "\n\n## Authoritative JSON Schema for schema-test v1\nThis complete schema is embedded here; do not request it using a workspace path.\n```json\n"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2482,
+      "literal": "\"\\n```\"",
+      "text": "\n```"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2494,
+      "literal": "\"rime-schema-edit/SKILL.md\"",
+      "text": "rime-schema-edit/SKILL.md"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2506,
+      "literal": "\"rime-schema-test/SKILL.md\"",
+      "text": "rime-schema-test/SKILL.md"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2522,
+      "literal": "\"rime-ai/knowledge/\"",
+      "text": "rime-ai/knowledge/"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2737,
+      "literal": "\".lua\"",
+      "text": ".lua"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2880,
+      "literal": "\"algebra\"",
+      "text": "algebra"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 2998,
+      "literal": "\"Bundled Rime references, provided by the Foxy author. Reference only; host validation and tests are authoritative.\\n\"",
+      "text": "Bundled Rime references, provided by the Foxy author. Reference only; host validation and tests are authoritative.\n"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 3096,
+      "literal": "\"/SKILL.md\"",
+      "text": "/SKILL.md"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 3318,
+      "literal": "\"=== \"",
+      "text": "=== "
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 3332,
+      "literal": "\" ===\"",
+      "text": " ==="
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 3421,
+      "literal": "\"/\"",
+      "text": "/"
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 3639,
+      "literal": "\"--- \"",
+      "text": "--- "
+    },
+    {
+      "source": "qs1.smali",
+      "method": "n(Ljava/lang/Object;)Ljava/lang/Object;",
+      "line": 3653,
+      "literal": "\" reference excerpt ---\"",
+      "text": " reference excerpt ---"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17027,
+      "literal": "\"AI returned an empty reply\"",
+      "text": "AI returned an empty reply"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17031,
+      "literal": "\"PASSED\"",
+      "text": "PASSED"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17033,
+      "literal": "\"\\n\\n\"",
+      "text": "\n\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17035,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17176,
+      "literal": "\"call to \\'resume\\' before \\'invoke\\' with coroutine\"",
+      "text": "call to 'resume' before 'invoke' with coroutine"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17520,
+      "literal": "\"Mirror: profile \"",
+      "text": "Mirror: profile "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17526,
+      "literal": "\", \"",
+      "text": ", "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17532,
+      "literal": "\" files, workspace \"",
+      "text": " files, workspace "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17572,
+      "literal": "\"\\n\\n            Workspace facts (authoritative for questions about this workspace):\\n            \"",
+      "text": "\n\n            Workspace facts (authoritative for questions about this workspace):\n            "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17574,
+      "literal": "\"\\n\\n            Workspace file contents with SHA-256 (use these exact hashes for expectedSha256):\\n            \"",
+      "text": "\n\n            Workspace file contents with SHA-256 (use these exact hashes for expectedSha256):\n            "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17577,
+      "literal": "\"\\n            User request:\\n            \"",
+      "text": "\n            User request:\n            "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17586,
+      "literal": "\"\\n\\n            Decide the intent:\\n            - To avoid uploading whole files, you may first return:\\n              {\\\"intent\\\":\\\"search\\\",\\\"query\\\":\\\"literal or regex text\\\",\\\"paths\\\":[\\\"optional/relative/path\\\"],\\\"regex\\\":false}\\n              Foxy returns matching line numbers and bounded snippets. Use this for symbols such as reverse_lookup, prefix, simplification or translator settings.\\n            - To read a specific small file, return:\\n              {\\\"intent\\\":\\\"read\\\",\\\"files\\\":[\\\"relative/path\\\"]}\\n              Put files with the same line range in one files array. For different ranges or mixed reads/searches, return:\\n              {\\\"intent\\\":\\\"context\\\",\\\"requests\\\":[{\\\"intent\\\":\\\"read\\\",\\\"files\\\":[\\\"a.yaml\\\"],\\\"startLine\\\":10,\\\"endLine\\\":30},{\\\"intent\\\":\\\"search\\\",\\\"query\\\":\\\"prefix\\\"}]}\\n              Return exactly one JSON object per reply. Never mix context requests with a suite or patch.\\n            - If the user asks a question or requests analysis only, return JSON:\\n              {\\\"intent\\\":\\\"answer\\\",\\\"answer\\\":\\\"concise answer grounded in the workspace facts\\\"}\\n              Do not invent files or tests for informational questions.\\n            - If the user asks to change behavior, return JSON:\\n              {\\\"intent\\\":\\\"change\\\",\\\"suite\\\":{schema-test v1 suite}}\\n               The suite must use formatVersion 1 and typed assertions; no JavaScript, Lua, or shell.\\n               Keep it focused on the requested behavior. Do not repeat workspace files or reference documents in the reply.\\n               Candidate comments are checked with candidateCommentAtIndex/candidateCommentContains; configuration\\n               wiring and absence of unwanted plugins can be checked with bounded fileContains/fileNotContains.\\n               Use only the authoritative JSON schema embedded in the system instructions; never read it via ../.\\n        \"",
+      "text": "\n\n            Decide the intent:\n            - To avoid uploading whole files, you may first return:\n              {\"intent\":\"search\",\"query\":\"literal or regex text\",\"paths\":[\"optional/relative/path\"],\"regex\":false}\n              Foxy returns matching line numbers and bounded snippets. Use this for symbols such as reverse_lookup, prefix, simplification or translator settings.\n            - To read a specific small file, return:\n              {\"intent\":\"read\",\"files\":[\"relative/path\"]}\n              Put files with the same line range in one files array. For different ranges or mixed reads/searches, return:\n              {\"intent\":\"context\",\"requests\":[{\"intent\":\"read\",\"files\":[\"a.yaml\"],\"startLine\":10,\"endLine\":30},{\"intent\":\"search\",\"query\":\"prefix\"}]}\n              Return exactly one JSON object per reply. Never mix context requests with a suite or patch.\n            - If the user asks a question or requests analysis only, return JSON:\n              {\"intent\":\"answer\",\"answer\":\"concise answer grounded in the workspace facts\"}\n              Do not invent files or tests for informational questions.\n            - If the user asks to change behavior, return JSON:\n              {\"intent\":\"change\",\"suite\":{schema-test v1 suite}}\n               The suite must use formatVersion 1 and typed assertions; no JavaScript, Lua, or shell.\n               Keep it focused on the requested behavior. Do not repeat workspace files or reference documents in the reply.\n               Candidate comments are checked with candidateCommentAtIndex/candidateCommentContains; configuration\n               wiring and absence of unwanted plugins can be checked with bounded fileContains/fileNotContains.\n               Use only the authoritative JSON schema embedded in the system instructions; never read it via ../.\n        "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17666,
+      "literal": "\"suite\"",
+      "text": "suite"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17743,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17745,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17747,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17771,
+      "literal": "\"intent\"",
+      "text": "intent"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17806,
+      "literal": "\"answer\"",
+      "text": "answer"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17818,
+      "literal": "\"message\"",
+      "text": "message"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17901,
+      "literal": "\"suite\"",
+      "text": "suite"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17921,
+      "literal": "\"schemaTest\"",
+      "text": "schemaTest"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17941,
+      "literal": "\"cases\"",
+      "text": "cases"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17953,
+      "literal": "\"formatVersion\"",
+      "text": "formatVersion"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17993,
+      "literal": "\": \"",
+      "text": ": "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 17998,
+      "literal": "\"error\"",
+      "text": "error"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18041,
+      "literal": "\"AI response did not include a test suite\"",
+      "text": "AI response did not include a test suite"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18173,
+      "literal": "\"name\"",
+      "text": "name"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18183,
+      "literal": "\"id\"",
+      "text": "id"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18292,
+      "literal": "\"; \"",
+      "text": "; "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18313,
+      "literal": "\" \\u2026\"",
+      "text": " …"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18330,
+      "literal": "\"Tests: \"",
+      "text": "Tests: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18336,
+      "literal": "\" case(s)\"",
+      "text": " case(s)"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18360,
+      "literal": "\"Running baseline and draft in the isolated process\"",
+      "text": "Running baseline and draft in the isolated process"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18489,
+      "literal": "\"NOW_UNSUPPORTED\"",
+      "text": "NOW_UNSUPPORTED"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18493,
+      "literal": "\"REGRESSION\"",
+      "text": "REGRESSION"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18497,
+      "literal": "\"status\"",
+      "text": "status"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18501,
+      "literal": "\"after\"",
+      "text": "after"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18551,
+      "literal": "\"before\"",
+      "text": "before"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18563,
+      "literal": "\"AI schema editing requires a before/after report\"",
+      "text": "AI schema editing requires a before/after report"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18763,
+      "literal": "\"Repair round \"",
+      "text": "Repair round "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18769,
+      "literal": "\"/\"",
+      "text": "/"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18777,
+      "literal": "\": requesting a patch\"",
+      "text": ": requesting a patch"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18918,
+      "literal": "\"\\n                User goal:\\n                \"",
+      "text": "\n                User goal:\n                "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18924,
+      "literal": "\"\\n\\n                Current workspace revision: \"",
+      "text": "\n\n                Current workspace revision: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18930,
+      "literal": "\"\\n                Workspace facts:\\n                \"",
+      "text": "\n                Workspace facts:\n                "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18936,
+      "literal": "\"\\n\\n                Workspace file contents with SHA-256 (expectedSha256 must equal these exact values; use null only for a new file).\\n                Files not shown below are listed with their SHA-256 in the facts; request one with read only if its body is required:\\n                \"",
+      "text": "\n\n                Workspace file contents with SHA-256 (expectedSha256 must equal these exact values; use null only for a new file).\n                Files not shown below are listed with their SHA-256 in the facts; request one with read only if its body is required:\n                "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18942,
+      "literal": "\"\\n\\n                Constraints:\\n                - Use the workspace files as the source of truth. Reference documents are generic and may use different defaults.\\n                - Preserve unrelated settings, including the exact reverse_lookup prefix/suffix read from the workspace, speller/alphabet, spelling algebra, switches and translator options. Never substitute a documentation/example default for the workspace\\'s actual value.\\n                - Keep existing custom patch entries unchanged unless the request requires changing them.\\n                - When changing reverse lookup, keep the existing prefix/suffix and tag wiring. Do not replace a prefix-based reverse_lookup_translator/affix chain with a plain translator that consumes the prefix as ordinary input.\\n                - Never include dictionary bodies (.dict.yaml) or rewrite files larger than 100 KB. Only include files that actually change, keep total response under 200 KB, and never repeat workspace context in the reply.\\n\\n                Suite summary (JSON is unchanged; do not resend or edit it):\\n                \"",
+      "text": "\n\n                Constraints:\n                - Use the workspace files as the source of truth. Reference documents are generic and may use different defaults.\n                - Preserve unrelated settings, including the exact reverse_lookup prefix/suffix read from the workspace, speller/alphabet, spelling algebra, switches and translator options. Never substitute a documentation/example default for the workspace's actual value.\n                - Keep existing custom patch entries unchanged unless the request requires changing them.\n                - When changing reverse lookup, keep the existing prefix/suffix and tag wiring. Do not replace a prefix-based reverse_lookup_translator/affix chain with a plain translator that consumes the prefix as ordinary input.\n                - Never include dictionary bodies (.dict.yaml) or rewrite files larger than 100 KB. Only include files that actually change, keep total response under 200 KB, and never repeat workspace context in the reply.\n\n                Suite summary (JSON is unchanged; do not resend or edit it):\n                "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18948,
+      "literal": "\"\\n\\n                Baseline report (failing cases only):\\n                \"",
+      "text": "\n\n                Baseline report (failing cases only):\n                "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18954,
+      "literal": "\"\\n\\n                Current draft report (failing cases only):\\n                \"",
+      "text": "\n\n                Current draft report (failing cases only):\n                "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18960,
+      "literal": "\"\\n\\n                Previous patch summary: \"",
+      "text": "\n\n                Previous patch summary: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18966,
+      "literal": "\"\\n\\n                Return only this JSON shape:\\n                {\\\"workspaceRevision\\\":\"",
+      "text": "\n\n                Return only this JSON shape:\n                {\"workspaceRevision\":"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 18972,
+      "literal": "\",\\\"summary\\\":\\\"...\\\",\\\"files\\\":[{\\\"path\\\":\\\"relative/path\\\",\\\"expectedSha256\\\":\\\"... or null\\\",\\\"content\\\":\\\"complete UTF-8 file text or null\\\"}]}\\n                Include only files needed for the request. No paths outside the workspace.\\n                Return exactly one JSON object. If more context is needed, return one read/search request or one\\n                {\\\"intent\\\":\\\"context\\\",\\\"requests\\\":[read/search requests]} object instead of a patch, never alongside it.\\n            \"",
+      "text": ",\"summary\":\"...\",\"files\":[{\"path\":\"relative/path\",\"expectedSha256\":\"... or null\",\"content\":\"complete UTF-8 file text or null\"}]}\n                Include only files needed for the request. No paths outside the workspace.\n                Return exactly one JSON object. If more context is needed, return one read/search request or one\n                {\"intent\":\"context\",\"requests\":[read/search requests]} object instead of a patch, never alongside it.\n            "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19065,
+      "literal": "\"patch \"",
+      "text": "patch "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19496,
+      "literal": "\"AI proposed no file changes. \"",
+      "text": "AI proposed no file changes. "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19531,
+      "literal": "\"AI could not produce a safe fix. \"",
+      "text": "AI could not produce a safe fix. "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19587,
+      "literal": "\"; \"",
+      "text": "; "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19605,
+      "literal": "\"Patch rejected to preserve existing configuration: \"",
+      "text": "Patch rejected to preserve existing configuration: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19701,
+      "literal": "\", \"",
+      "text": ", "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19733,
+      "literal": "\"Patch: \"",
+      "text": "Patch: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19739,
+      "literal": "\" | \"",
+      "text": " | "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 19831,
+      "literal": "\"Re-running the same suite on the patched draft\"",
+      "text": "Re-running the same suite on the patched draft"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20155,
+      "literal": "\"Workspace revision moved backwards\"",
+      "text": "Workspace revision moved backwards"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20233,
+      "literal": "\"workspaceId\"",
+      "text": "workspaceId"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20264,
+      "literal": "\"workspaceRevision\"",
+      "text": "workspaceRevision"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20456,
+      "literal": "\"Tests are still failing after 4 repair round(s).\\n\\n\"",
+      "text": "Tests are still failing after 4 repair round(s).\n\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20487,
+      "literal": "\"Test report is stale for the current workspace revision\"",
+      "text": "Test report is stale for the current workspace revision"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20500,
+      "literal": "\"Test report belongs to a different workspace\"",
+      "text": "Test report belongs to a different workspace"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20542,
+      "literal": "\"AI-generated test configuration is invalid: \"",
+      "text": "AI-generated test configuration is invalid: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20571,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20576,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20578,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20588,
+      "literal": "\"AI returned an empty answer\"",
+      "text": "AI returned an empty answer"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20606,
+      "literal": "\"The selected AI provider has no API key\"",
+      "text": "The selected AI provider has no API key"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "g(Ljava/lang/String;Ljava/lang/String;Lps1;Lp;Lmw;)Ljava/lang/Object;",
+      "line": 20616,
+      "literal": "\"Request is empty or too large\"",
+      "text": "Request is empty or too large"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23103,
+      "literal": "\", step \"",
+      "text": ", step "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23105,
+      "literal": "\"\"",
+      "text": ""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23182,
+      "literal": "\"call to \\'resume\\' before \\'invoke\\' with coroutine\"",
+      "text": "call to 'resume' before 'invoke' with coroutine"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23385,
+      "literal": "\"intent\"",
+      "text": "intent"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23417,
+      "literal": "\"context\"",
+      "text": "context"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23428,
+      "literal": "\"requests\"",
+      "text": "requests"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23556,
+      "literal": "\"\\n\\nREAD LIMIT REACHED (6 rounds). Do not search or read more. Continue now using the provided context; return the requested JSON answer/suite/patch.\"",
+      "text": "\n\nREAD LIMIT REACHED (6 rounds). Do not search or read more. Continue now using the provided context; return the requested JSON answer/suite/patch."
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23581,
+      "literal": "\"AI still requested context after the read limit\"",
+      "text": "AI still requested context after the read limit"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23594,
+      "literal": "\": \"",
+      "text": ": "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23598,
+      "literal": "\"%02x\"",
+      "text": "%02x"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23602,
+      "literal": "\" sha256=\"",
+      "text": " sha256="
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23604,
+      "literal": "\"SHA-256\"",
+      "text": "SHA-256"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23608,
+      "literal": "\".dict.yaml\"",
+      "text": ".dict.yaml"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23614,
+      "literal": "\"): \"",
+      "text": "): "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23618,
+      "literal": "\"FILE \"",
+      "text": "FILE "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23642,
+      "literal": "\">\"",
+      "text": ">"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23646,
+      "literal": "\"SEARCH ERROR: empty query\"",
+      "text": "SEARCH ERROR: empty query"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23681,
+      "literal": "\"SEARCH ERROR: query is longer than 120 characters; use a narrower literal\"",
+      "text": "SEARCH ERROR: query is longer than 120 characters; use a narrower literal"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23709,
+      "literal": "\"SEARCH ERROR: nested quantifiers are not allowed; use a literal query or a simpler regex\"",
+      "text": "SEARCH ERROR: nested quantifiers are not allowed; use a literal query or a simpler regex"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 23992,
+      "literal": "\".yaml\"",
+      "text": ".yaml"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24002,
+      "literal": "\".lua\"",
+      "text": ".lua"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24012,
+      "literal": "\".txt\"",
+      "text": ".txt"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24081,
+      "literal": "\".\"",
+      "text": "."
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24091,
+      "literal": "\"userdb\"",
+      "text": "userdb"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24093,
+      "literal": "\"sync\"",
+      "text": "sync"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24097,
+      "literal": "\"build\"",
+      "text": "build"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24101,
+      "literal": "\"log\"",
+      "text": "log"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24203,
+      "literal": "\"SEARCH ERROR: time budget reached; use a narrower literal query\"",
+      "text": "SEARCH ERROR: time budget reached; use a narrower literal query"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24566,
+      "literal": "\" \"",
+      "text": " "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24704,
+      "literal": "\"SEARCH query=\\\"\"",
+      "text": "SEARCH query=\""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24718,
+      "literal": "\"\\\" matches=0 scanned=\"",
+      "text": "\" matches=0 scanned="
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24724,
+      "literal": "\" (no matching lines)\"",
+      "text": " (no matching lines)"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24746,
+      "literal": "\"\\\" matches=\"",
+      "text": "\" matches="
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24752,
+      "literal": "\" scanned=\"",
+      "text": " scanned="
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 24807,
+      "literal": "\"SEARCH ERROR: invalid regex: \"",
+      "text": "SEARCH ERROR: invalid regex: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25015,
+      "literal": "\":\"",
+      "text": ":"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25021,
+      "literal": "\" \\u00b7 \"",
+      "text": " · "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25081,
+      "literal": "\"\\n\"",
+      "text": "\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25083,
+      "literal": "\"\\n\"",
+      "text": "\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25104,
+      "literal": "\"AI searched \\\"\"",
+      "text": "AI searched \""
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25110,
+      "literal": "\"\\\" (round \"",
+      "text": "\" (round "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25120,
+      "literal": "\" match(es) in \"",
+      "text": " match(es) in "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25122,
+      "literal": "\" file(s)\"",
+      "text": " file(s)"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25150,
+      "literal": "\"Search results (bounded):\"",
+      "text": "Search results (bounded):"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25188,
+      "literal": "\"AI returned an empty search request\"",
+      "text": "AI returned an empty search request"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25263,
+      "literal": "\"-\"",
+      "text": "-"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25323,
+      "literal": "\" MISSING invalid path\\n\"",
+      "text": " MISSING invalid path\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25385,
+      "literal": "\" MISSING (not present in this workspace)\\n\"",
+      "text": " MISSING (not present in this workspace)\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25507,
+      "literal": "\"\\n\"",
+      "text": "\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25699,
+      "literal": "\"... (truncated; \"",
+      "text": "... (truncated; "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25705,
+      "literal": "\" chars total; use startLine/endLine to read a range)\\n\"",
+      "text": " chars total; use startLine/endLine to read a range)\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25796,
+      "literal": "\"LINES \"",
+      "text": "LINES "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25800,
+      "literal": "\" of \"",
+      "text": " of "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25810,
+      "literal": "\" (long lines limited to 400 chars)\\n\"",
+      "text": " (long lines limited to 400 chars)\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25881,
+      "literal": "\"LINE RANGE ERROR: requested range is outside this file (\"",
+      "text": "LINE RANGE ERROR: requested range is outside this file ("
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25887,
+      "literal": "\" lines).\\n\"",
+      "text": " lines).\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25969,
+      "literal": "\"Only workspace-relative paths are readable.\\n\"",
+      "text": "Only workspace-relative paths are readable.\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 25980,
+      "literal": "\"\\n... (read character budget reached; use a narrower line range)\\n\"",
+      "text": "\n... (read character budget reached; use a narrower line range)\n"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26008,
+      "literal": "\"lines \"",
+      "text": "lines "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26084,
+      "literal": "\"end\"",
+      "text": "end"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26111,
+      "literal": "\"AI read \"",
+      "text": "AI read "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26126,
+      "literal": "\", \"",
+      "text": ", "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26142,
+      "literal": "\" (round \"",
+      "text": " (round "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26181,
+      "literal": "\", \"",
+      "text": ", "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26191,
+      "literal": "\" workspace file(s) (round \"",
+      "text": " workspace file(s) (round "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26216,
+      "literal": "\"Requested workspace files (authoritative; path + SHA-256 + content):\"",
+      "text": "Requested workspace files (authoritative; path + SHA-256 + content):"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26258,
+      "literal": "\"AI returned an empty file read request\"",
+      "text": "AI returned an empty file read request"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26266,
+      "literal": "\"Required value was null.\"",
+      "text": "Required value was null."
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26356,
+      "literal": "\"AI reply format error [\"",
+      "text": "AI reply format error ["
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26372,
+      "literal": "\"]: \"",
+      "text": "]: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26376,
+      "literal": "\"; requesting one corrected JSON reply (1/1)\"",
+      "text": "; requesting one corrected JSON reply (1/1)"
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26411,
+      "literal": "\"\\n\\nOUTPUT FORMAT ERROR: \"",
+      "text": "\n\nOUTPUT FORMAT ERROR: "
+    },
+    {
+      "source": "kz1.smali",
+      "method": "l(Lox0;Ljava/lang/String;Ljava/lang/String;Lfg0;Lc32;Ljava/lang/String;Lmw;)Ljava/lang/Object;",
+      "line": 26413,
+      "literal": "\"\\nReturn exactly one complete JSON object for the current stage. Do not return alternatives or consecutive objects. For multiple reads, use one {\\\"intent\\\":\\\"read\\\",\\\"files\\\":[\\\"a.yaml\\\",\\\"b.yaml\\\"]}. For different ranges or mixed read/search requests, use one {\\\"intent\\\":\\\"context\\\",\\\"requests\\\":[read/search objects]}. Never mix a context request with an answer, test suite or patch. Return one complete suite/patch when ready. Use the authoritative workspace revision and hashes already provided.\"",
+      "text": "\nReturn exactly one complete JSON object for the current stage. Do not return alternatives or consecutive objects. For multiple reads, use one {\"intent\":\"read\",\"files\":[\"a.yaml\",\"b.yaml\"]}. For different ranges or mixed read/search requests, use one {\"intent\":\"context\",\"requests\":[read/search objects]}. Never mix a context request with an answer, test suite or patch. Return one complete suite/patch when ready. Use the authoritative workspace revision and hashes already provided."
+    }
+  ]
+}

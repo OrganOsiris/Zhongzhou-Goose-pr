@@ -1,0 +1,13 @@
+{
+  "suiteId": "example-suite",
+  "workspaceId": "example-workspace",
+  "workspaceRevision": 5,
+  "backend": { "kind": "bundled", "libraryPath": "librime.so", "coreVersion": "1.15.0" },
+  "comparison": {
+    "cases": [
+      { "id": "goal", "beforeStatus": "FAILED", "afterStatus": "PASSED", "classification": "IMPROVED" },
+      { "id": "regression", "beforeStatus": "PASSED", "afterStatus": "FAILED", "classification": "REGRESSION" },
+      { "id": "unsupported", "beforeStatus": "PASSED", "afterStatus": "UNSUPPORTED", "classification": "NOW_UNSUPPORTED" }
+    ]
+  }
+}

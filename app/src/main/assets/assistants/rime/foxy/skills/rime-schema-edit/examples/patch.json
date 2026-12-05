@@ -1,0 +1,10 @@
+{
+  "workspaceRevision": 3,
+  "summary": "Add one option while preserving existing customization",
+  "files": [{
+    "path": "luna_pinyin.custom.yaml",
+    "expectedSha256": "<current-file-sha256>",
+    "content": "patch:\n  switches/@next: { name: zh_simp, reset: 0, states: [Traditional, Simplified] }\n"
+  }],
+  "testCaseIds": ["nihao-commit", "simplified-option"]
+}

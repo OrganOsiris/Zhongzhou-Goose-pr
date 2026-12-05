@@ -1,3 +1,13 @@
 # Unified patch context uses a single space for an otherwise empty line.
 patches/*.patch -whitespace
 app/src/main/assets/clearurls/* text eol=lf
+
+# Keep bundled layout knowledge consistent with its canonical UTF-8/LF hashes.
+app/src/main/assets/assistants/layout/**/*.md text eol=lf
+app/src/main/assets/assistants/layout/**/*.json text eol=lf
+
+# Preserve the exact source bytes of vendored Foxy Rime knowledge.
+app/src/main/assets/assistants/rime/foxy/** -text
+app/src/main/assets/assistants/rime/*.md text eol=lf
+app/src/main/assets/assistants/rime/references/*.md text eol=lf
+app/src/main/assets/assistants/rime/*.json text eol=lf

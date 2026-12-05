@@ -6,6 +6,9 @@
     <item name="button_layout_switch" type="id" />
     <item name="layout_editor_preview_scroll" type="id" />
     <item name="layout_editor_properties_scroll" type="id" />
+    <item name="assistant_conversation_scroll" type="id" />
+    <item name="assistant_app_bar" type="id" />
+    <item name="assistant_top_bar" type="id" />
     <item name="layout_editor_coordinator" type="id" />
     <item name="layout_editor_app_bar" type="id" />
     <item name="layout_editor_top_bar" type="id" />

@@ -1,0 +1,136 @@
+{
+  "rime": {
+    "default": [
+      [
+        {
+          "type": "AlphabetKey",
+          "main": "a",
+          "alt": "1",
+          "displayText": {
+            "default": "a",
+            "wanxiang_t9": "一"
+          },
+          "weight": 0.2
+        },
+        {
+          "type": "MacroKey",
+          "label": "复制",
+          "tap": {
+            "macro": [
+              {
+                "type": "shortcut",
+                "modifiers": [
+                  {
+                    "fcitx": "Ctrl_L"
+                  }
+                ],
+                "key": {
+                  "fcitx": "c"
+                }
+              }
+            ]
+          },
+          "swipeUpLabel": "全选",
+          "swipeUp": {
+            "macro": [
+              {
+                "type": "edit",
+                "action": "selectAll"
+              }
+            ]
+          },
+          "longPressLabel": "输入短语",
+          "longPress": {
+            "macro": [
+              {
+                "type": "text",
+                "text": "已复制"
+              }
+            ]
+          },
+          "weight": 0.2
+        },
+        {
+          "type": "NumPadKey",
+          "label": "左",
+          "sym": "Left",
+          "weight": 0.2
+        },
+        {
+          "type": "PlaceholderKey",
+          "main": "·",
+          "transparent": false,
+          "weight": 0.1,
+          "backgroundColor": "#FF334455"
+        },
+        {
+          "type": "SpaceKey"
+        }
+      ],
+      [
+        {
+          "type": "StickyModifierKey",
+          "modifier": "shift",
+          "label": "Shift",
+          "activeBackgroundColor": "#FF4477AA"
+        },
+        {
+          "type": "CapsKey"
+        },
+        {
+          "type": "BackspaceKey"
+        },
+        {
+          "type": "SymbolKey",
+          "label": ".",
+          "swipeDownLabel": "问号",
+          "swipeDown": {
+            "macro": [
+              {
+                "type": "text",
+                "text": "?"
+              }
+            ]
+          }
+        },
+        {
+          "type": "MacroKey",
+          "label": "a",
+          "tap": {
+            "macro": [
+              {
+                "type": "tap",
+                "keys": [
+                  {
+                    "fcitx": "a"
+                  }
+                ]
+              }
+            ]
+          },
+          "composeOverride": {
+            "type": "MacroKey",
+            "label": "选1",
+            "tap": {
+              "macro": [
+                {
+                  "type": "tap",
+                  "keys": [
+                    {
+                      "fcitx": "1"
+                    }
+                  ]
+                }
+              ]
+            },
+            "independentColor": true,
+            "backgroundColor": "#FF336699"
+          }
+        },
+        {
+          "type": "ReturnKey"
+        }
+      ]
+    ]
+  }
+}

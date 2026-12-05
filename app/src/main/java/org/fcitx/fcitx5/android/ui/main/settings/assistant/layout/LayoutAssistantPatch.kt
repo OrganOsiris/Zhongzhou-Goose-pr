@@ -1,0 +1,347 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+package org.fcitx.fcitx5.android.ui.main.settings.assistant.layout
+
+import kotlinx.serialization.json.*
+import org.fcitx.fcitx5.android.core.KeyCodec
+import org.fcitx.fcitx5.android.input.editing.TextEditingLayoutLoader
+import org.fcitx.fcitx5.android.input.editing.TextEditingLayoutResolver
+import org.fcitx.fcitx5.android.input.keyboard.KeyDef
+import org.fcitx.fcitx5.android.input.voice.js.JsAppButtonBinding
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.data.LayoutDocument
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.LayoutKeyOperations
+import org.fcitx.fcitx5.android.ui.main.settings.behavior.utils.LayoutJsonUtils
+
+/** All mutations are on a detached copy. A failed operation never changes the editor. */
+internal object LayoutAssistantPatch {
+    data class Result(val document: LayoutDocument, val changes: List<String>)
+    private val keyTypes = setOf("AlphabetKey", "CapsKey", "LayoutSwitchKey", "CommaKey", "LanguageKey", "SpaceKey", "SymbolKey", "ReturnKey", "BackspaceKey", "NumPadKey", "MiniSpaceKey", "PlaceholderKey", "StickyModifierKey", "MacroKey")
+    private val colors = setOf("backgroundColor", "textColor", "altTextColor", "activeBackgroundColor", "activeTextColor", "shadowColor")
+    private val monetColors = colors.mapTo(mutableSetOf()) { it + "Monet" }
+    private val actions = setOf("tap", "swipeUp", "swipeDown", "swipe", "longPress")
+    private val fields = setOf("type", "main", "alt", "displayText", "label", "subLabel", "modifier", "sym", "transparent", "weight", "rowHeightPercent", "splitAfter", "splitRowDisabled", "column", "columnSpan", "rowSpan", "swipeUpLabel", "swipeDownLabel", "swipeLabel", "altLabel", "longPressLabel", "iconSlot", "independentColor", "composeOverride") + colors + monetColors + actions
+    private val boolFields = setOf("transparent", "splitAfter", "splitRowDisabled", "independentColor")
+    private val gridFields = setOf("column", "columnSpan", "rowSpan")
+    private val dualSwipe = setOf("MacroKey", "StickyModifierKey", "CapsKey", "LayoutSwitchKey", "SymbolKey", "ReturnKey", "BackspaceKey")
+    private val appIds = setOf("undo", "redo", "cursor_move", "floating_toggle", "split_keyboard", "clipboard", "voice_input", "theme_toggle", "random_theme", "language_switch", "theme", "icon_theme", "input_method_options", "switch_input_method", "rime_schema_menu", "reload_config", "virtual_keyboard", "one_handed_keyboard", "edit_text_keyboard_layout", "text_keyboard_layout_file_select", "text_keyboard_layout_profiles", "ai_assistant", "js_tools", "browse_user_data_dir", "settings_global_options", "settings_input_methods", "settings_candidates_window", "settings_clipboard", "settings_symbol", "settings_input_stats", "settings_js_plugins", "settings_scheme_updates", "settings_data_backup", "settings_advanced", "settings_developer", "settings_about", "settings_license", "edit_fontset", "more")
+    private val modifierNames = setOf("Ctrl_L", "Ctrl_R", "Alt_L", "Alt_R", "Shift_L", "Shift_R", "Meta_L", "Meta_R", "Super_L", "Super_R", "Hyper_L", "Hyper_R", "Mode_switch", "ISO_Level3_Shift", "ISO_Level5_Shift")
+
+    fun apply(base: LayoutDocument, entryKey: String, operations: JsonArray, isTextEditingLayout: Boolean = defaultTextEditingEntry(entryKey), jsAppActionIds: Set<String> = emptySet()): Result {
+        require(operations.size in 1..64) { "Expected 1–64 operations" }
+        require(operations.toString().length <= 256 * 1024) { "Proposal is too large" }
+        val rows = requireNotNull(base.entries[entryKey]) { "The target entry no longer exists" }
+            .map { row -> row.map { copyMap(it) }.toMutableList() }.toMutableList()
+        val editing = isTextEditingLayout || rows.flatten().any { key -> gridFields.any { it in key } }
+        val heights = base.heights.toMutableMap()
+        val landscape = base.landscapeHeights.toMutableMap()
+        val changes = mutableListOf<String>()
+        operations.forEachIndexed { index, element ->
+            val op = element as? JsonObject ?: error("Operation "+index+" must be an object")
+            fun allowed(vararg names: String) = require(op.keys.all { it in names || it == "type" }) { "Unknown operation field" }
+            fun row(name: String = "row", insert: Boolean = false): Int = integer(op[name], name).also {
+                require(it in 0..(rows.size - if (insert) 0 else 1)) { "Row index is outside the current entry" }
+            }
+            fun column(r: Int, name: String = "column", insert: Boolean = false): Int = integer(op[name], name).also {
+                require(it in 0..(rows[r].size - if (insert) 0 else 1)) { "Key index is outside the row" }
+            }
+            when (val type = string(op["type"], "type")) {
+                "update_key" -> {
+                    allowed("row", "column", "set", "remove")
+                    val r = row(); val c = column(r)
+                    val old = rows[r][c]
+                    val set = op["set"] as? JsonObject ?: error("set must be an object")
+                    require(set.keys.all { it in fields }) { "Unknown key field in set" }
+                    val remove = (op["remove"] as? JsonArray)?.map { string(it, "remove") }.orEmpty()
+                    require(op["remove"] == null || op["remove"] is JsonArray) { "remove must be an array" }
+                    require(remove.all { it in fields } && remove.none { it in set }) { "Invalid remove fields" }
+                    val next = copyMap(old)
+                    remove.forEach(next::remove)
+                    set.forEach { (k, v) -> next[k] = fromJson(v) }
+                    preserveOverrideExtensions(next, old)
+                    validateKey(next, base, entryKey, editing = editing, previous = old, jsAppActionIds = jsAppActionIds)
+                    val editsRowMarker = "splitRowDisabled" in set || "splitRowDisabled" in remove
+                    require(!editsRowMarker || c == 0) { "splitRowDisabled belongs on the first key" }
+                    val disabled = if (editsRowMarker) next["splitRowDisabled"] == true else LayoutKeyOperations.isSplitRowDisabled(rows[r])
+                    rows[r][c] = next
+                    LayoutKeyOperations.setSplitRowDisabled(rows[r], disabled)
+                    changes += "update_key: row "+(r+1)+", key "+(c+1)+" — "+(set.keys + remove).joinToString()
+                }
+                "insert_key" -> {
+                    allowed("row", "column", "key")
+                    val r = row(); val c = column(r, insert = true)
+                    val key = newKey(op["key"], null, base, entryKey, editing, jsAppActionIds)
+                    require(c == 0 || !key.containsKey("splitRowDisabled")) { "splitRowDisabled belongs on the first key" }
+                    val disabled = if (c == 0 && key.containsKey("splitRowDisabled")) key["splitRowDisabled"] == true else LayoutKeyOperations.isSplitRowDisabled(rows[r])
+                    rows[r].add(c, key)
+                    LayoutKeyOperations.setSplitRowDisabled(rows[r], disabled)
+                    changes += "insert_key: row "+(r+1)+", key "+(c+1)
+                }
+                "delete_key" -> {
+                    allowed("row", "column")
+                    val r = row(); val c = column(r)
+                    LayoutKeyOperations.removeKey(rows[r], c)
+                    changes += "delete_key: row "+(r+1)+", key "+(c+1)
+                }
+                "move_key" -> {
+                    allowed("fromRow", "fromColumn", "toRow", "toColumn")
+                    val from = row("fromRow"); val source = column(from, "fromColumn")
+                    val key = copyMap(rows[from][source]).apply { remove("splitRowDisabled") }
+                    LayoutKeyOperations.removeKey(rows[from], source)
+                    val to = row("toRow"); val dest = column(to, "toColumn", true)
+                    if (dest == 0 && rows[to].firstOrNull()?.get("splitRowDisabled") == true) {
+                        rows[to][0].remove("splitRowDisabled"); key["splitRowDisabled"] = true
+                    }
+                    rows[to].add(dest, key)
+                    changes += "move_key: "+(from+1)+":"+(source+1)+" → "+(to+1)+":"+(dest+1)
+                }
+                "replace_row", "insert_row" -> {
+                    allowed("row", "keys")
+                    val r = row(insert = type == "insert_row")
+                    val keys = op["keys"] as? JsonArray ?: error("keys must be an array")
+                    require(keys.size in 1..64) { "A row needs 1–64 keys" }
+                    val previous = if (type == "replace_row") rows[r] else emptyList()
+                    val next = keys.mapIndexed { c, value -> newKey(value, previous.getOrNull(c), base, entryKey, editing, jsAppActionIds) }.toMutableList()
+                    if (type == "replace_row") {
+                        if (previous.firstOrNull()?.get("splitRowDisabled") == true && !next[0].containsKey("splitRowDisabled")) next[0]["splitRowDisabled"] = true
+                        rows[r] = next
+                    } else rows.add(r, next)
+                    changes += type+": row "+(r+1)+", "+next.size+" keys"
+                }
+                "delete_row" -> {
+                    allowed("row")
+                    val r = row(); rows.removeAt(r)
+                    changes += "delete_row: row "+(r+1)
+                }
+                "replace_rows" -> {
+                    allowed("rows")
+                    val supplied = op["rows"] as? JsonArray ?: error("rows must be an array")
+                    require(supplied.size in 1..64) { "Expected 1–64 rows" }
+                    val next = supplied.mapIndexed { r, value ->
+                        val keys = value as? JsonArray ?: error("Each row must be an array")
+                        require(keys.size in 1..64) { "A row needs 1–64 keys" }
+                        keys.mapIndexed { c, key -> newKey(key, rows.getOrNull(r)?.getOrNull(c), base, entryKey, editing, jsAppActionIds) }.toMutableList().also {
+                            if (rows.getOrNull(r)?.firstOrNull()?.get("splitRowDisabled") == true && !it[0].containsKey("splitRowDisabled")) it[0]["splitRowDisabled"] = true
+                        }
+                    }
+                    rows.clear(); rows.addAll(next)
+                    changes += "replace_rows: "+rows.size+" rows"
+                }
+                "set_height" -> {
+                    allowed("orientation", "value")
+                    val destination = when (string(op["orientation"], "orientation")) {
+                        "portrait" -> heights
+                        "landscape" -> landscape
+                        else -> error("Unknown orientation")
+                    }
+                    require(op.containsKey("value")) { "Missing height value" }
+                    val value = op["value"]
+                    require(entryKey != TextEditingLayoutResolver.TEXT_EDITOR_LAYOUT) { "text_editor uses a fixed-height bar" }
+                    val owner = LayoutJsonUtils.auxBarOwnerKey(entryKey)
+                    if (value == JsonNull) destination.remove(owner)
+                    else destination[owner] = integer(value, "value").also { require(it in 10..90) { "Height must be 10–90" } }
+                    changes += "set_height: "+owner+" / "+string(op["orientation"], "orientation")+" = "+value
+                }
+                else -> error("Unknown layout operation: "+type)
+            }
+            require(rows.isNotEmpty() && rows.all { it.isNotEmpty() }) { "The result cannot have empty rows" }
+            require(rows.all { row -> row.drop(1).none { it["splitRowDisabled"] == true } }) { "splitRowDisabled belongs on the first key" }
+            require(rows.size <= 64 && rows.all { it.size <= 64 } && rows.sumOf { it.size } <= 1024) { "Layout exceeds the size limit" }
+        }
+        require(rows.isNotEmpty() && rows.all { it.isNotEmpty() }) { "The result cannot have empty rows" }
+        require(toJson(rows).toString().length <= 256 * 1024) { "The target entry exceeds the context size limit" }
+        if (editing) {
+            require(rows.size <= 32 && rows.sumOf { it.size } <= 512) { "A text-editing layout supports at most 32 rows and 512 keys" }
+            require(rows.flatten().all { it["type"] !in setOf("PlaceholderKey", "StickyModifierKey") }) { "Unsupported text-editing key type" }
+            val parsed = TextEditingLayoutLoader.fromRows(rows)
+            require(parsed != null && parsed.rows.map { it.size } == rows.map { it.size }) { "Invalid text-editing keys or overlapping/out-of-bounds grid cells" }
+        }
+        return Result(base.copy(entries = base.entries + (entryKey to rows), heights = heights, landscapeHeights = landscape), changes)
+    }
+
+    private fun newKey(value: JsonElement?, old: Map<String, Any?>?, base: LayoutDocument, entry: String, editing: Boolean, jsAppActionIds: Set<String>): MutableMap<String, Any?> {
+        val obj = value as? JsonObject ?: error("A key must be an object")
+        require(obj.keys.all { it in fields || (old?.containsKey(it) == true && toJson(old[it]) == obj[it]) }) { "Unknown key field" }
+        val result = old?.filterKeys { it !in fields }?.let(::copyMap) ?: mutableMapOf()
+        obj.forEach { (k, v) -> result[k] = fromJson(v) }
+        preserveOverrideExtensions(result, old)
+        validateKey(result, base, entry, editing = editing, previous = old, jsAppActionIds = jsAppActionIds)
+        return result
+    }
+
+    private fun validateKey(key: Map<String, Any?>, base: LayoutDocument, entry: String, depth: Int = 0, editing: Boolean = false, previous: Map<String, Any?>? = null, jsAppActionIds: Set<String> = emptySet()) {
+        require(depth <= 1) { "Nested composeOverride is unsupported" }
+        val type = key["type"] as? String ?: error("Missing key type")
+        require(type in keyTypes) { "Unknown key type: "+type }
+        key.forEach { (name, value) ->
+            when {
+                name !in fields -> Unit // Preserved existing extensions are never interpreted.
+                value == null && name !in actions && name !in setOf("type", "composeOverride", "displayText") -> Unit
+                name in gridFields -> {
+                    require(editing) { "Grid coordinates belong to text-editing layouts" }
+                    val max = if (name == "rowSpan") 32 else if (name == "column") 127 else 128
+                    number(value, name, if (name == "column") 0.0 else 1.0, max.toDouble())
+                    require((value as Number).toDouble() == value.toInt().toDouble()) { name+" must be an integer" }
+                }
+                name in boolFields -> require(value is Boolean) { name+" must be boolean" }
+                name == "weight" -> number(value, name, 0.0, 1.0)
+                name == "rowHeightPercent" -> number(value, name, 1.0, 100.0)
+                name in colors -> require(LayoutJsonUtils.parseOptionalInt(toJson(value)) != null && (value !is Number || (value.toDouble().isFinite() && value.toDouble() == value.toLong().toDouble() && value.toLong() in Int.MIN_VALUE.toLong()..0xffffffffL))) { "Invalid color: "+name }
+                name in monetColors -> require(value is String && value.length <= 80) { "Invalid Monet color" }
+                name == "displayText" -> require(value is String || (value is Map<*, *> && value.all { it.key is String && it.value is String })) { "displayText must be text or schema/text pairs" }
+                name in actions -> {
+                    // Only this original key and action field may retain an unknown legacy value.
+                    val unchanged = previous != null && type == previous["type"] && previous.containsKey(name) && toJson(previous[name]) == toJson(value)
+                    if (!unchanged) validateAction(value, base, entry, editing, jsAppActionIds)
+                }
+                name == "composeOverride" -> {
+                    require(depth == 0 && value is Map<*, *>) { "Invalid composeOverride" }
+                    val override = copyMap(value.entries.associate { (k, v) -> require(k is String); k to v })
+                    val previousOverride = previous?.get("composeOverride") as? Map<*, *>
+                    require(override.all { (k, v) -> k in fields || (previousOverride?.containsKey(k) == true && previousOverride[k] == v) }) { "Unknown composeOverride field" }
+                    override.putIfAbsent("type", type)
+                    val previousKey = previousOverride?.entries?.associate { (k, v) -> require(k is String); k to v }?.toMutableMap()
+                    previousKey?.putIfAbsent("type", previous?.get("type"))
+                    validateKey(override, base, entry, depth + 1, editing, previousKey, jsAppActionIds)
+                }
+                name == "sym" -> require((value is Number && value.toDouble().isFinite() && value.toDouble() == value.toInt().toDouble()) || (value is String && LayoutJsonUtils.resolveKeysym(value) != null)) { "Invalid NumPad keysym" }
+                else -> require(value is String && value.length <= 16384) { name+" must be text" }
+            }
+        }
+        fun nonblank(name: String) = require((key[name] as? String)?.isNotBlank() == true) { name+" must not be empty" }
+        when (type) {
+            "AlphabetKey" -> { nonblank("main"); nonblank("alt"); require((key["main"] as? String)?.length == 1 && (key["alt"] as? String)?.length == 1) { "AlphabetKey main/alt need one UTF-16 unit each" } }
+            "MacroKey" -> { nonblank("label"); require(key["tap"] != null) { "MacroKey requires tap" } }
+            "StickyModifierKey" -> require(key["modifier"] in setOf("ctrl", "shift", "alt")) { "Invalid sticky modifier" }
+            "LayoutSwitchKey", "SymbolKey", "NumPadKey" -> nonblank("label")
+        }
+        val editingKey = if (editing) LayoutJsonUtils.parseKeyJson(toJson(key).jsonObject)?.let(LayoutJsonUtils::createKeyDef) else null
+        require("tap" !in key || type == "MacroKey" || (editingKey != null && editingKey.behaviors.none { it is KeyDef.Behavior.Press })) { "This key type does not consume custom tap" }
+        require(("swipeUp" !in key && "swipeDown" !in key) || type in dualSwipe) { "This key type does not consume directional swipe macros" }
+        require("longPress" !in key || type in setOf("MacroKey", "StickyModifierKey") || (editingKey != null && editingKey.behaviors.none { it is KeyDef.Behavior.LongPress })) { "This key type does not consume custom longPress" }
+        require("swipe" !in key || type in dualSwipe || type == "SpaceKey") { "This key type does not consume swipe" }
+    }
+
+    private fun resolvesLayerTarget(target: String, baseName: String, base: LayoutDocument): Boolean {
+        val normalized = target.trim()
+        if (normalized.isEmpty()) return false
+
+        if (normalized.contains(':')) {
+            val subMode = normalized.substringAfter(':')
+            if (subMode.isNotEmpty()) {
+                if ("$baseName:$subMode" in base.entries) return true
+                val layerSubMode = if (LayoutJsonUtils.isLayerSubModeLabel(subMode)) {
+                    subMode
+                } else {
+                    LayoutJsonUtils.toLayerSubModeLabel(subMode)
+                }
+                if ("$baseName:$layerSubMode" in base.entries) return true
+            }
+        }
+
+        if (normalized in base.entries) return true
+        val layerSubMode = if (LayoutJsonUtils.isLayerSubModeLabel(normalized)) {
+            normalized
+        } else {
+            LayoutJsonUtils.toLayerSubModeLabel(normalized)
+        }
+        return "$baseName:$layerSubMode" in base.entries
+    }
+
+    private fun validateAction(value: Any?, base: LayoutDocument, entry: String, editing: Boolean, jsAppActionIds: Set<String>) {
+        val action = value as? Map<*, *> ?: error("An action must be an object")
+        require(action.keys == setOf("macro")) { "Only macro actions are supported" }
+        val steps = action["macro"] as? List<*> ?: error("macro must be an array")
+        require(steps.size in 1..64) { "A macro needs 1–64 steps" }
+        steps.forEach { raw ->
+            val step = raw as? Map<*, *> ?: error("A macro step must be an object")
+            fun allowed(vararg names: String) = require(step.keys.all { it in names || it == "type" }) { "Unknown macro step field" }
+            fun text(name: String): String = (step[name] as? String)?.takeIf { it.isNotEmpty() } ?: error("Missing macro "+name)
+            fun refs(name: String, modifier: Boolean = false) {
+                val list = step[name] as? List<*> ?: error(name+" must be an array")
+                require(list.size in 1..16) { "Expected 1–16 key references" }
+                list.forEach { keyRef(it, modifier) }
+            }
+            when (val type = step["type"] as? String) {
+                "tap", "down", "up" -> { allowed("keys"); refs("keys") }
+                "text" -> { allowed("text"); require(text("text").length <= 16384) { "Macro text too long" } }
+                "edit" -> { allowed("action"); require(text("action") in setOf("copy", "cut", "paste", "selectAll", "undo", "redo") || (editing && text("action") in setOf("toggleSelection", "toggle_selection"))) { "Unknown edit action" } }
+                "app" -> {
+                    allowed("id")
+                    val id = text("id")
+                    require(id in appIds || (id in jsAppActionIds && JsAppButtonBinding.decode(id) != null)) { "Unknown app action" }
+                }
+                "shortcut" -> { allowed("modifiers", "key"); refs("modifiers", true); keyRef(step["key"], false) }
+                "layer" -> {
+                    allowed("mode", "target")
+                    val mode = text("mode"); require(mode in setOf("to", "osl", "back")) { "Unknown layer mode" }
+                    require(!step.containsKey("target") || step["target"] is String) { "Layer target must be text" }
+                    val target = step["target"] as? String ?: ""
+                    require(mode == "back" || step["target"] is String) { "Layer target required" }
+                    require(mode != "osl" || target.isNotBlank()) { "Layer target required" }
+                    if (mode != "back" && target.isNotEmpty()) {
+                        val baseName = LayoutJsonUtils.baseLayoutNameFromEntryKey(entry)
+                        require("__variant__" !in target && (resolvesLayerTarget(target, baseName, base) || (mode == "to" && target in setOf("Symbol", "Emoji", "Kaomoji")))) { "Layer target does not exist in this profile" }
+                    }
+                }
+                else -> error("Unknown macro step: "+type)
+            }
+        }
+    }
+
+    private fun defaultTextEditingEntry(entry: String): Boolean {
+        val parsed = LayoutJsonUtils.parseEntryKey(entry)
+        return entry == TextEditingLayoutResolver.TEXT_EDITOR_LAYOUT ||
+            TextEditingLayoutResolver.isEditorLayerLabel(parsed?.subLayout ?: parsed?.layoutName ?: entry)
+    }
+
+    private fun preserveOverrideExtensions(key: MutableMap<String, Any?>, previous: Map<String, Any?>?) {
+        val old = previous?.get("composeOverride") as? Map<*, *> ?: return
+        val current = key["composeOverride"] as? Map<*, *> ?: return
+        val next = copyMap(current.entries.associate { (k, v) -> require(k is String); k to v })
+        old.forEach { (k, v) ->
+            require(k is String)
+            if (k !in fields) {
+                require(!next.containsKey(k) || next[k] == v) { "Existing composeOverride extensions must be preserved" }
+                next[k] = copyValue(v)
+            }
+        }
+        key["composeOverride"] = next
+    }
+
+    private fun keyRef(value: Any?, modifier: Boolean) {
+        val ref = value as? Map<*, *> ?: error("KeyRef must be an object")
+        require(ref.size == 1) { "KeyRef must have exactly one field" }
+        when {
+            ref.containsKey("fcitx") -> {
+                val name = ref["fcitx"] as? String ?: error("fcitx must be text")
+                require(name.length in 1..64 && KeyCodec.parse(name).sym != 0) { "Unknown Fcitx key name" }
+                if (modifier) require(name in modifierNames) { "Not a shortcut modifier" }
+            }
+            ref.containsKey("android") -> {
+                val code = ref["android"] as? Number ?: error("android must be an integer")
+                require(code.toDouble().isFinite() && code.toDouble() == code.toInt().toDouble() && code.toInt() in 1..304) { "Invalid Android keycode" }
+                if (modifier) require(code.toInt() in setOf(57, 58, 59, 60, 63, 113, 114, 117, 118)) { "Not an Android modifier key" }
+            }
+            else -> error("Unknown KeyRef field")
+        }
+    }
+
+    private fun number(value: Any?, name: String, min: Double, max: Double) {
+        val n = (value as? Number)?.toDouble() ?: error(name+" must be numeric")
+        require(n.isFinite() && n in min..max) { name+" is outside its range" }
+    }
+    private fun integer(value: JsonElement?, name: String): Int = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: error(name+" must be an integer")
+    private fun string(value: JsonElement?, name: String): String = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: error(name+" must be text")
+    internal fun toJson(value: Any?): JsonElement = LayoutJsonUtils.convertToJsonProperty(value)
+    private fun fromJson(value: JsonElement): Any? = when (value) {
+        JsonNull -> null
+        is JsonObject -> value.mapValues { fromJson(it.value) }.toMutableMap()
+        is JsonArray -> value.map(::fromJson).toMutableList()
+        is JsonPrimitive -> if (value.isString) value.content else value.booleanOrNull ?: value.intOrNull ?: value.longOrNull ?: value.doubleOrNull ?: error("Invalid JSON number")
+    }
+    private fun copyMap(value: Map<String, Any?>): MutableMap<String, Any?> = value.mapValues { copyValue(it.value) }.toMutableMap()
+    private fun copyValue(value: Any?): Any? = when (value) {
+        is Map<*, *> -> value.entries.associate { (k, v) -> require(k is String); k to copyValue(v) }.toMutableMap()
+        is List<*> -> value.map(::copyValue).toMutableList()
+        else -> value
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "workspaceRevision": 3,
+  "summary": "Invalid path is rejected by the host",
+  "files": [{
+    "path": "../../outside.yaml",
+    "expectedSha256": null,
+    "content": "schema: {}\n"
+  }]
+}
