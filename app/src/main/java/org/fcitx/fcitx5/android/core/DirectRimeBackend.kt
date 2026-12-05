@@ -150,7 +150,8 @@ class DirectRimeBackend(context: Context) : InputEngine {
     override val candidateTabActionContext get() = snapshot?.let {
         CandidateTabActionContext(it.generation, it.tabsRevision)
     } ?: CandidateTabActionContext(inputSession, 0)
-    private val forwardedKeys = mutableSetOf<Pair<Int, Int>>()
+    private data class ForwardedKey(val sym: Int, val scanCode: Int, val virtual: Boolean)
+    private val forwardedKeys = mutableSetOf<ForwardedKey>()
     private var startupError = ""
     private val inputMethodEntryCache = DirectRimeInputMethodEntryCache()
     private val publicationState = DirectRimePublicationState(
@@ -549,13 +550,15 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 if (BuildConfig.INPUT_DIAGNOSTICS && (bindingKeys <= 3 || nativeAt - queuedAt >= 100_000_000L))
                     Logx.i(LogTag.RimeInputTiming, "key generation=$expected ordinal=$bindingKeys service_task=${diagnosticTask?.id ?: 0} service_category=${diagnosticTask?.category ?: "none"} admission_wait_us=${(admittedAt - queuedAt) / 1000} owner_wait_us=${(ownerAt - admittedAt) / 1000} native_us=${(nativeAt - ownerAt) / 1000} publish_us=${(SystemClock.elapsedRealtimeNanos() - nativeAt) / 1000} ${nativeTiming()}")
             }
-            val keyId = sym to code
+            val keyStates = KeyStates(states)
+            // A virtual tap can overlap a physical press of the same key.
+            val keyId = ForwardedKey(sym, code, keyStates.virtual)
             val forward = if (up) forwardedKeys.remove(keyId) else
                 (bypass || (result?.ready == true && !result.handled)).also { if (it) forwardedKeys.add(keyId) }
             if (forward) {
                 // Preserve hardware down/up pairing and the frontend's virtual key fallback.
                 val unicode = KeySym(sym).editorUnicode
-                val event = FcitxEvent.KeyEvent(FcitxEvent.KeyEvent.Data(KeySym(sym), KeyStates(states), unicode, up, timestamp))
+                val event = FcitxEvent.KeyEvent(FcitxEvent.KeyEvent.Data(KeySym(sym), keyStates, unicode, up, timestamp))
                 event.inputSession = expected
                 events.offer(listOf(event))
             }

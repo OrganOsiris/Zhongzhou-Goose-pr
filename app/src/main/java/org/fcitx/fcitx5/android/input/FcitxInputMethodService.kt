@@ -967,7 +967,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                             backspaceBoundaryGuard.onUserKeyAction()
                             handleArrowKey(KeyEvent.KEYCODE_DPAD_DOWN)
                         }
-                        else -> if (it.unicode > 0 && !it.up) {
+                        else -> if (it.up) {
+                            // A virtual tap may have a matching release; only DOWN inserts text.
+                        } else if (it.unicode > 0) {
                             backspaceBoundaryGuard.onCommit()
                             commitText(Character.toString(it.unicode))
                         } else {
@@ -1593,7 +1595,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     // override fun onEvaluateFullscreenMode() = false // Removed duplicate
 
-    private fun forwardKeyEvent(event: KeyEvent, preserveModifierState: Boolean = false): Boolean {
+    private fun forwardKeyEvent(
+        event: KeyEvent,
+        preserveModifierState: Boolean = false,
+        virtualMacroKey: Boolean = false,
+    ): Boolean {
         // reason to use a self increment index rather than timestamp:
         // KeyUp and KeyDown events actually can happen on the same time
         val timestamp = cachedKeyEventIndex++
@@ -1613,7 +1619,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         } else {
             event
         }
-        cachedKeyEvents.put(timestamp, forwardedEvent)
+        // A virtual macro digit follows the same editor fallback as the built-in number pad.
+        // It must not leave a physical KeyEvent in the cache when the engine forwards it.
+        if (!virtualMacroKey) cachedKeyEvents.put(timestamp, forwardedEvent)
         val sym = KeySym.fromKeyEvent(forwardedEvent)
         Timber.v("forwardKeyEvent: keyCode=%d scanCode=%d action=%d unicodeChar=%d sym=%s",
             forwardedEvent.keyCode, forwardedEvent.scanCode, forwardedEvent.action, forwardedEvent.unicodeChar, sym)
@@ -1623,6 +1631,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             } else {
                 KeyStates.fromKeyEvent(forwardedEvent)
             }
+            if (virtualMacroKey) states = KeyStates(states.states or KeyState.Virtual.state)
             if (simulatedCapsLockOn && !states.has(KeyState.CapsLock)) {
                 states = KeyStates(states.states or KeyState.CapsLock.state)
             }
@@ -1785,7 +1794,25 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         )
     }
 
-    public fun sendSimulatedKeyEvent(keyCode: Int, scanCode: Int, action: Int, fromMacro: Boolean = false) {
+    /** Match the built-in keypad for plain KP digit taps in number/phone editors. */
+    internal fun useVirtualNumpadDigitForMacroTap(keyCode: Int): Boolean {
+        if (jsAppInputConnection != null || keyCode !in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) {
+            return false
+        }
+        val inputClass = currentInputEditorInfo?.inputType?.and(InputType.TYPE_MASK_CLASS)
+        if (inputClass != InputType.TYPE_CLASS_NUMBER && inputClass != InputType.TYPE_CLASS_PHONE) return false
+        val shortcutModifiers = KeyEvent.META_SHIFT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or
+            KeyEvent.META_META_ON or KeyEvent.META_FUNCTION_ON or KeyEvent.META_SYM_ON
+        return simulatedMetaState(keyCode) and shortcutModifiers == 0
+    }
+
+    public fun sendSimulatedKeyEvent(
+        keyCode: Int,
+        scanCode: Int,
+        action: Int,
+        fromMacro: Boolean = false,
+        virtualMacroKey: Boolean = false,
+    ) {
         val eventTime = SystemClock.uptimeMillis()
         if (action == KeyEvent.ACTION_DOWN) {
             when (keyCode) {
@@ -1816,7 +1843,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         )
         Timber.v("sendSimulatedKeyEvent: keyCode=%d scanCode=%d action=%d unicodeChar=%d",
             keyCode, scanCode, action, event.unicodeChar)
-        forwardKeyEvent(event, preserveModifierState = true)
+        forwardKeyEvent(event, preserveModifierState = true, virtualMacroKey = virtualMacroKey)
         if (fromMacro) {
             inputView?.clearKawaiiBarFocusState()
             inputView?.post { inputView?.clearKawaiiBarFocusState() }
@@ -1852,7 +1879,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         keyCode: Int,
         scanCode: Int,
         editor: EditorSessionTracker.Token,
-        cancelled: Boolean
+        cancelled: Boolean,
+        virtualMacroKey: Boolean = false,
     ) {
         val current = editor.isCurrent()
         if (cancelled || !current) {
@@ -1863,7 +1891,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             } else if (keyCode == KeyEvent.KEYCODE_NUM_LOCK) simulatedNumLockPressed = false
         }
         if (current) {
-            sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_UP, fromMacro = true)
+            sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_UP, fromMacro = true, virtualMacroKey = virtualMacroKey)
         } else {
             updateSimulatedModifierCount(keyCode, KeyEvent.ACTION_UP)
         }

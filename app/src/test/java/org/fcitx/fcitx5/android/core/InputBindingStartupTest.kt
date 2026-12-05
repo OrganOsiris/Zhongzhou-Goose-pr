@@ -6,6 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.toList
 import org.fcitx.directrime.Snapshot
 import org.fcitx.fcitx5.android.FcitxApplication
@@ -308,6 +309,33 @@ class InputBindingStartupTest {
         assertTrue(keys.all { it.inputSession == generation })
         assertEquals("The panel must still explain why Chinese is unavailable",
             currentSnapshot().gateMessage, backend.inputPanelCached.auxUp.toString())
+    }
+
+    @Test fun virtualKeypadTapKeepsThePhysicalReleasePaired() = runBlocking {
+        createBackend(schemas = emptyList())
+        BindingNativeShadow.gate = 2
+        bind("editor")
+        val keypad = KeySym(FcitxKeyMapping.FcitxKey_KP_1)
+        val physical = KeyStates(KeyState.NumLock)
+        val virtual = KeyStates(KeyState.NumLock, KeyState.Virtual)
+        val scanCode = 79
+        val received = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) {
+                backend.eventFlow.filterIsInstance<FcitxEvent.KeyEvent>()
+                    .takeWhile { it.data.sym == keypad }.toList()
+            }
+        }
+
+        backend.sendKey(keypad, physical, scanCode, up = false, timestamp = 1)
+        backend.sendKey(keypad, virtual, scanCode, up = false, timestamp = 2)
+        backend.sendKey(keypad, virtual, scanCode, up = true, timestamp = 3)
+        backend.sendKey(keypad, physical, scanCode, up = true, timestamp = 4)
+        backend.sendKey('2', timestamp = 5) // Delimit the events even if a release is missing.
+
+        val keys = received.await().map { it.data }
+        assertEquals(listOf(1, 2, 3, 4), keys.map { it.timestamp })
+        assertEquals(listOf(false, true, true, false), keys.map { it.states.virtual })
+        assertEquals(listOf(false, false, true, true), keys.map { it.up })
     }
 
     @Test fun directInputCannotBypassMaintenanceOrAStaleBinding() = runBlocking {
