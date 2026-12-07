@@ -44,8 +44,9 @@ class LegacyApiCompatibilityTest {
         ReflectionHelpers.setField(activity, "isEditingExisting", true)
         val menu = MenuBuilder(activity)
         assertTrue(activity.onCreateOptionsMenu(menu))
-        assertEquals(3, menu.size())
+        assertEquals(4, menu.size())
         assertNotNull(menu.getItem(0).icon)
+        assertEquals(activity.getString(R.string.icon_theme_categories), menu.getItem(3).title)
     }
     @Test fun colorPreviewUsesItsThemeFallbackOnApi23() {
         val activity = Robolectric.buildActivity(CustomThemeActivity::class.java).get()

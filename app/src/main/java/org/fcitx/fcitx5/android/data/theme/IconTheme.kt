@@ -22,9 +22,34 @@ data class IconTheme(
     @SerialName("thumbnail_svg")
     val thumbnailSvg: String? = null,
     @SerialName("icons")
-    val icons: Map<String, String> = emptyMap()
+    val icons: Map<String, String> = emptyMap(),
+    @SerialName("toolbar_icon_scale")
+    val toolbarIconScale: Float = 1f,
+    @SerialName("key_icon_scale")
+    val keyIconScale: Float = 1f,
+    @SerialName("space_icon_scale")
+    val spaceIconScale: Float? = null,
+    @SerialName("disabled_categories")
+    val disabledCategories: Set<String> = emptySet(),
 ) {
+    fun isCategoryEnabled(category: String): Boolean = category !in disabledCategories
+
+    fun resolveEnabledIcon(slot: String): String? =
+        icons[slot]?.takeIf { isCategoryEnabled(categoryForSlot(slot)) && it.isNotEmpty() }
+
     companion object {
+        const val CATEGORY_FUNCTION_KEYS = "function_keys"
+        const val CATEGORY_TOOLBAR = "toolbar"
+        const val CATEGORY_SYSTEM = "system"
+        const val CATEGORY_LETTERS = "letters"
+
+        fun categoryForSlot(slot: String): String = when {
+            slot.startsWith("keys.letter.") -> CATEGORY_LETTERS
+            slot.startsWith("toolbar.") -> CATEGORY_TOOLBAR
+            slot.startsWith("system.") -> CATEGORY_SYSTEM
+            else -> CATEGORY_FUNCTION_KEYS
+        }
+
         /**
          * Create a default icon theme with all slots empty (fallback to built-in drawables).
          */

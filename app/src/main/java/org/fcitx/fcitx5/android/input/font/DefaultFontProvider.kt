@@ -254,7 +254,7 @@ class DefaultFontProvider : FontProviderApi {
      * settled empty configuration, not a transient failure worth retrying.
      */
     private fun fontsetConfigAbsent(): Boolean =
-        ConfigProviders.provider.fontsetFile()?.exists() != true
+        ConfigProviders.fontsetFile()?.exists() != true
 
     private fun loadTypeface(
         key: String,

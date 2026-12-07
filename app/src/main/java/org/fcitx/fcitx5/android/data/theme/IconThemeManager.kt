@@ -264,10 +264,43 @@ object IconThemeManager {
                 svgCache.evictAll()
                 svgPrewarmGeneration.incrementAndGet()
             }
-            activeThemeName = value.name
+            if (!applyingThemeBinding) activeThemeName = value.name
             prewarmSvgCache(value, generation)
             dispatchOnMain { onChangeListeners.toList().forEach { it.onIconThemeChange(value) } }
         }
+
+    @Volatile
+    private var boundThemeOverrideName: String? = null
+
+    @Volatile
+    private var savedSelectionBeforeBinding: String? = null
+
+    @Volatile
+    private var applyingThemeBinding = false
+
+    /** Apply a theme-owned icon selection while preserving the user's global icon choice. */
+    fun syncThemeBinding(theme: Theme) {
+        val target = (theme as? Theme.Custom)?.boundIconTheme?.trim()?.takeIf(String::isNotEmpty)
+        val desired = synchronized(selectionLock) {
+            if (target != null) {
+                if (boundThemeOverrideName == null) savedSelectionBeforeBinding = activeThemeName
+                boundThemeOverrideName = target
+                iconThemes.firstOrNull { it.name == target } ?: builtinDefault
+            } else {
+                if (boundThemeOverrideName == null) return
+                val restore = savedSelectionBeforeBinding ?: activeThemeName
+                boundThemeOverrideName = null
+                savedSelectionBeforeBinding = null
+                iconThemes.firstOrNull { it.name == restore } ?: builtinDefault
+            }
+        }
+        applyingThemeBinding = true
+        try {
+            activeTheme = desired
+        } finally {
+            applyingThemeBinding = false
+        }
+    }
 
     /**
      * 用户显式选择图标主题。所有来自界面的选择都走这里，扫描收尾据此判断是否该恢复旧名。
@@ -275,6 +308,7 @@ object IconThemeManager {
     fun selectTheme(theme: IconTheme) {
         synchronized(selectionLock) {
             explicitSelectionVersion.incrementAndGet()
+            if (boundThemeOverrideName != null) savedSelectionBeforeBinding = theme.name
             activeTheme = theme
         }
     }
@@ -356,6 +390,7 @@ object IconThemeManager {
     private suspend fun loadAndNotify(registerUnlockReceiver: Boolean) {
         refreshMutex.withLock {
             reconcileScans()
+            runCatching { syncThemeBinding(ThemeManager.activeTheme) }
             if (registerUnlockReceiver && restorePending.get()) {
                 dispatchOnMain { registerUserUnlockReceiver() }
             }
@@ -490,8 +525,7 @@ object IconThemeManager {
     }
 
     fun resolveIcon(slot: String): String? {
-        val value = activeTheme.icons[slot]
-        return if (value.isNullOrEmpty()) null else value
+        return activeTheme.resolveEnabledIcon(slot)
     }
 
     fun buildThemeThumbnailSvg(icons: Map<String, String>): String? {
@@ -587,14 +621,19 @@ object IconThemeManager {
         wideLimit: Int? = null,
         inlineOnly: Boolean = false
     ): KeyFaceIconInfo? {
-        val value = theme.icons[slot] ?: return null
+        val value = theme.resolveEnabledIcon(slot) ?: return null
         val isFileIcon = ButtonIconFile.isFileIcon(value)
         val sourceKey = "$slot:${theme.name}"
         val original = if (!isFileIcon && svgStartTag.containsMatchIn(value)) {
             resolveSvgEntry(sourceKey, value, generation)
         } else null
         if (inlineOnly && original == null) return null
-        val height = (sizePx ?: (24 * appContext.resources.displayMetrics.density).toInt()).coerceAtLeast(1)
+        val scale = when {
+            slot == "keys.space" -> theme.spaceIconScale ?: theme.keyIconScale
+            slot.startsWith("keys.") || slot.startsWith("text_editor.") -> theme.keyIconScale
+            else -> theme.toolbarIconScale
+        }.takeIf { it.isFinite() }?.coerceIn(0.25f, 2f) ?: 1f
+        val height = ((sizePx ?: (24 * appContext.resources.displayMetrics.density).toInt()) * scale).toInt().coerceAtLeast(1)
         val naturalWidth = if (wideLimit != null) original?.wideRasterWidth(height) else null
         val width = if (wideLimit != null && naturalWidth != null) {
             if (naturalWidth > wideLimit || naturalWidth * height > MAX_KEY_FACE_PIXELS) return null
@@ -604,7 +643,7 @@ object IconThemeManager {
         val parsedKey = sourceKey + inkSuffix(ink)
         val sizeSuffix = when {
             original == null || sizePx == null -> ""
-            width == height -> ":$sizePx"
+            width == height -> ":$height"
             else -> ":${width}x$height"
         }
         val key = sourceKey + sizeSuffix + inkSuffix(ink)

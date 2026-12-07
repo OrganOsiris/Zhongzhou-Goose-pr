@@ -48,7 +48,7 @@ internal class KeyFaceIconLayer(private val key: TextKeyView, private val image:
     }
 
     private fun bind(size: Int, availableWidth: Int, force: Boolean = false): Boolean {
-        val ink = key.mainText.currentTextColor
+        val ink = key.resolveKeyFaceIconColor()
         val revision = IconThemeManager.iconRevision
         val allowWide = key.canWidenIconSlot && ThemeManager.prefs.wideKeyFaceIcons.getValue()
         val widthChanged = availableWidth != availableWidthPx && (allowWide || key.themedLetterIconSlots != null)

@@ -67,7 +67,7 @@ class FontsetEditorActivity : SettingsUiActivity() {
     }
 
     private val fontsetFile by lazy {
-        org.fcitx.fcitx5.android.input.config.ConfigProviders.provider.fontsetFile()
+        org.fcitx.fcitx5.android.input.config.ConfigProviders.fontsetFile()
             ?: File(File(filesDir, "fonts"), "fontset.json")
     }
     private val fontsDir by lazy {
@@ -140,6 +140,9 @@ class FontsetEditorActivity : SettingsUiActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setTitle(R.string.edit_fontset)
+        fontsetFile.parentFile?.takeIf { it.parentFile?.name == "theme-fontsets" }?.name?.let {
+            supportActionBar?.subtitle = getString(R.string.fontset_bound_profile, it)
+        }
 
 
         loadState()
@@ -203,8 +206,8 @@ class FontsetEditorActivity : SettingsUiActivity() {
             ?.sorted()
             .orEmpty()
 
-        val parsed = org.fcitx.fcitx5.android.input.config.ConfigProviders
-            .readFontsetPathMapSnapshot()
+        val parsed = org.fcitx.fcitx5.android.input.config.UserJsonConfigStore
+            .readFontsetPathMapSnapshot(fontsetFile)
             .fold(
                 onSuccess = { it?.value ?: emptyMap() },
                 onFailure = {
@@ -589,7 +592,7 @@ class FontsetEditorActivity : SettingsUiActivity() {
         val mergedMap = nonEmptyMap + fontSizeMap
 
         // allow saving empty fontset (means use system default fonts)
-        org.fcitx.fcitx5.android.input.config.ConfigProviders.provider.writeFontsetPathMap(mergedMap)
+        org.fcitx.fcitx5.android.input.config.UserJsonConfigStore.writeFontsetPathMap(mergedMap, fontsetFile)
             .onSuccess { file ->
                 FontProviders.markNeedsRefresh()
                 val fcitxConnection = FcitxDaemon.getFirstConnectionOrNull()

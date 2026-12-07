@@ -56,6 +56,9 @@ object ConfigProviders {
 
     @Volatile
     private var fontWatcher: DirectoryObserverRegistry.Subscription? = null
+
+    @Volatile
+    private var themeFontsetName: String? = null
     
     @Volatile
     private var iconWatcher: DirectoryObserverRegistry.Subscription? = null
@@ -89,6 +92,24 @@ object ConfigProviders {
     private val fontsetListeners = linkedSetOf<() -> Unit>()
     private val buttonsLayoutListeners = linkedSetOf<() -> Unit>()
     private val iconChangeListeners = linkedSetOf<() -> Unit>()
+
+    /** Select the font file owned by the active theme, when that profile is installed. */
+    @Synchronized
+    fun setThemeFontsetName(name: String?) {
+        val normalized = name?.trim()?.takeIf(String::isNotEmpty)
+        if (themeFontsetName == normalized) return
+        themeFontsetName = normalized
+        restartWatching()
+        notifyListeners(fontsetListeners)
+    }
+
+    fun fontsetFile(): File? = themeFontsetName
+        ?.let(UserConfigFiles::themeFontsetJson)
+        ?.takeIf { it.isFile }
+        ?: provider.fontsetFile()
+
+    fun writeFontsetPathMap(pathMap: Map<String, List<String>>): Result<File> =
+        UserJsonConfigStore.writeFontsetPathMap(pathMap, fontsetFile())
 
     @Synchronized
     private fun notifyListeners(listeners: Set<() -> Unit>) {
@@ -241,7 +262,7 @@ object ConfigProviders {
             watchedIconBaseDir = null
         }
 
-        val fontsetFile = provider.fontsetFile()
+        val fontsetFile = fontsetFile()
         val fontDir = fontsetFile?.parentFile
         if (hasFontsetListeners && fontDir != null) {
             val dirPath = fontDir.absolutePath
@@ -315,6 +336,6 @@ object ConfigProviders {
      */
     fun readFontsetPathMapSnapshot(): Result<UserJsonConfigStore.JsonSnapshot<Map<String, List<String>>>?> =
         runCatching { ensureWatching() }.mapCatching {
-            UserJsonConfigStore.readFontsetPathMapSnapshot().getOrThrow()
+            UserJsonConfigStore.readFontsetPathMapSnapshot(fontsetFile()).getOrThrow()
         }
 }

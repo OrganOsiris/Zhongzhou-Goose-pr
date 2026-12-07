@@ -13,6 +13,7 @@ import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.core.text.inSpans
 import kotlin.math.roundToInt
+import org.fcitx.fcitx5.android.input.candidates.candidateSurface
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.candidates.CustomTypefaceSpan
@@ -57,6 +58,10 @@ class LabeledCandidateItemUi(
         root.invalidate()
     }
 
+    private val surface = theme.candidateSurface(
+        highlightRadius, (theme as? Theme.Custom)?.floatingCandidatesUseNinePatch != false
+    )
+
     private val highlightDrawable = GradientDrawable().apply {
         setColor(theme.genericActiveBackgroundColor)
         cornerRadius = highlightRadius
@@ -87,6 +92,7 @@ class LabeledCandidateItemUi(
                 }
             }
         }
-        root.background = if (active) highlightDrawable else null
+        root.background = surface ?: if (active) highlightDrawable else null
+        if (surface != null) root.isSelected = active
     }
 }

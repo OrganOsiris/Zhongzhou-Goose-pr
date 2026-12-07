@@ -118,11 +118,12 @@ object UserJsonConfigStore {
         }
     }
 
-    fun readFontsetPathMapSnapshot(): Result<JsonSnapshot<Map<String, List<String>>>?> = runCatching {
-        val file = UserConfigFiles.fontsetJson()
-            ?.takeIf { it.exists() }
+    fun readFontsetPathMapSnapshot(
+        file: File? = UserConfigFiles.fontsetJson()
+    ): Result<JsonSnapshot<Map<String, List<String>>>?> = runCatching {
+        val source = file?.takeIf { it.exists() }
             ?: return@runCatching null
-        val content = cleanJson(file.readText(), stripLineComments = true)
+        val content = cleanJson(source.readText(), stripLineComments = true)
         val json = parser.parseToJsonElement(content)
         val jsonObject = parser.decodeFromJsonElement<JsonObject>(json)
         val parsed = jsonObject.toMap().mapValues { (_, value) ->
@@ -133,15 +134,18 @@ object UserJsonConfigStore {
         }
         JsonSnapshot(
             value = parsed,
-            lastModified = file.lastModified(),
-            file = file
+            lastModified = source.lastModified(),
+            file = source
         )
     }
 
-    fun writeFontsetPathMap(pathMap: Map<String, List<String>>): Result<File> = runCatching {
-        val file = UserConfigFiles.fontsetJson()
+    fun writeFontsetPathMap(
+        pathMap: Map<String, List<String>>,
+        file: File? = UserConfigFiles.fontsetJson(),
+    ): Result<File> = runCatching {
+        val target = file
             ?: error("Cannot resolve fontset.json path")
-        file.parentFile?.mkdirs()
+        target.parentFile?.mkdirs()
         val json = buildJsonObject {
             pathMap.forEach { (key, values) ->
                 if (values.isNotEmpty()) {
@@ -149,7 +153,7 @@ object UserJsonConfigStore {
                 }
             }
         }
-        file.writeText(parser.encodeToJsonElement(json).toString() + "\n")
-        file
+        target.writeText(parser.encodeToJsonElement(json).toString() + "\n")
+        target
     }
 }

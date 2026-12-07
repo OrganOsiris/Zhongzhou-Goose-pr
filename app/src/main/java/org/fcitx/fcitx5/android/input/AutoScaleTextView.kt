@@ -74,6 +74,24 @@ class AutoScaleTextView @JvmOverloads constructor(
 
     var scaleMode = Mode.None
 
+    internal var sharedHintSizePx: Float? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            needsCalculateTransform = true
+            invalidate()
+        }
+
+    internal fun fittingHintSizePx(): Float {
+        val inkWidth = measureTextBounds().width().coerceAtLeast(1)
+        val inkHeight = (fontMetrics.bottom - fontMetrics.top).coerceAtLeast(1f)
+        return textSize * minOf(
+            1f,
+            (width - paddingLeft - paddingRight).coerceAtLeast(0).toFloat() / inkWidth,
+            (height - paddingTop - paddingBottom).coerceAtLeast(0) / inkHeight,
+        )
+    }
+
     // Keep a cached copy of the source text so that drawTextWithSpans can read
     // CharacterStyle spans without re-allocating a String on every draw.
     private var text: CharSequence = ""
@@ -315,6 +333,12 @@ class AutoScaleTextView @JvmOverloads constructor(
         } else {
             textScaleX = 1.0f
             textScaleY = 1.0f
+        }
+        sharedHintSizePx?.let { size ->
+            if (textSize > 0f) {
+                textScaleX = size / textSize
+                textScaleY = textScaleX
+            }
         }
         baselineX = calculateBaselineX(paddingLeft, contentWidth, textLeft, textWidth, textScaleX)
         baselineY = calculateBaselineY(paddingTop, contentHeight, textTop, textHeight, textScaleY)

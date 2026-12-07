@@ -4,10 +4,33 @@ package org.fcitx.fcitx5.android.data.theme
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import kotlinx.serialization.encodeToString
 import org.junit.Test
 import java.io.File
 
 class IconThemeSlotCatalogTest {
+    @Test fun disabledIconCategoriesRoundTripWithoutRemovingTheirConfiguredSlots() {
+        val icons = mapOf(
+            "keys.letter.a" to "A", "keys.space" to "space",
+            "keys.numpad.0" to "0", "text_editor.copy" to "copy",
+            "toolbar.more" to "more", "system.back" to "back",
+        )
+        val theme = IconTheme(
+            name = "categories", icons = icons,
+            disabledCategories = setOf(IconTheme.CATEGORY_LETTERS, IconTheme.CATEGORY_FUNCTION_KEYS),
+        )
+        val decoded = Json.decodeFromString<IconTheme>(Json.encodeToString(theme))
+        assertEquals(icons, decoded.icons)
+        for (slot in listOf("keys.letter.a", "keys.space", "keys.numpad.0", "text_editor.copy")) {
+            assertNull(decoded.resolveEnabledIcon(slot))
+        }
+        assertEquals("more", decoded.resolveEnabledIcon("toolbar.more"))
+        assertEquals("back", decoded.resolveEnabledIcon("system.back"))
+        assertEquals("A", decoded.copy(disabledCategories = emptySet()).resolveEnabledIcon("keys.letter.a"))
+    }
+
     private val iconSlotRegex = Regex("\"iconSlot\"\\s*:\\s*\"([^\"]+)\"")
 
     /**

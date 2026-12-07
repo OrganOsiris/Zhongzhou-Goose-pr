@@ -50,6 +50,7 @@ class IconThemeEditorActivity : SettingsUiActivity() {
         private const val MENU_DELETE = 1
         private const val MENU_RENAME = 2
         private const val MENU_SAVE = 3
+        private const val MENU_CATEGORIES = 4
 
         /**
          * Largest icon file accepted from the picker (see A6).
@@ -68,6 +69,7 @@ class IconThemeEditorActivity : SettingsUiActivity() {
 
     private val adapter = SlotAdapter()
     private val mutableIcons = mutableMapOf<String, String>()
+    private val mutableDisabledCategories = mutableSetOf<String>()
 
     private val iconPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -95,6 +97,7 @@ class IconThemeEditorActivity : SettingsUiActivity() {
             themeName = generateDefaultName()
         }
         mutableIcons.putAll(theme.icons)
+        mutableDisabledCategories.addAll(theme.disabledCategories)
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -136,6 +139,7 @@ class IconThemeEditorActivity : SettingsUiActivity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
         }
         refreshSaveButtonState()
+        menu.add(Menu.NONE, MENU_CATEGORIES, Menu.NONE, getString(R.string.icon_theme_categories))
         return true
     }
 
@@ -143,12 +147,38 @@ class IconThemeEditorActivity : SettingsUiActivity() {
         MENU_DELETE -> { promptDeleteTheme(); true }
         MENU_RENAME -> { promptRenameTheme(); true }
         MENU_SAVE -> { saveTheme(); true }
+        MENU_CATEGORIES -> { promptCategorySettings(); true }
         else -> super.onOptionsItemSelected(item)
     }
 
     override fun onSupportNavigateUp(): Boolean {
         finish()
         return true
+    }
+
+    private fun promptCategorySettings() {
+        val categories = listOf(
+            IconTheme.CATEGORY_FUNCTION_KEYS to getString(R.string.icon_theme_category_function),
+            IconTheme.CATEGORY_TOOLBAR to getString(R.string.icon_theme_category_toolbar),
+            IconTheme.CATEGORY_SYSTEM to getString(R.string.icon_theme_category_system),
+            IconTheme.CATEGORY_LETTERS to getString(R.string.icon_theme_category_letters),
+        )
+        val disabled = mutableDisabledCategories.toMutableSet()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.icon_theme_categories)
+            .setMultiChoiceItems(
+                categories.map { it.second }.toTypedArray(),
+                categories.map { it.first !in disabled }.toBooleanArray(),
+            ) { _, index, checked ->
+                if (checked) disabled.remove(categories[index].first) else disabled.add(categories[index].first)
+            }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                mutableDisabledCategories.clear()
+                mutableDisabledCategories.addAll(disabled)
+                refreshSaveButtonState()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun generateDefaultName(): String {
@@ -174,11 +204,12 @@ class IconThemeEditorActivity : SettingsUiActivity() {
         }
         val customizedIcons = mutableIcons.filterValues { it.isNotEmpty() }
         val generatedThumbnail = IconThemeManager.buildThemeThumbnailSvg(customizedIcons)
-        val updated = IconTheme(
+        val updated = theme.copy(
             name = themeName,
             author = theme.author,
             version = theme.version + 1,
             thumbnailSvg = generatedThumbnail ?: theme.thumbnailSvg,
+            disabledCategories = mutableDisabledCategories.toSet(),
             icons = customizedIcons.toMap()
         )
         val wasActive = isEditingExisting && IconThemeManager.activeTheme.name == originalName
@@ -303,6 +334,7 @@ class IconThemeEditorActivity : SettingsUiActivity() {
     private fun hasUnsavedChanges(): Boolean {
         if (!isEditingExisting) return true
         if (themeName != originalName) return true
+        if (mutableDisabledCategories != theme.disabledCategories) return true
         return mutableIcons.filterValues { it.isNotEmpty() } != theme.icons.filterValues { it.isNotEmpty() }
     }
 

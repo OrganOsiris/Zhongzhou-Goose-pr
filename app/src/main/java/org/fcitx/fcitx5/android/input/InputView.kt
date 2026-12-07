@@ -1728,6 +1728,19 @@ class InputView(
     private val oneHandGapRefreshIntervalMs = 80L
     private val oneHandTouchSlop by lazy { ViewConfiguration.get(context).scaledTouchSlop }
 
+    internal val keyboardCornerScale: Float
+        get() {
+            val metrics = resources.displayMetrics
+            val portraitWidth = minOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1)
+            val portraitHeight = maxOf(metrics.widthPixels, metrics.heightPixels) *
+                keyboardHeightPercent.getValue() / 100f
+            val width = windowManager.view.measuredWidth
+            val height = windowManager.view.measuredHeight
+            if (width <= 0 || height <= 0 || (!isLayoutLandscape && !isEffectiveFloating && !isOneHanded)) return 1f
+            return minOf(1f, width.toFloat() / portraitWidth, height / portraitHeight.coerceAtLeast(1f))
+                .coerceAtLeast(0.01f)
+        }
+
     private val floatingCornerRadiusPx: Int
         get() = dp(10)
 
@@ -1743,11 +1756,11 @@ class InputView(
      * 编码区的反向圆角孤零零地悬在卡片圆角之外。
      */
     private val cardTopCornerRadiusPx: Float
-        get() = if (isEffectiveFloating) {
+        get() = (if (isEffectiveFloating) {
             maxOf(floatingCornerRadiusPx.toFloat(), toolbarCornerRadiusPx)
         } else {
             toolbarCornerRadiusPx
-        }
+        }) * keyboardCornerScale
 
     private val keyboardOutlineProvider = object : ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
@@ -1760,7 +1773,7 @@ class InputView(
                 return
             }
             val topRadius = cardTopCornerRadiusPx
-            val bottomRadius = if (isEffectiveFloating) floatingCornerRadiusPx.toFloat() else 0f
+            val bottomRadius = if (isEffectiveFloating) floatingCornerRadiusPx * keyboardCornerScale else 0f
             if (topRadius <= 0f && bottomRadius <= 0f) {
                 outline.setRect(0, 0, width, height)
             } else if (topRadius == bottomRadius) {
@@ -3355,6 +3368,7 @@ class InputView(
             keyBlurMaskView.invalidate()
         }
         windowManager.view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            keyboardView.invalidateOutline()
             keyBlurMaskView.markKeyRegionsDirty()
             keyBlurMaskView.invalidate()
         }

@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
+import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
 import org.fcitx.fcitx5.android.ui.main.settings.theme.MonetThemePrefs
 import org.fcitx.fcitx5.android.utils.WeakHashSet
@@ -368,8 +369,14 @@ object ThemeManager {
         private set(value) {
             if (_activeTheme == value) return
             _activeTheme = value
+            syncBoundResources(value)
             fireChange()
         }
+
+    private fun syncBoundResources(theme: Theme) {
+        IconThemeManager.syncThemeBinding(theme)
+        ConfigProviders.setThemeFontsetName((theme as? Theme.Custom)?.boundFontSet)
+    }
 
     private var isDarkMode = false
 
@@ -489,15 +496,45 @@ object ThemeManager {
         }
     }
 
-    fun nonActiveImportName(name: String): String {
+    suspend fun deleteCustomThemes(names: Set<String>): Map<String, Throwable> {
+        val failures = linkedMapOf<String, Throwable>()
+        for (name in names) {
+            if (name == RANDOM_THEME_NAME) continue
+            try {
+                deleteThemeFromEditor(name)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failures[name] = error
+            }
+        }
+        return failures
+    }
+
+    fun selectThemeFamily(family: ThemeFamily, preferDark: Boolean? = null) {
+        val wasDark = activeTheme.isDark
+        prefs.lightModeTheme.setValue(family.themeFor(false))
+        prefs.darkModeTheme.setValue(family.themeFor(true))
+        if (preferDark != null) {
+            prefs.followSystemDayNightTheme.setValue(false)
+            setNormalModeTheme(family.themeFor(preferDark))
+        } else if (prefs.followSystemDayNightTheme.getValue()) {
+            activeTheme = evaluateActiveTheme()
+        } else {
+            setNormalModeTheme(family.themeFor(wasDark))
+        }
+    }
+
+    fun nonActiveImportName(name: String, reservedNames: Set<String> = emptySet()): String {
         val base = if (name == RANDOM_THEME_NAME) "$name (imported)" else name
-        if (activeTheme.name != base || getTheme(base) !is Theme.Custom) return base
+        val mustPreserveActive = activeTheme.name == base && getTheme(base) is Theme.Custom
+        if (!mustPreserveActive && base !in reservedNames) return base
         val imported = "$base (imported)"
-        if (getTheme(imported) == null) return imported
+        if (getTheme(imported) == null && imported !in reservedNames) return imported
         var index = 2
         while (true) {
             val candidate = "$imported $index"
-            if (getTheme(candidate) == null) return candidate
+            if (getTheme(candidate) == null && candidate !in reservedNames) return candidate
             index++
         }
     }
@@ -568,6 +605,7 @@ object ThemeManager {
         // fire all `OnThemeChangedListener`s on theme preferences change
         prefs.registerOnChangeListener(onThemePrefsChange)
         _activeTheme = evaluateActiveTheme()
+        syncBoundResources(_activeTheme)
         // 新装/升级用户从未用过随机主题时，主题列表也要直接出现随机主题卡片：
         // 这里仅生成并持久化槽位，不切换用户当前主题。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !appContext.userManager.isUserUnlocked) return null

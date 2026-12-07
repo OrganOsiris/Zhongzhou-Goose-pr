@@ -7,11 +7,9 @@ package org.fcitx.fcitx5.android.input
 
 import android.annotation.SuppressLint
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver.OnGlobalLayoutListener
 import android.view.ViewTreeObserver.OnPreDrawListener
 import android.view.WindowInsets
@@ -25,6 +23,7 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.input.candidates.applyFloatingCandidateWindowStyle
 import org.fcitx.fcitx5.android.input.candidates.floating.CursorFollowingPosition
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesMode
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrientation
@@ -43,7 +42,6 @@ import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.withTheme
 import splitties.views.dsl.core.wrapContent
-import splitties.views.padding
 import kotlin.math.roundToInt
 
 @SuppressLint("ViewConstructor")
@@ -675,14 +673,7 @@ class CandidatesView(
         candidatesUi.root.id = View.generateViewId()
 
         minWidth = dp(windowMinWidth)
-        padding = dp(windowPadding)
-        background = GradientDrawable().apply {
-            setColor(theme.backgroundColor)
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(windowRadius).toFloat()
-        }
-        clipToOutline = true
-        outlineProvider = ViewOutlineProvider.BACKGROUND
+        applyFloatingCandidateWindowStyle(this, theme, dp(windowPadding), dp(windowRadius).toFloat())
         add(preeditUi.root, lParams(wrapContent, wrapContent) {
             topOfParent()
             startOfParent()
