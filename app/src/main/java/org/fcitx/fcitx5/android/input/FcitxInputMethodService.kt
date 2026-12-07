@@ -1777,6 +1777,16 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         )
     }
 
+    /** Match AlphabetKey in ordinary text editors for an unmodified letter macro tap. */
+    internal fun useVirtualLetterForMacroTap(): Boolean {
+        if (!editorSession.isActive || jsAppInputConnection != null || currentInputConnection == null) return false
+        val inputType = currentInputEditorInfo?.inputType ?: return false
+        val textEditorMask = InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        return inputType and textEditorMask == InputType.TYPE_CLASS_TEXT &&
+            !macroInput.hasPressedKeys && !stickyModifiers.hasActiveModifiers &&
+            !virtualShiftLockOn && simulatedMetaState(KeyEvent.KEYCODE_A) == 0
+    }
+
     /** Match the built-in keypad for plain KP digit taps in number/phone editors. */
     internal fun useVirtualNumpadDigitForMacroTap(keyCode: Int): Boolean {
         if (jsAppInputConnection != null || keyCode !in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9) {
@@ -1828,8 +1838,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             keyCode, scanCode, action, event.unicodeChar)
         forwardKeyEvent(event, preserveModifierState = true, virtualMacroKey = virtualMacroKey)
         if (fromMacro) {
-            inputView?.clearKawaiiBarFocusState()
-            inputView?.post { inputView?.clearKawaiiBarFocusState() }
+            inputView?.clearKawaiiBarFocusAfterMacro()
         }
 
         if (action == KeyEvent.ACTION_UP) {

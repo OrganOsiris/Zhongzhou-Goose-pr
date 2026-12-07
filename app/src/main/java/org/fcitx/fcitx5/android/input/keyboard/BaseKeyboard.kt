@@ -66,6 +66,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.input.keyboard.AuxBarPosition
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
+import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.GestureType
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView.OnGestureListener
@@ -123,7 +124,6 @@ abstract class BaseKeyboard(
      * 缓存行里的视图也在集合里，切回该层时不需要额外刷新；视图被回收后由弱引用清掉。
      */
     private val stickyModifierViews = WeakHashMap<KeyView, Unit>()
-    private var dispatchingMacroKeyAction = false
     private val statisticsKeys = WeakHashMap<KeyView, Unit>()
     private var statisticsLayout: org.fcitx.fcitx5.android.data.stats.StatsLayout? = null
     private var statisticsCapturePosted = false
@@ -346,7 +346,7 @@ abstract class BaseKeyboard(
                 verticalSteps--
                 vertical
             }
-            onAction(action)
+            dispatchKeyAction(action)
             if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
         }
         return true
@@ -424,7 +424,7 @@ abstract class BaseKeyboard(
         view.repeatEnabled = true
         view.onRepeatListener = { currentView ->
             // 与空格键的 Behavior.Press 发同一个 keysym，保证重复出来的就是普通空格。
-            onAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))
+            dispatchKeyAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_space)))
             if (hapticOnRepeat) InputFeedbacks.hapticFeedback(currentView)
         }
     }
@@ -2073,7 +2073,7 @@ abstract class BaseKeyboard(
                             }
                         }
                         GestureType.Up -> {
-                            onAction(KeyAction.VoiceInputHoldEnd)
+                            dispatchKeyAction(KeyAction.VoiceInputHoldEnd)
                             // 划动模式：抬手时按总位移方向触发用户配置的动作，语义与其它
                             // 键的 Behavior.Swipe 一致（一次划动只触发一次）。光标模式不触发。
                             if (
@@ -2082,7 +2082,7 @@ abstract class BaseKeyboard(
                                 !event.consumed &&
                                 shouldTriggerSymbolBySwipe(view, event.totalY)
                             ) {
-                                onAction(swipeAction)
+                                dispatchKeyAction(swipeAction)
                                 true
                             } else {
                                 false
@@ -2119,7 +2119,7 @@ abstract class BaseKeyboard(
                                 }
                             }
                             if (backspaceSwipeAxis == SwipeAxis.X && countX != 0) {
-                                onAction(KeyAction.MoveSelectionAction(countX))
+                                dispatchKeyAction(KeyAction.MoveSelectionAction(countX))
                                 if (hapticOnRepeat) InputFeedbacks.hapticFeedback(view)
                                 true
                             } else false
@@ -2151,13 +2151,13 @@ abstract class BaseKeyboard(
                                 kotlin.math.abs(event.totalY) > kotlin.math.abs(event.totalX) &&
                                 swipeAction != null
                             ) {
-                                onAction(swipeAction)
+                                dispatchKeyAction(swipeAction)
                                 true
                             } else {
                                 // 清空已经执行过时不再补一次滑删：否则抬手会被当成
                                 // 一次普通滑动退格，多删一个字/一段选区。
                                 if (!clearedThisPress) {
-                                    onAction(KeyAction.DeleteSelectionAction(event.totalX))
+                                    dispatchKeyAction(KeyAction.DeleteSelectionAction(event.totalX))
                                 }
                                 false
                             }
@@ -2182,7 +2182,7 @@ abstract class BaseKeyboard(
             applySpaceLabelOverride(this, activeDef)
             // 空格键的「长按重复输入」在 applyBehaviorPopupBindings 内部按视图重绑
             // （它会先清空 repeat 回调，所以由它自己收尾最稳），这里不再单独调用。
-            applyBehaviorPopupBindings(this, baseline, activeDef.behaviors, activeDef.popup)
+            applyBehaviorPopupBindings(this, baseline, activeDef)
             if (def is BackspaceKey) {
                 // 长按退格进入连删时弹出"上滑清空"提示条；手指滑进提示条区域即清空。
                 // 必须在 applyBehaviorPopupBindings 之后绑定：它会先把这两个回调清空。
@@ -2196,7 +2196,7 @@ abstract class BaseKeyboard(
                         if (composing) {
                             // 合成中：上滑只清掉正在打的码（发 Escape，等同引擎取消当前
                             // 编码区），不动已上屏正文；非合成时才清空整个输入框。
-                            onAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Escape)))
+                            dispatchKeyAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_Escape)))
                         } else {
                             executeClearAll()
                         }
@@ -2250,7 +2250,7 @@ abstract class BaseKeyboard(
 
         // First, rebind behaviors on existing views so taps during transition already use new actions.
         updates.forEach { u ->
-            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef.behaviors, u.activeDef.popup)
+            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef)
         }
 
         // Never swap out a view that currently has a finger on it: the old instance owns the
@@ -2282,7 +2282,7 @@ abstract class BaseKeyboard(
             // 合成态切换会把键面文字重置成外观自带的 displayText，自定义空格标签要跟着
             // activeDef 重新落一次（合成态用的是 composeOverride 里的键定义）。
             applySpaceLabelOverride(u.item.keyView, u.activeDef)
-            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef.behaviors, u.activeDef.popup)
+            applyBehaviorPopupBindings(u.item.keyView, u.item.baseline, u.activeDef)
         }
 
         // Behaviors were already rebound above, so the held key acts on the new composition
@@ -2854,9 +2854,10 @@ abstract class BaseKeyboard(
     private fun applyBehaviorPopupBindings(
         view: KeyView,
         baseline: GestureBaseline,
-        behaviors: Set<KeyDef.Behavior>,
-        popup: Array<KeyDef.Popup>?
+        def: KeyDef,
     ) {
+        val behaviors = def.behaviors
+        val popup = def.popup
         view.setOnClickListener(null)
         view.setOnLongClickListener(null)
         view.repeatEnabled = false
@@ -2901,8 +2902,9 @@ abstract class BaseKeyboard(
                     val action = it.action
                     view.letterTapHandoverEnabled = !vivoKeypressWorkaround && action.isSingleVirtualLetterTap()
                     if (action !is StickyModifierAction) {
+                        val textLetter = (def as? MacroKey)?.textLetterTap
                         view.setOnClickListener { _ ->
-                            onStickyConsumableAction(action)
+                            onStickyConsumableAction(action, textLetter)
                         }
                     }
                 }
@@ -2917,7 +2919,7 @@ abstract class BaseKeyboard(
                 is KeyDef.Behavior.Repeat -> {
                     view.repeatEnabled = true
                     view.onRepeatListener = { currentView ->
-                        onAction(it.action)
+                        dispatchKeyAction(it.action)
                         // 退格保护段内被吞掉的重复退格不再触发按键反馈：长按删空编码进入
                         // 保护后，后续重复退格不删正文，也不应继续震动（见
                         // isBackspaceRepeatConsumed 与 BackspaceBoundaryGuard）。
@@ -2956,7 +2958,7 @@ abstract class BaseKeyboard(
                 is KeyDef.Behavior.DoubleTap -> {
                     view.doubleTapEnabled = true
                     view.onDoubleTapListener = { _ ->
-                        onAction(it.action)
+                        dispatchKeyAction(it.action)
                     }
                 }
             }
@@ -3295,6 +3297,14 @@ abstract class BaseKeyboard(
         return super.onTouchEvent(event)
     }
 
+    private fun dispatchKeyAction(
+        action: KeyAction,
+        source: KeyActionListener.Source = KeyActionListener.Source.Keyboard,
+    ) {
+        releaseTransientMacroTaps()
+        onAction(action, source)
+    }
+
     @CallSuper
     protected open fun onAction(
         action: KeyAction,
@@ -3319,11 +3329,20 @@ abstract class BaseKeyboard(
      * 其余动作（多步宏、文本、弹窗等）仍走普通 [onAction]。
      * Repeat、双击、左右滑动与弹窗不经过这里，永不消费。
      */
-    private fun onStickyConsumableAction(action: KeyAction) {
+    private fun onStickyConsumableAction(action: KeyAction, textLetter: Char? = null) {
         val service = getService()
+        releaseTransientMacroTaps(service)
         val listener = keyActionListener
         if (service == null || listener == null || !service.stickyModifiers.hasActiveModifiers) {
-            onAction(action)
+            // A letter-labelled primary tap can use the same dispatch as AlphabetKey.
+            // KeyboardWindow consumes the one-shot layer once through that action.
+            val keyboard = this as? TextKeyboard
+            if (textLetter != null && listener != null && keyboard?.isDisplayCapsOn() == false &&
+                service?.useVirtualLetterForMacroTap() == true) {
+                onAction(KeyAction.FcitxKeyAction(textLetter.toString()))
+            } else {
+                onAction(action)
+            }
             return
         }
         // 自定义布局的普通字母/符号是「单键 Tap 宏」，与普通按键等价，同样消费粘滞组合。
@@ -3531,7 +3550,7 @@ abstract class BaseKeyboard(
                                     is KeyRef.Android -> sendAndroidKeyDown(keyRef.code, macro)
                                 }
                             }
-                            delay(50) // key interval
+                            if (index < macroAction.steps.lastIndex) delay(50)
                         }
                         is MacroStep.Up -> {
                             step.keys.forEach { keyRef ->
@@ -3543,7 +3562,7 @@ abstract class BaseKeyboard(
                                     is KeyRef.Android -> sendAndroidKeyUp(keyRef.code, macro)
                                 }
                             }
-                            delay(50) // key interval
+                            if (index < macroAction.steps.lastIndex) delay(50)
                         }
                         is MacroStep.Tap -> {
                             step.keys.forEach { keyRef ->
@@ -3555,7 +3574,7 @@ abstract class BaseKeyboard(
                                     is KeyRef.Android -> sendAndroidKeyTap(keyRef.code, macro)
                                 }
                             }
-                            delay(50) // key interval
+                            if (index < macroAction.steps.lastIndex) delay(50)
                         }
                         is MacroStep.Text -> {
                             Timber.v("executeMacro: Text length=%d", step.text.length)
@@ -4052,7 +4071,7 @@ abstract class BaseKeyboard(
     }
 
     private suspend fun sendFcitxKeyTap(code: String, macro: MacroContext, allowVirtualDigit: Boolean = false) {
-        val press = sendFcitxKeyDown(code, macro, allowVirtualDigit)
+        val press = sendFcitxKeyDown(code, macro, allowVirtualDigit = allowVirtualDigit, transientTap = true)
         try {
             // Keep the existing physical down/up interval, including standalone modifiers.
             delay(50L)
@@ -4061,17 +4080,17 @@ abstract class BaseKeyboard(
         }
     }
 
-    private fun dispatchMacroKeyAction(action: KeyAction) {
-        dispatchingMacroKeyAction = true
-        try {
-            onAction(action)
-        } finally {
-            dispatchingMacroKeyAction = false
-        }
+    private fun releaseTransientMacroTaps(service: FcitxInputMethodService? = getService()) {
+        (service?.macroInput ?: previewMacroInput).releaseTransientTaps()
     }
 
-    private fun sendFcitxKeyDown(code: String, macro: MacroContext, allowVirtualDigit: Boolean = false): MacroInputController.Press {
-        val press = macro.execution.press(KeyRef.Fcitx(code))
+    private fun sendFcitxKeyDown(
+        code: String,
+        macro: MacroContext,
+        allowVirtualDigit: Boolean = false,
+        transientTap: Boolean = false,
+    ): MacroInputController.Press {
+        val press = macro.execution.press(KeyRef.Fcitx(code), transientTap)
         val key = resolveMacroKey(code)
         val service = macro.service
         val editor = macro.editor
@@ -4088,10 +4107,10 @@ abstract class BaseKeyboard(
             send(key.keyCode, key.scanCode, virtualDigit)
         } else {
             press.send(
-                down = { dispatchMacroKeyAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = false)) },
+                down = { onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = false)) },
                 up = {
                     if (macro.execution.isCurrent) {
-                        dispatchMacroKeyAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = true))
+                        onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = true))
                     }
                 }
             )
@@ -4107,7 +4126,7 @@ abstract class BaseKeyboard(
             if (service != null && key.keyCode >= 0) {
                 service.sendSimulatedKeyEvent(key.keyCode, key.scanCode, KeyEvent.ACTION_UP, fromMacro = true)
                 if (key.shift) service.sendSimulatedKeyEvent(shiftKeyCode, shiftScanCode, KeyEvent.ACTION_UP, fromMacro = true)
-            } else dispatchMacroKeyAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = true))
+            } else onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = true))
         }
     }
 
@@ -4234,7 +4253,7 @@ abstract class BaseKeyboard(
         // ask popup keyboard whether there's a pending KeyAction
         onPopupAction(triggerAction)
         val action = triggerAction.outAction ?: return false
-        onAction(action, KeyActionListener.Source.Popup)
+        dispatchKeyAction(action, KeyActionListener.Source.Popup)
         onPopupAction(PopupAction.DismissAction(viewId))
         return true
     }
