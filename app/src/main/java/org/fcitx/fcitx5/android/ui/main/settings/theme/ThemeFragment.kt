@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -580,7 +581,7 @@ class ThemeFragment : Fragment() {
             allThemesGridAdapter = it
         }
 
-        val recycler = RecyclerView(ctx).apply {
+        val recycler = ThemeGridRecyclerView(ctx, themeGridMaxHeight(ctx)).apply {
             layoutManager = GridLayoutManager(ctx, 2)
             adapter = gridAdapter
             clipToPadding = false
@@ -597,6 +598,8 @@ class ThemeFragment : Fragment() {
             })
         }
 
+        var gridHeightListener: ViewTreeObserver.OnGlobalLayoutListener? = null
+
         dialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.theme_all_skins)
             .setView(recycler)
@@ -604,6 +607,10 @@ class ThemeFragment : Fragment() {
             .setNegativeButton(R.string.theme_batch_delete, null)
             .setPositiveButton(android.R.string.ok, null)
             .setOnDismissListener {
+                gridHeightListener?.let { listener ->
+                    dialog.window?.decorView?.viewTreeObserver?.takeIf { it.isAlive }
+                        ?.removeOnGlobalLayoutListener(listener)
+                }
                 if (allThemesDialog === dialog) {
                     allThemesDialog = null
                     allThemesGridAdapter = null
@@ -611,6 +618,39 @@ class ThemeFragment : Fragment() {
             }
             .show()
         allThemesDialog = dialog
+        dialog.window?.decorView?.let { decor ->
+            var initialGridHeightPx: Int? = null
+            var initialVisibleActionPanelHeightPx: Int? = null
+            val listener = ViewTreeObserver.OnGlobalLayoutListener {
+                val titlePanel = decor.findViewById<View>(androidx.appcompat.R.id.topPanel)
+                    ?: return@OnGlobalLayoutListener
+                val buttonPanel = decor.findViewById<View>(androidx.appcompat.R.id.buttonPanel)
+                    ?: return@OnGlobalLayoutListener
+                val gridHeight = recycler.height
+                val visibleActionPanelHeight = buttonPanel.height
+                if (gridHeight <= 0 || titlePanel.height <= 0 || visibleActionPanelHeight <= 0 || buttonPanel.width <= 0) {
+                    return@OnGlobalLayoutListener
+                }
+                if (initialGridHeightPx == null) initialGridHeightPx = gridHeight
+                if (initialVisibleActionPanelHeightPx == null) {
+                    initialVisibleActionPanelHeightPx = visibleActionPanelHeight
+                }
+
+                buttonPanel.measure(
+                    View.MeasureSpec.makeMeasureSpec(buttonPanel.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                recycler.updateMaxHeight(
+                    themeGridHeightAfterActionPanelExpansion(
+                        maxGridHeightPx = checkNotNull(initialGridHeightPx),
+                        visibleActionPanelHeightPx = checkNotNull(initialVisibleActionPanelHeightPx),
+                        desiredActionPanelHeightPx = buttonPanel.measuredHeight,
+                    )
+                )
+            }
+            gridHeightListener = listener
+            decor.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        }
         updateSelection(null)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             val ids = selection
