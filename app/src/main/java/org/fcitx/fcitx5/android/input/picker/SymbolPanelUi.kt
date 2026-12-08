@@ -636,7 +636,7 @@ class SymbolPanelUi(
         val variant = if (selected) Variant.Accent else Variant.Alternative
         val border = if (selected) KeyDef.Appearance.Border.On else KeyDef.Appearance.Border.Default
         val update: () -> Unit = {
-            val text = IconThemeManager.resolveIcon(iconSlot)?.takeUnless {
+            val text = IconThemeManager.resolveIconText(iconSlot)?.takeUnless {
                 ButtonIconFile.isFileIcon(it) || it.removePrefix("\uFEFF").trimStart().startsWith("<")
             }
             val key: KeyView = if (!text.isNullOrEmpty()) {

@@ -169,7 +169,7 @@ class ToolButton(context: Context) : CustomGestureView(context) {
             setIconFromDrawable(info.drawable, tintWithTheme = info.tintWithTheme)
             return true
         }
-        val text = IconThemeManager.resolveIcon(slot)
+        val text = IconThemeManager.resolveIconText(slot)
         if (!text.isNullOrEmpty()) {
             setText(text)
             return true

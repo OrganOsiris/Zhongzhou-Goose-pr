@@ -762,7 +762,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
                 button.setIconFromDrawable(iconInfo.drawable, tintWithTheme = iconInfo.tintWithTheme)
                 true
             } else {
-                IconThemeManager.resolveIcon(iconThemeSlot)?.let {
+                IconThemeManager.resolveIconText(iconThemeSlot)?.let {
                     button.setText(it)
                     true
                 } ?: false

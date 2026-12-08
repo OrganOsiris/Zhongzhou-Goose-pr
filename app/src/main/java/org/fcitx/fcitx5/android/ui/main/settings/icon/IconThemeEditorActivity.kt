@@ -44,6 +44,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.IconTheme
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.input.config.ButtonIconFile
+import org.fcitx.fcitx5.android.data.theme.InlinePngIcon
 import splitties.resources.color
 import splitties.dimensions.dp
 import org.fcitx.fcitx5.android.utils.settingsColor
@@ -996,10 +997,12 @@ class SlotRowUi(private val ctx: android.content.Context) {
 
         // Classification must not depend on successful parsing: broken graphics are still not text.
         fun isGraphicContent(value: String?): Boolean = !value.isNullOrEmpty() &&
-            (ButtonIconFile.isFileIcon(value) || hasSvgMarkup(value) || normalizeXmlContent(value).startsWith("<"))
+            (ButtonIconFile.isFileIcon(value) || InlinePngIcon.isPngData(value) ||
+                hasSvgMarkup(value) || normalizeXmlContent(value).startsWith("<"))
 
         fun previewSummary(value: String?): String {
             if (value.isNullOrEmpty()) return "--"
+            if (InlinePngIcon.isPngData(value)) return "PNG"
             if (hasSvgMarkup(value)) return "SVG"
             if (normalizeXmlContent(value).startsWith("<")) return "XML"
             val label = if (ButtonIconFile.isFileIcon(value)) value.substringAfterLast('/') else value
@@ -1080,6 +1083,15 @@ class SlotRowUi(private val ctx: android.content.Context) {
                 }
             }
             return when {
+                InlinePngIcon.isPngData(value) -> InlinePngIcon.load(value, ctx.resources)?.mutate()?.apply {
+                    val size = ctx.dp(previewSizeDp)
+                    setBounds(0, 0, size, size)
+                    if (InlinePngIcon.shouldTint(value)) {
+                        setTint(ctx.settingsColor(android.R.attr.textColorPrimary))
+                    } else {
+                        setTintList(null)
+                    }
+                }
                 hasSvgMarkup(value) -> renderSvgPreview(ctx, value, previewSizeDp)?.mutate()?.apply {
                     if (IconThemeManager.shouldTintInlineSvg(value)) {
                         setTint(ctx.settingsColor(android.R.attr.textColorPrimary))

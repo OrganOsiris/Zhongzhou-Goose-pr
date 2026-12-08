@@ -528,6 +528,9 @@ object IconThemeManager {
         return activeTheme.resolveEnabledIcon(slot)
     }
 
+    /** PNG data remains a graphic even when decoding fails; never show its payload as text. */
+    fun resolveIconText(slot: String): String? = resolveIcon(slot)?.takeUnless(InlinePngIcon::isPngData)
+
     fun buildThemeThumbnailSvg(icons: Map<String, String>): String? {
         val svgBySlot = icons.filterValues { isInlineSvg(it) }
         if (svgBySlot.isEmpty()) return null
@@ -623,11 +626,12 @@ object IconThemeManager {
     ): KeyFaceIconInfo? {
         val value = theme.resolveEnabledIcon(slot) ?: return null
         val isFileIcon = ButtonIconFile.isFileIcon(value)
+        val isPng = InlinePngIcon.isPngData(value)
         val sourceKey = "$slot:${theme.name}"
         val original = if (!isFileIcon && svgStartTag.containsMatchIn(value)) {
             resolveSvgEntry(sourceKey, value, generation)
         } else null
-        if (inlineOnly && original == null) return null
+        if (inlineOnly && original == null && !isPng) return null
         val scale = when {
             slot == "keys.space" -> theme.spaceIconScale ?: theme.keyIconScale
             slot.startsWith("keys.") || slot.startsWith("text_editor.") -> theme.keyIconScale
@@ -642,7 +646,7 @@ object IconThemeManager {
         val ink = inkColor?.takeIf { original?.monochrome == false }
         val parsedKey = sourceKey + inkSuffix(ink)
         val sizeSuffix = when {
-            original == null || sizePx == null -> ""
+            (original == null && !isPng) || sizePx == null -> ""
             width == height -> ":$height"
             else -> ":${width}x$height"
         }
@@ -652,6 +656,7 @@ object IconThemeManager {
         }
         val loaded = when {
             isFileIcon -> ButtonIconFile.loadDrawable(value)
+            isPng -> InlinePngIcon.load(value, appContext.resources, height.takeIf { sizePx != null })
             original != null -> {
                 val document = if (ink == null) original
                     else resolveSvgEntry(parsedKey, recolorNearBlack(value, ink), generation) ?: return null
@@ -663,6 +668,7 @@ object IconThemeManager {
             drawable = loaded,
             tintWithTheme = when {
                 isFileIcon -> ButtonIconFile.shouldTintIcon(value)
+                isPng -> InlinePngIcon.shouldTint(value)
                 original != null -> original.monochrome
                 else -> true
             }
