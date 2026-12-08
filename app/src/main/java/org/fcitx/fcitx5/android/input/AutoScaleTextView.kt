@@ -14,6 +14,8 @@ import android.view.Gravity
 import android.widget.TextView
 import androidx.core.graphics.withSave
 import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.input.font.FontFaceSpans
+import org.fcitx.fcitx5.android.input.font.FontSets
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -174,6 +176,15 @@ class AutoScaleTextView @JvmOverloads constructor(
     fun setFontTypeFace(key: String) {
         fontTypeFaceKey = key
         setTypeface(FontProviders.resolveTypeface(key, typeface))
+        FontSets.initialize(context.applicationContext)
+    }
+
+    internal fun invalidateTextMetrics() {
+        needsMeasureText = true
+        needsCalculateTransform = true
+        textRunsDirty = true
+        requestLayout()
+        invalidate()
     }
 
     /**
@@ -182,7 +193,10 @@ class AutoScaleTextView @JvmOverloads constructor(
      */
     internal var fontKey: String
         get() = fontTypeFaceKey
-        set(value) { fontTypeFaceKey = value }
+        set(value) {
+            fontTypeFaceKey = value
+            FontSets.initialize(context.applicationContext)
+        }
 
     private var fontTypeFaceKey: String = "font"
 
@@ -224,11 +238,13 @@ class AutoScaleTextView @JvmOverloads constructor(
     private fun updateText(charSequence: CharSequence?, affectsSize: Boolean) {
         // setText can be called from the super constructor; guard against the
         // shadowed `text` field not yet being initialized by comparing safely.
-        if (charSequence == null || charSequence != text) {
+        val source = charSequence ?: ""
+        val rendered = runCatching { FontFaceSpans.render(source, typeface.style) }.getOrDefault(source)
+        if (rendered != text) {
             needsMeasureText = true
             needsCalculateTransform = true
             textRunsDirty = true
-            text = charSequence ?: ""
+            text = rendered
             plainText = text.toString()
             if (affectsSize) requestLayout()
             invalidate()

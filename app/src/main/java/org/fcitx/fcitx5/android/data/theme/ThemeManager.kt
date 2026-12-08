@@ -28,6 +28,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
 import org.fcitx.fcitx5.android.input.config.ConfigProviders
+import org.fcitx.fcitx5.android.input.font.FontSets
 import org.fcitx.fcitx5.android.data.theme.ThemeManager.activeTheme
 import org.fcitx.fcitx5.android.ui.main.settings.theme.MonetThemePrefs
 import org.fcitx.fcitx5.android.utils.WeakHashSet
@@ -327,6 +328,18 @@ object ThemeManager {
         addAll(BuiltinThemes)
     }
 
+    fun themesBindingFontSet(name: String): List<Theme.Custom> =
+        customThemes.filter { it.boundFontSet == name }
+
+    /** Keep theme references in sync when a user renames an installed font set. */
+    fun updateBoundFontSetName(oldName: String, newName: String) {
+        val updates = customThemes
+            .filter { it.boundFontSet == oldName }
+            .map { it.copy(boundFontSet = newName) }
+        if (updates.isEmpty()) return
+        dispatchOnMain { updates.forEach(::saveTheme) }
+    }
+
     /**
      * Rescan the theme directory and publish the result.
      *
@@ -375,7 +388,14 @@ object ThemeManager {
 
     private fun syncBoundResources(theme: Theme) {
         IconThemeManager.syncThemeBinding(theme)
-        ConfigProviders.setThemeFontsetName((theme as? Theme.Custom)?.boundFontSet)
+        val boundFontSet = (theme as? Theme.Custom)?.boundFontSet
+        ConfigProviders.setThemeFontsetName(boundFontSet)
+        FontSets.initialize(appContext)
+        if (FcitxApplication.getInstance().isDirectBootMode) {
+            FontSets.syncThemeBinding(appContext, boundFontSet = null, legacyBoundFont = null)
+        } else {
+            FontSets.syncThemeBinding(appContext, boundFontSet = boundFontSet)
+        }
     }
 
     private var isDarkMode = false
@@ -512,17 +532,80 @@ object ThemeManager {
     }
 
     fun selectThemeFamily(family: ThemeFamily, preferDark: Boolean? = null) {
-        val wasDark = activeTheme.isDark
-        prefs.lightModeTheme.setValue(family.themeFor(false))
-        prefs.darkModeTheme.setValue(family.themeFor(true))
         if (preferDark != null) {
             prefs.followSystemDayNightTheme.setValue(false)
-            setNormalModeTheme(family.themeFor(preferDark))
-        } else if (prefs.followSystemDayNightTheme.getValue()) {
-            activeTheme = evaluateActiveTheme()
-        } else {
-            setNormalModeTheme(family.themeFor(wasDark))
+            prefs.fixedDarkMode.setValue(preferDark)
         }
+        val light = family.themeFor(preferDark = false)
+        val dark = family.themeFor(preferDark = true)
+        prefs.lightModeTheme.setValue(light)
+        prefs.darkModeTheme.setValue(dark)
+        val useDark = if (prefs.followSystemDayNightTheme.getValue()) isDarkMode
+        else prefs.fixedDarkMode.getValue()
+        val selected = if (useDark) dark else light
+        if (prefs.followSystemDayNightTheme.getValue()) activeTheme = selected
+        else setNormalModeTheme(selected)
+    }
+
+    fun getAllThemeFamilies(): List<ThemeFamily> = ThemeFamily.group(getAllThemes())
+
+    fun activeThemeFamily(): ThemeFamily =
+        ThemeFamily.findForTheme(getAllThemeFamilies(), activeTheme)
+            ?: ThemeFamily("default", DefaultTheme.name, DefaultTheme, null)
+
+    fun setFixedAppearanceDark(dark: Boolean) {
+        prefs.fixedDarkMode.setValue(dark)
+        if (!prefs.followSystemDayNightTheme.getValue()) {
+            setNormalModeTheme(activeThemeFamily().themeFor(preferDark = dark))
+        }
+    }
+
+    fun applyFollowSystemChange(followSystem: Boolean) {
+        val family = activeThemeFamily()
+        val light = family.themeFor(preferDark = false)
+        val dark = family.themeFor(preferDark = true)
+        prefs.lightModeTheme.setValue(light)
+        prefs.darkModeTheme.setValue(dark)
+        if (followSystem) {
+            activeTheme = if (isDarkMode) dark else light
+        } else {
+            setNormalModeTheme(if (prefs.fixedDarkMode.getValue()) dark else light)
+        }
+    }
+
+    fun createCounterpartDraft(source: Theme.Custom): Theme.Custom {
+        val targetDark = !source.isDark
+        val base = if (targetDark) ThemePreset.MaterialDark else ThemePreset.MaterialLight
+        return Theme.Custom(
+            name = ThemeFamily.counterpartName(source),
+            backgroundImage = null,
+            isDark = targetDark,
+            backgroundColor = base.backgroundColor,
+            barColor = base.barColor,
+            keyboardColor = base.keyboardColor,
+            keyBackgroundColor = base.keyBackgroundColor,
+            keyTextColor = base.keyTextColor,
+            candidateTextColor = base.candidateTextColor,
+            candidateLabelColor = base.candidateLabelColor,
+            candidateCommentColor = base.candidateCommentColor,
+            altKeyBackgroundColor = base.altKeyBackgroundColor,
+            altKeyTextColor = base.altKeyTextColor,
+            accentKeyBackgroundColor = source.accentKeyBackgroundColor,
+            accentKeyTextColor = source.accentKeyTextColor,
+            keyPressHighlightColor = base.keyPressHighlightColor,
+            keyShadowColor = base.keyShadowColor,
+            popupBackgroundColor = base.popupBackgroundColor,
+            popupTextColor = base.popupTextColor,
+            spaceBarColor = base.spaceBarColor,
+            dividerColor = base.dividerColor,
+            clipboardEntryColor = base.clipboardEntryColor,
+            genericActiveBackgroundColor = source.genericActiveBackgroundColor,
+            genericActiveForegroundColor = source.genericActiveForegroundColor,
+            boundIconTheme = source.boundIconTheme,
+            boundFontSet = source.boundFontSet,
+            boundSoundSet = source.boundSoundSet,
+            boundKeyboardLayout = source.boundKeyboardLayout,
+        )
     }
 
     fun nonActiveImportName(name: String, reservedNames: Set<String> = emptySet()): String {
@@ -562,8 +645,17 @@ object ThemeManager {
         prefs.normalModeTheme.setValue(theme)
     }
 
-    fun isUsingConfiguredDarkTheme(): Boolean =
-        activeTheme.name == prefs.darkModeTheme.getValue().name
+    fun isUsingConfiguredDarkTheme(): Boolean {
+        if (prefs.followSystemDayNightTheme.getValue()) return isDarkMode
+        val current = activeTheme
+        val dark = prefs.darkModeTheme.getValue()
+        val light = prefs.lightModeTheme.getValue()
+        return when {
+            current.name == dark.name && current.name != light.name -> true
+            current.name == light.name && current.name != dark.name -> false
+            else -> prefs.fixedDarkMode.getValue()
+        }
+    }
 
     /**
      * Switch to the opposite configured day/night theme and disable system following so the
@@ -578,6 +670,7 @@ object ThemeManager {
         if (prefs.followSystemDayNightTheme.getValue()) {
             prefs.followSystemDayNightTheme.setValue(false)
         }
+        prefs.fixedDarkMode.setValue(nextTheme.isDark)
         setNormalModeTheme(nextTheme)
         return nextTheme
     }

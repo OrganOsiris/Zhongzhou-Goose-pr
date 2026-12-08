@@ -29,6 +29,8 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.input.font.FontFaceSpans
+import org.fcitx.fcitx5.android.input.font.FontRole
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.utils.pressHighlightDrawable
 import splitties.dimensions.dp
@@ -262,6 +264,7 @@ class CandidateItemUi(
         applyConfiguredTypeface(fontOverride)
         applyConfiguredTextSize()
         refreshCommentFont()
+        FontFaceSpans.apply(text, FontRole.Candidate)
     }
 
     private fun refreshCommentFont() {

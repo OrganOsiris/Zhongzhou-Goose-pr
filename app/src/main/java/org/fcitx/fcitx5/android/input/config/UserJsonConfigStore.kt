@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.config
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -126,12 +127,19 @@ object UserJsonConfigStore {
         val content = cleanJson(source.readText(), stripLineComments = true)
         val json = parser.parseToJsonElement(content)
         val jsonObject = parser.decodeFromJsonElement<JsonObject>(json)
-        val parsed = jsonObject.toMap().mapValues { (_, value) ->
-            value.jsonPrimitive.content
-                .split(",")
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-        }
+        val parsed = jsonObject.toMap().mapNotNull { (key, value) ->
+            val raw = when (value) {
+                is JsonPrimitive -> value.content
+                is JsonArray -> {
+                    if (value.any { it !is JsonPrimitive }) return@mapNotNull null
+                    value.joinToString(",") { it.jsonPrimitive.content }
+                }
+                else -> return@mapNotNull null
+            }
+            key to raw.split(",")
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+        }.toMap()
         JsonSnapshot(
             value = parsed,
             lastModified = source.lastModified(),

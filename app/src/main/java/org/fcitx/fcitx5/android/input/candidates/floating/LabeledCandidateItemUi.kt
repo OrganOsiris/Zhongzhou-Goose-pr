@@ -18,6 +18,8 @@ import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.candidates.CustomTypefaceSpan
 import org.fcitx.fcitx5.android.input.font.FontProviders
+import org.fcitx.fcitx5.android.input.font.FontFaceSpans
+import org.fcitx.fcitx5.android.input.font.FontRole
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.textView
 
@@ -41,6 +43,7 @@ class LabeledCandidateItemUi(
 
     override val root = textView {
         setupTextView(this)
+        FontFaceSpans.bind(this, FontRole.Candidate, typeface.style)
     }
 
     /**
@@ -54,6 +57,7 @@ class LabeledCandidateItemUi(
         if (generation == appliedFontGeneration) return
         appliedFontGeneration = generation
         setupTextView(root)
+        FontFaceSpans.bind(root, FontRole.Candidate, root.typeface.style)
         root.requestLayout()
         root.invalidate()
     }
