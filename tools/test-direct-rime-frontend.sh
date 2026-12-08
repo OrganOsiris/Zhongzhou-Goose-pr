@@ -10,6 +10,7 @@ frontend_test_classes=(
   org.fcitx.fcitx5.android.ui.main.log.LogExportTest
   org.fcitx.fcitx5.android.ui.main.settings.behavior.adapter.KeyboardLayoutAdapterViewTest
   org.fcitx.fcitx5.android.ui.main.MaterialSettingsPagesTest
+  'org.fcitx.fcitx5.android.ui.main.wanxiang.WanxiangSettingsUiTest#advancedFileMenuOpensFromTheLabelAndArrow'
   org.fcitx.fcitx5.android.input.candidates.CandidateTypefaceTest
   org.fcitx.fcitx5.android.input.candidates.CandidateRenderingTest
   org.fcitx.fcitx5.android.input.candidates.CandidateIndexBadgeTest
