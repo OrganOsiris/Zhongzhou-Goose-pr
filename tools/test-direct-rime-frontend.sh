@@ -15,6 +15,7 @@ frontend_test_classes=(
   org.fcitx.fcitx5.android.input.candidates.CandidateRenderingTest
   org.fcitx.fcitx5.android.input.candidates.CandidateIndexBadgeTest
   org.fcitx.fcitx5.android.input.candidates.CandidateOverflowTest
+  org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBarTouchTest
 )
 printf -v frontend_test_filter '%s,' "${frontend_test_classes[@]}"
 frontend_test_filter=${frontend_test_filter%,}

@@ -140,7 +140,7 @@ class InputView(
     service: FcitxInputMethodService,
     fcitx: FcitxConnection,
     theme: Theme
-) : BaseInputView(service, fcitx, theme) {
+) : BaseInputView(service, fcitx, theme), org.fcitx.fcitx5.android.input.keyboard.StrokeAuxBarHost {
 
     private val keyBorder by ThemeManager.prefs.keyBorder
 
@@ -4003,6 +4003,34 @@ class InputView(
         }
     }
 
+    override fun updateStrokeAuxBar(
+        state: org.fcitx.fcitx5.android.core.StrokeFilterState,
+        listener: (org.fcitx.fcitx5.android.core.StrokeActionTarget) -> Unit
+    ) {
+        // Same visibility and touch-region rules as syllables; expanded owns its own left bar.
+        if (preeditEmptyState.isEmpty || isFloating || service.candidatesView?.visibility == View.VISIBLE ||
+            !windowManager.isAttached(windowManager.getEssentialWindow(KeyboardWindow))) {
+            clearAuxBar()
+            return
+        }
+        val existing = auxBarContainer.getChildAt(0) as? org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBar
+        val controls = existing ?: org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBar(
+            context, ThemeManager.activeTheme, false,
+            style = org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBar.Style.ABOVE_PREEDIT,
+            dispatch = listener
+        ).also {
+            auxBarContainer.removeAllViews()
+            auxBarContainer.addView(it, FlexboxLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        controls.bind(state)
+        auxBarScrollView.visibility = View.VISIBLE
+        auxBarContainer.requestLayout()
+        lastAuxBarPositionInputs = null
+        updateAuxBarPosition()
+    }
+
     fun updateAuxBar(actions: List<org.fcitx.fcitx5.android.core.AuxBarAction>, listener: KeyActionListener) {
         // When floating keyboard or candidate window is active, disable external aux bar.
         // Tabs are only displayed inside the keyboard when left/right/top/bottom position is configured.
@@ -4013,6 +4041,9 @@ class InputView(
             return
         }
         val container = auxBarContainer
+        if (container.getChildAt(0) is org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBar) {
+            container.removeAllViews()
+        }
         val visibleActions = actions.filterNot { it.isSeparator }
         if (visibleActions.isEmpty()) {
             container.removeAllViews()

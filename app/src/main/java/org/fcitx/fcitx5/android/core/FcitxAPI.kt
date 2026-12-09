@@ -169,6 +169,9 @@ interface FcitxAPI {
     suspend fun setCandidatePagingMode(mode: Int)
     suspend fun offsetCandidatePage(delta: Int)
 
+    /** Unsupported engines fail closed; this is separate from phonetic tab indices. */
+    suspend fun triggerStrokeActionIfCurrent(target: StrokeActionTarget): Boolean = false
+
     suspend fun triggerCandidateListTabAction(id: Int)
 
     suspend fun triggerCandidateListTabActionIfCurrent(target: CandidateTabActionTarget): Boolean {

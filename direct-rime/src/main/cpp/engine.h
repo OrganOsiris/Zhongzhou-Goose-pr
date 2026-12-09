@@ -1,5 +1,6 @@
 #pragma once
 #include <rime_api.h>
+#include "stroke-filter.h"
 #include <atomic>
 #include <array>
 #include <cstdint>
@@ -23,6 +24,9 @@ struct Snapshot {
     int cursor = 0, page = 0, highlighted = -1;
     std::string commit, preedit, schema, schemaName, preview;
     std::vector<std::string> candidates, comments, tabs, labels;
+    std::string strokeSequence;
+    bool strokeAvailable = false, strokeTruncated = false;
+    int64_t strokeEpoch = 0;
     bool canReusePresentation(const Snapshot& previous) const;
     bool canCachePresentation() const;
 };
@@ -92,6 +96,16 @@ private:
     Gate gate(int64_t generation) const;
     Snapshot snapshot(int64_t generation, bool handled = true, int64_t inputStatistics = -1);
     bool highlightLanded(size_t index, bool pageLocal);
+    void clearStroke(bool advanceEpoch = true);
+    void rebuildStrokeView();
+    void presentStroke(Snapshot& snapshot, int pageSize, const std::string& selectKeys);
+    std::optional<size_t> strokeTarget(int index, bool pageLocal);
+    bool strokeRootMatches() const;
+    bool verifyStrokeTarget(const StrokeCandidate& target);
+    bool selectStroke(int index, bool pageLocal);
+    void moveStrokePage(bool backward);
+    // True means the key belongs to the filtered view and must never reach Rime's raw menu.
+    bool strokeKey(int sym, int mask);
     void invalidateStatusCache();
     void readStatus(Snapshot& snapshot);
     int64_t captureInputStatistics(bool requested) const;
@@ -142,6 +156,19 @@ private:
     std::string shared_, user_, version_;
     int minLogLevel_ = 2;
     std::vector<Tab> tabs_;
+    static constexpr size_t strokeScanLimit = 2000;
+    StrokeDictionary strokeDictionary_;
+    std::string strokeSequence_, strokeSelectKeys_;
+    std::vector<StrokeCandidate> strokeView_;
+    bool strokeAvailable_ = false, strokeViewDirty_ = true, strokeTruncated_ = false;
+    int strokePage_ = 0, strokePageSize_ = 5, strokeHighlight_ = 0;
+    int64_t strokeEpoch_ = 0;
+    // Unfiltered presentation is the root identity; stroke operations do not replace it.
+    std::optional<Snapshot> strokeRoot_;
+    std::string strokeRootInput_;
+    size_t strokeRootCaret_ = 0;
+    // A key intercepted on press must not invoke a schema binding on its release either.
+    std::set<int> strokeSuppressedReleases_;
     std::optional<StatusCache> statusCache_;
     bool saveOptionsLoaded_ = false;
     std::set<std::string> saveOptions_;

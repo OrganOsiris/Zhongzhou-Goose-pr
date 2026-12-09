@@ -21,6 +21,9 @@ class NumberKeyboard(
 
     override fun currentLayoutSignature(): String = Name
 
+    // Digit keys can start strokes when the shared preference and composition gates allow it.
+    override val supportsStrokeGesture: Boolean get() = true
+
     companion object {
         const val Name = "Number"
 

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.Drawable
 import android.view.Gravity
+import android.widget.ScrollView
 import androidx.constraintlayout.widget.ConstraintLayout
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
@@ -105,6 +106,22 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
     }
 
     val tabsContainer = constraintLayout()
+    var strokeActionListener: ((org.fcitx.fcitx5.android.core.StrokeActionTarget) -> Unit)? = null
+    val strokeBar = org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBar(
+        context, theme, true,
+        style = org.fcitx.fcitx5.android.input.keyboard.StrokeFilterBar.Style.EXPANDED
+    ) {
+        strokeActionListener?.invoke(it)
+    }.apply { visibility = android.view.View.GONE }
+
+    // Like the syllable list, fixed-height filter rows stay reachable on short keyboards.
+    val strokeScroll = ScrollView(context).apply {
+        visibility = android.view.View.GONE
+        isScrollbarFadingEnabled = false
+        scrollBarSize = dp(1)
+        setVerticalScrollbarThumbColor(theme.candidateTextColor)
+        addView(strokeBar, android.widget.FrameLayout.LayoutParams(matchParent, wrapContent))
+    }
 
     val scrollableTabs = recyclerView {
         itemAnimator = null
@@ -150,6 +167,7 @@ class ExpandedCandidateLayout(context: Context, theme: Theme) : ConstraintLayout
             bottomOfParent()
         })
         tabsContainer.apply {
+            add(strokeScroll, lParams(matchParent, matchParent))
             add(scrollableTabs, lParams(matchParent, 0) {
                 topOfParent()
                 centerHorizontally()

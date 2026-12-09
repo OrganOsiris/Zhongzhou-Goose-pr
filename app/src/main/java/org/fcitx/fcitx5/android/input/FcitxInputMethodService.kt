@@ -743,6 +743,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
+    /** Stroke taps and gesture completion share the editor-gated key FIFO. */
+    fun postStrokeAction(target: org.fcitx.fcitx5.android.core.StrokeActionTarget): Job =
+        postFcitxKeyJob("stroke") { triggerStrokeActionIfCurrent(target) }
+
     /** Same editor-gated service queue as keys and candidates, retaining the displayed tab target. */
     fun postCandidateTabAction(target: org.fcitx.fcitx5.android.core.CandidateTabActionTarget): Job =
         postFcitxKeyJob("tab") { triggerCandidateListTabActionIfCurrent(target) }

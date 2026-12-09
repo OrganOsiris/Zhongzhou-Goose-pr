@@ -25,6 +25,7 @@ import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.TransitionEve
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.TransitionEvent.ExpandedCandidatesDetached
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
+import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.broadcast.ReturnKeyDrawableComponent
 import org.fcitx.fcitx5.android.input.candidates.CandidateViewHolder
 import org.fcitx.fcitx5.android.input.candidates.expanded.CandidateTabActionsAdapter
@@ -41,6 +42,8 @@ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
+import org.fcitx.fcitx5.android.input.keyboard.CandidateFilterMode
+import org.fcitx.fcitx5.android.input.keyboard.shouldShowStrokeFilter
 import org.fcitx.fcitx5.android.input.wm.InputWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.mechdancer.dependency.manager.must
@@ -65,6 +68,16 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     protected val disableAnimation by AppPrefs.getInstance().advanced.disableAnimation
 
     private lateinit var candidateLayout: ExpandedCandidateLayout
+    private val sourceKeyboard: KeyboardWindow by manager.must()
+    private val preeditState: PreeditEmptyStateComponent by manager.must()
+    // Stroke listeners and deferred paging callbacks must stop as soon as this window detaches.
+    private var attached = false
+    private var panel = FcitxEvent.InputPanelEvent.Data()
+    private val sourceChanged: () -> Unit = { if (attached) updateTabs(panel.tabs) }
+    private fun keepsStrokePanel(): Boolean =
+        shouldShowStrokeFilter(
+            sourceKeyboard.candidateFilterSource.mode, panel.stroke, hasPreedit = !preeditState.isEmpty
+        )
 
     private val iconThemeListener = IconThemeManager.OnIconThemeChangeListener {
         returnKeyDrawable.onIconThemeChanged()
@@ -102,6 +115,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
                 ExpandedCandidateLayout.Keyboard.UpBtnLabel -> prevPage()
                 ExpandedCandidateLayout.Keyboard.DownBtnLabel -> nextPage()
             }
+        } else if (it is KeyAction.StrokeFilter) {
+            service.postStrokeAction(it.target)
         } else {
             commonKeyActionListener.listener.onKeyAction(it, source)
         }
@@ -127,8 +142,21 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     }
 
     private fun updateTabs(newTabs: Array<CandidateAction>) {
-        val tabs = newTabs.takeWhile { !it.isSeparator }
-        val pinnedTabs = newTabs.drop(tabs.size + 1).filter { !it.isSeparator }
+        val strokes = keepsStrokePanel()
+        candidateLayout.strokeBar.visibility = if (strokes) View.VISIBLE else View.GONE
+        candidateLayout.strokeScroll.visibility = if (strokes) View.VISIBLE else View.GONE
+        candidateLayout.scrollableTabs.visibility = if (strokes) View.GONE else View.VISIBLE
+        candidateLayout.pinnedTabs.visibility = if (strokes) View.GONE else View.VISIBLE
+        if (strokes) {
+            candidateLayout.tabsContainer.visibility = View.VISIBLE
+            candidateLayout.strokeBar.bind(panel.stroke)
+            return
+        }
+        val visibleTabs = if (sourceKeyboard.candidateFilterSource.mode == CandidateFilterMode.STROKE) {
+            emptyArray()
+        } else newTabs
+        val tabs = visibleTabs.takeWhile { !it.isSeparator }
+        val pinnedTabs = visibleTabs.drop(tabs.size + 1).filter { !it.isSeparator }
         if (tabs.isEmpty() && pinnedTabs.isEmpty()) {
             candidateLayout.tabsContainer.visibility = View.GONE
         } else {
@@ -169,6 +197,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     abstract fun nextPage()
 
     override fun onAttached() {
+        if (attached) return
+        attached = true
         IconThemeManager.addOnChangedListener(iconThemeListener)
         bar.expandButtonStateMachine.push(ExpandedCandidatesAttached)
         candidateLayout.embeddedKeyboard.also {
@@ -176,22 +206,21 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
             it.onReturnDrawableOverride(returnKeyDrawable.iconThemeDrawable)
             it.keyActionListener = keyActionListener
         }
-        updateTabs(fcitx.runImmediately { inputPanelCached.tabs })
+        panel = fcitx.runImmediately { inputPanelCached }
+        sourceKeyboard.addCandidateFilterSourceListener(sourceChanged)
+        candidateLayout.strokeActionListener = { service.postStrokeAction(it) }
+        updateTabs(panel.tabs)
         offsetJob = service.lifecycleScope.launch {
             // replay 会补发最近一次请求，所以面板构造时就能拿到当前窗口；
             // 后续请求由候选版本、取数起点或字体代次变化触发；
             // 完全相同的请求不会重复到达（见 refreshExpanded 的去重）。
             horizontalCandidate.expandedCandidateRefresh.collect { request ->
-                if (request.offset <= 0) {
-                    windowManager.attachWindow(KeyboardWindow)
-                } else {
-                    // refresh() 会同步触碰 adapter，不能在布局里调用（d1e5bafc 的约束），
-                    // 推到下一帧，且同一批里只保留最新请求。
-                    pendingOffsetRequest = request
-                    if (!offsetRefreshScheduled) {
-                        offsetRefreshScheduled = true
-                        candidateLayout.recyclerView.post(::drainPendingOffsetRefresh)
-                    }
+                // Defer the close decision too: candidate/offset publication can precede
+                // the matching stroke panel (notably the first gesture yielding zero matches).
+                pendingOffsetRequest = request
+                if (!offsetRefreshScheduled) {
+                    offsetRefreshScheduled = true
+                    candidateLayout.recyclerView.post(::drainPendingOffsetRefresh)
                 }
             }
         }
@@ -206,7 +235,12 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
         offsetRefreshScheduled = false
         val request = pendingOffsetRequest ?: return
         pendingOffsetRequest = null
-        runOffsetRefresh(request)
+        if (!attached) return
+        if (request.offset <= 0 && !keepsStrokePanel()) {
+            windowManager.attachWindow(KeyboardWindow)
+        } else {
+            runOffsetRefresh(request)
+        }
     }
 
     /**
@@ -286,6 +320,10 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     }
 
     override fun onDetached() {
+        if (!attached) return
+        attached = false
+        sourceKeyboard.removeCandidateFilterSourceListener(sourceChanged)
+        candidateLayout.strokeActionListener = null
         IconThemeManager.removeOnChangedListener(iconThemeListener)
         bar.expandButtonStateMachine.push(
             ExpandedCandidatesDetached,
@@ -295,10 +333,13 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
         offsetJob?.cancel()
         // 面板重建时 replay 会补发最新请求，排队中的旧请求（对应旧面板）作废。
         pendingOffsetRequest = null
+        offsetRefreshScheduled = false
         candidateLayout.embeddedKeyboard.keyActionListener = null
     }
 
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
+        if (!attached) return
+        updateTabs(panel.tabs)
         if (empty) {
             windowManager.attachWindow(KeyboardWindow)
         }
@@ -310,7 +351,13 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>>(t
     }
 
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        val hadStroke = keepsStrokePanel()
+        panel = data
+        if (!attached) return
         updateTabs(data.tabs)
+        if (hadStroke && !keepsStrokePanel() && preeditState.isEmpty) {
+            windowManager.attachWindow(KeyboardWindow)
+        }
     }
 
 }

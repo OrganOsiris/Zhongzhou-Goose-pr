@@ -1798,15 +1798,22 @@ void testCurrentSchemaPreference() {
     engine.stop();
 }
 }
+void testStrokeContract();
 int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::strcmp(argv[1], "--stroke") == 0) {
+            testStrokeContract();
+            std::cout << "stroke filter contract: passed (10 groups)\n";
+            return 0;
+        }
         if (argc == 2 && std::strcmp(argv[1], "--statistics") == 0) {
             testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse();
             testReadOnlyRefresh(); testPresentationReuse(); testUnicode();
             std::cout << "input statistics contract: passed (5 groups)\n";
             return 0;
         }
-        if (argc != 1) { std::cerr << "usage: engine-test [--statistics]\n"; return 2; }
+        if (argc != 1) { std::cerr << "usage: engine-test [--statistics|--stroke]\n"; return 2; }
+        testStrokeContract();
         testInputContract(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequenceKeys(); testCandidateSequence(); testCandidateDeleteKeys(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testSyncDirectoryIsReadFromRime(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSavedOptionsFlushUserYamlAtomically(); testSavedOptionsFlushFailsClosedForUnaddressableKeys(); testSavedOptionsFlushRetriesAfterWriteFailure(); testDirtyPrimeStillFlushesPendingSaveOption(); testDirtyPrimeFlushFailureKeepsBaselineUnknown(); testInternalSwitcherSaveOptionFlushesUserYaml(); testSessionReuseAndEditorIsolation(); testCrossApplicationSessionReuse(); testNoLearningMutationTaintsSessionReuse(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testEvoPrismResolution(); testInputTypeSelection(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

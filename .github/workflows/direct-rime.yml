@@ -37,7 +37,9 @@ jobs:
           ./gradlew prepareRimeSdk
           c++ -std=c++17 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -g \
             -I native/rime-sdk/librime/arm64-v8a/include \
-            direct-rime/src/main/cpp/engine.cpp direct-rime/src/main/cpp/engine_test.cpp -o /tmp/engine-test
+            direct-rime/src/main/cpp/engine.cpp direct-rime/src/main/cpp/engine-stroke.cpp \
+            direct-rime/src/main/cpp/stroke-filter.cpp direct-rime/src/main/cpp/engine_test.cpp \
+            direct-rime/src/main/cpp/stroke-filter-test.cpp -o /tmp/engine-test
           /tmp/engine-test
           c++ -std=c++17 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -g \
             direct-rime/src/main/cpp/io-trace.cpp direct-rime/src/main/cpp/io-trace-test.cpp \

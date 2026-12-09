@@ -704,6 +704,26 @@ class DirectRimeBackend(context: Context) : InputEngine {
         act(13, forceCandidates = forceCandidates)
     }
     override suspend fun offsetCandidatePage(delta: Int) { onOwner { repeat(kotlin.math.abs(delta).coerceAtMost(100)) { act(2, delta) } } }
+    override suspend fun triggerStrokeActionIfCurrent(target: StrokeActionTarget): Boolean {
+        // Do not bind to snapshot.revision: rapid strokes must compose on the same root input.
+        if (target.context.inputSession != inputSession || maintenance) return false
+        events.awaitCapacity()
+        return onOwner {
+            val current = snapshot ?: return@onOwner false
+            val state = DirectRimePresentation.strokeState(current, bindingUsable(current) && !bypassesRime())
+            if (!StrokeActionGuard.accepts(target, state, inputSession,
+                    started && !maintenance && current.ready, acceptsInput)) return@onOwner false
+            assetPrewarmer.inputStarted()
+            statusHints.clear()
+            val result = when (target.operation) {
+                StrokeOperation.UNDO -> act(17, 1)
+                StrokeOperation.CLEAR -> act(17, 0)
+                else -> act(16, value = target.operation.code)
+            }
+            result?.ready == true && result.handled
+        }
+    }
+
     override suspend fun triggerCandidateListTabAction(id: Int) { performAction(if (id == -1) 7 else 4, id) }
     override suspend fun triggerCandidateListTabActionIfCurrent(target: CandidateTabActionTarget): Boolean =
         target.id >= -1 &&

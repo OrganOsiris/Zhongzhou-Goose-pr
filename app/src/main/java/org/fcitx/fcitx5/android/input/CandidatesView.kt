@@ -186,10 +186,9 @@ class CandidatesView(
     }
 
     private fun evaluateVisibility(): Boolean {
-        return inputPanel.preedit.isNotEmpty() ||
-                paged.candidates.isNotEmpty() ||
-                inputPanel.auxUp.isNotEmpty() ||
-                inputPanel.auxDown.isNotEmpty()
+        // Includes display-only stroke feedback, even with no matching candidates
+        // or when the original preedit is shown in the client editor instead.
+        return preeditUi.visible || paged.candidates.isNotEmpty()
     }
 
     private fun updateUi() {

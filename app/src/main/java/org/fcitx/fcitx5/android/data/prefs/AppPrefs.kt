@@ -241,6 +241,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             "swipe_symbol_behavior",
             SwipeSymbolDirection.Auto
         )
+        val strokeGestureEnabled = switch(
+            R.string.stroke_gesture_enabled,
+            "stroke_gesture_enabled",
+            false,
+            R.string.stroke_gesture_enabled_summary
+        )
         val longPressDelay = int(
             R.string.keyboard_long_press_delay,
             "keyboard_long_press_delay",

@@ -560,6 +560,8 @@ bool Snapshot::canReusePresentation(const Snapshot& previous) const {
     return !handled && commit.empty() && gate == Ready && previous.gate == Ready &&
         generation == previous.generation && optionsRevision == previous.optionsRevision &&
         tabsRevision == previous.tabsRevision &&
+        strokeSequence == previous.strokeSequence && strokeAvailable == previous.strokeAvailable &&
+        strokeTruncated == previous.strokeTruncated && strokeEpoch == previous.strokeEpoch &&
         ascii == previous.ascii && page == previous.page && lastPage == previous.lastPage &&
         cursor == previous.cursor && highlighted == previous.highlighted &&
         preedit == previous.preedit && schema == previous.schema && schemaName == previous.schemaName &&
@@ -575,7 +577,7 @@ bool Snapshot::canCachePresentation() const {
         bytes += text.size();
         return true;
     };
-    for (const auto* text : {&commit, &preedit, &schema, &schemaName, &preview})
+    for (const auto* text : {&commit, &preedit, &schema, &schemaName, &preview, &strokeSequence})
         if (!fits(*text)) return false;
     for (const auto* values : {&candidates, &comments, &tabs, &labels}) {
         if (values->size() > maxStrings - strings) return false;
@@ -645,6 +647,9 @@ void Engine::start(const std::string& shared, const std::string& user,
     }
 }
 void Engine::initialize(bool fullCheck) {
+    clearStroke();
+    strokeSuppressedReleases_.clear();
+    strokeDictionary_.load((std::filesystem::path(shared_) / "stroke-filter.tsv").string());
     inputTypePreferences_.clear(); // Deployment/profile changes invalidate compiled selections.
     clearSaveOptionTracking();
     invalidateStatusCache();
@@ -685,6 +690,8 @@ void Engine::initialize(bool fullCheck) {
 }
 void Engine::stop() {
     owner();
+    clearStroke();
+    strokeSuppressedReleases_.clear();
     inputTypePreferences_.clear();
     clearSaveOptionTracking();
     invalidateStatusCache();
@@ -704,6 +711,8 @@ Gate Engine::gate(int64_t generation) const {
     return Ready;
 }
 void Engine::clearSession() {
+    clearStroke();
+    strokeSuppressedReleases_.clear();
     invalidateStatusCache();
     if (!session_) return;
     // Never learn or deliver unfinished input from the previous editor.
@@ -722,6 +731,8 @@ Snapshot Engine::begin(int64_t generation, const std::string& program, bool noLe
     owner();
     timing_.fill(0);
     if (generation <= generation_) { Snapshot s; s.generation = generation; s.gate = Stale; return s; }
+    clearStroke();
+    strokeSuppressedReleases_.clear();
     invalidateStatusCache();
     ++optionsRevision_;
     generation_ = generation; active_ = false;
@@ -766,6 +777,8 @@ Snapshot Engine::begin(int64_t generation, const std::string& program, bool noLe
 Snapshot Engine::end(int64_t generation) {
     owner();
     if (generation == generation_) {
+        clearStroke();
+        strokeSuppressedReleases_.clear();
         invalidateStatusCache();
         Trace trace("rime.direct.end_binding");
         if (active_) { clearSession(); ++sessionsEnded_; }
@@ -782,6 +795,30 @@ Snapshot Engine::key(int64_t generation, int sym, int mask, bool release, bool s
     timing_.fill(0);
     if (gate(generation) != Ready) return snapshot(generation);
     const auto inputStatistics = captureInputStatistics(statistics);
+    // Check the root before suppressing releases: a stale filtered menu must be invalidated,
+    // but a release must never be forwarded to the now-unfiltered schema as a side effect.
+    if (!strokeSequence_.empty() && !strokeRootMatches()) {
+        clearStroke();
+        if (release) strokeSuppressedReleases_.erase(sym);
+        else strokeSuppressedReleases_.insert(sym);
+        return snapshot(generation, !release, inputStatistics);
+    }
+    if (release && strokeSuppressedReleases_.erase(sym))
+        return snapshot(generation, false, inputStatistics);
+    // A release-only schema binding cannot be resolved against the filtered view safely.
+    if (release && !strokeSequence_.empty()) return snapshot(generation, false, inputStatistics);
+    if (!release) {
+        strokeSuppressedReleases_.erase(sym);
+        if (strokeKey(sym, mask)) {
+            strokeSuppressedReleases_.insert(sym);
+            // Filtered selection still enters librime and may trigger Switcher's save_options.
+            // Preserve the same post-operation flush as the ordinary process_key path.
+            flushNotifiedSaveOptions();
+            return snapshot(generation, true, inputStatistics);
+        }
+        // A fresh non-filter key starts a new root identity, even if its rendered text is equal.
+        clearStroke();
+    }
     const int states = rimeMask(mask, release);
     bool handled;
     { CoreTrace trace("rime.direct.process_key", timing_); handled = api_->process_key(session_, sym, states); }
@@ -810,11 +847,40 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
     if (gate(generation) != Ready) return snapshot(generation);
     if (revision != revision_) { Snapshot s; s.generation = generation; s.gate = Stale; return s; }
     const auto inputStatistics = captureInputStatistics(statistics);
+    if (!strokeSequence_.empty() && !strokeRootMatches()) {
+        clearStroke();
+        return snapshot(generation, true, inputStatistics);
+    }
+    const bool filtered = !strokeSequence_.empty();
+    const bool candidateAction = action == 1 || action == 5 || action == 11 || action == 12 || action == 14 || action == 15;
+    std::optional<size_t> mapped;
+    if (filtered && candidateAction) {
+        mapped = strokeTarget(index, action == 1 || action == 5 || action == 14);
+        if (!mapped) return snapshot(generation, true, inputStatistics);
+    }
+    // Read/expand, page navigation and stroke edits keep the same root composition.
+    if (!candidateAction && action != 2 && action != 13 && action != 16 && action != 17 && !(filtered && action == 10))
+        clearStroke();
     { CoreTrace core("rime.direct.action_core", timing_);
       switch (action) {
     case 0: api_->clear_composition(session_); break;
-    case 1: if (index >= 0) api_->select_candidate_on_current_page(session_, index); break;
-    case 2: if (RIME_API_AVAILABLE(api_, change_page)) api_->change_page(session_, index < 0); break;
+    case 1: case 11:
+        if (filtered) {
+            if (RIME_API_AVAILABLE(api_, select_candidate)) {
+                clearStroke(); api_->select_candidate(session_, *mapped);
+            }
+        } else {
+            clearStroke();
+            if (index >= 0) {
+                if (action == 1) api_->select_candidate_on_current_page(session_, index);
+                else api_->select_candidate(session_, index);
+            }
+        }
+        break;
+    case 2:
+        if (filtered) moveStrokePage(index < 0);
+        else if (RIME_API_AVAILABLE(api_, change_page)) api_->change_page(session_, index < 0);
+        break;
     case 3:
         api_->set_option(session_, "ascii_mode", false);
         if (api_->select_schema(session_, value.c_str())) applyInputTypePreference();
@@ -823,9 +889,18 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
         if (index >= 0 && static_cast<size_t>(index) < tabs_.size() && RIME_API_AVAILABLE(api_, select_tab))
             api_->select_tab(session_, 0, tabs_[index].label.c_str(), tabs_[index].span);
         break;
-    case 5:
-        if (index >= 0 && RIME_API_AVAILABLE(api_, delete_candidate_on_current_page))
-            api_->delete_candidate_on_current_page(session_, index);
+    case 5: case 12:
+        if (filtered) {
+            if (RIME_API_AVAILABLE(api_, delete_candidate)) {
+                clearStroke(); api_->delete_candidate(session_, *mapped);
+            }
+        } else {
+            clearStroke();
+            if (index >= 0 && action == 5 && RIME_API_AVAILABLE(api_, delete_candidate_on_current_page))
+                api_->delete_candidate_on_current_page(session_, index);
+            else if (index >= 0 && action == 12 && RIME_API_AVAILABLE(api_, delete_candidate))
+                api_->delete_candidate(session_, index);
+        }
         break;
     case 6: setOption("ascii_mode", !api_->get_option(session_, "ascii_mode")); break;
     case 7: if (RIME_API_AVAILABLE(api_, clear_tabs)) api_->clear_tabs(session_); break;
@@ -837,33 +912,51 @@ Snapshot Engine::action(int64_t generation, int64_t revision, int action, int in
         }
         break;
     case 9: if (index >= 0 && RIME_API_AVAILABLE(api_, set_caret_pos)) api_->set_caret_pos(session_, index); break;
-    case 10: api_->commit_composition(session_); break;
-    case 11: if (index >= 0) api_->select_candidate(session_, index); break;
-    case 12: if (index >= 0 && RIME_API_AVAILABLE(api_, delete_candidate)) api_->delete_candidate(session_, index); break;
+    case 10:
+        if (filtered) selectStroke(strokeHighlight_, true);
+        else api_->commit_composition(session_);
+        break;
     case 13: break; // Read current output without moving the caret or recomposing.
     case 14: case 15: {
-        // Schema-driven candidate edits act on the highlighted candidate:
-        // highlight the target of this snapshot, then deliver the schema's own key to it.
-        // value is "<keysym> <frontend mask>", resolved from sequenceKeys() by the frontend.
+        // Always map BEFORE highlighting; the public menu has its own page/highlight afterwards.
         std::istringstream parsed(value);
         int sym = 0, mask = 0;
         if (index < 0 || !(parsed >> sym >> mask) || sym <= 0) break;
-        const auto target = static_cast<size_t>(index);
-        const bool pageLocal = action == 14;
+        const auto target = filtered ? *mapped : static_cast<size_t>(index);
+        const bool pageLocal = !filtered && action == 14;
         if (pageLocal) {
             if (!RIME_API_AVAILABLE(api_, highlight_candidate_on_current_page)) break;
+            clearStroke();
             api_->highlight_candidate_on_current_page(session_, target);
         } else {
             if (!RIME_API_AVAILABLE(api_, highlight_candidate)) break;
+            if (!filtered) clearStroke();
             api_->highlight_candidate(session_, target);
         }
-        // Context::Highlight() reports false when the target is already selected,
-        // which is the normal case for a pinned or already-forwarded candidate, so
-        // observe the selection instead of trusting that Bool to decide delivery.
-        if (highlightLanded(target, pageLocal))
-            api_->process_key(session_, sym, rimeMask(mask, false));
+        // Already-highlighted returns false in Rime. Verify both the global landing and,
+        // for a filtered target, its identity AFTER highlighting may have rebuilt the menu.
+        const bool safeTarget = highlightLanded(target, pageLocal) &&
+            (!filtered || strokeTarget(index, action == 14) == mapped);
+        if (filtered) clearStroke();
+        if (safeTarget) api_->process_key(session_, sym, rimeMask(mask, false));
         break;
     }
+    case 16:
+        if (strokeAvailable_ && value.size() == 1 && StrokeDictionary::validSequence(value) &&
+            strokeSequence_.size() < StrokeDictionary::maxSequence) {
+            strokeSequence_ += value;
+            strokeViewDirty_ = true;
+            strokePage_ = strokeHighlight_ = 0;
+        }
+        break;
+    case 17:
+        if (index == 0) clearStroke();
+        else if (index == 1 && !strokeSequence_.empty()) {
+            strokeSequence_.pop_back();
+            strokeViewDirty_ = true;
+            strokePage_ = strokeHighlight_ = 0;
+        }
+        break;
     default: throw std::invalid_argument("unknown direct Rime action");
       } }
     flushNotifiedSaveOptions();
@@ -974,6 +1067,8 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
     s.revision = ++revision_;
     if (s.gate != Ready) {
         invalidateStatusCache();
+        if (strokeRoot_ || !strokeSequence_.empty() || strokeAvailable_) clearStroke();
+        s.strokeEpoch = strokeEpoch_;
         return s; // Gated keys are always swallowed, including release.
     }
     s.inputStatistics = inputStatistics;
@@ -983,9 +1078,16 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
         ScopeExit cleanup([&] { api_->free_commit(&commit); });
         s.commit = safe(commit.text);
       } }
+    if (!s.commit.empty()) clearStroke();
+    int menuPageSize = 0;
+    std::string menuSelectKeys;
+    bool contextAvailable = false;
     RimeContext context{}; RIME_STRUCT_INIT(RimeContext, context);
     { TimedTrace trace("rime.direct.read_context", timing_[2]);
       if (api_->get_context(session_, &context)) {
+        contextAvailable = true;
+        menuPageSize = context.menu.page_size;
+        menuSelectKeys = safe(context.menu.select_keys);
         ScopeExit cleanup([&] { api_->free_context(&context); });
         s.preedit = safe(context.composition.preedit); s.cursor = context.composition.cursor_pos;
         s.highlighted = context.menu.highlighted_candidate_index;
@@ -1024,6 +1126,39 @@ Snapshot Engine::snapshot(int64_t generation, bool handled, int64_t inputStatist
     s.tabsRevision = tabsRevision_;
     { TimedTrace statusTrace("rime.direct.read_status", timing_[3]); readStatus(s); }
     s.optionsRevision = optionsRevision_.load();
+    const bool strokeCapable = strokeDictionary_.available() &&
+        RIME_API_AVAILABLE(api_, candidate_list_from_index) && RIME_API_AVAILABLE(api_, candidate_list_next) &&
+        RIME_API_AVAILABLE(api_, candidate_list_end) && RIME_API_AVAILABLE(api_, select_candidate) &&
+        RIME_API_AVAILABLE(api_, get_input) && RIME_API_AVAILABLE(api_, get_caret_pos);
+    if (strokeCapable) {
+        std::string input;
+        size_t caret = 0;
+        bool inputReadable = false;
+        try {
+            const char* raw = api_->get_input(session_);
+            if (raw) { input = raw; caret = api_->get_caret_pos(session_); inputReadable = caret <= input.size(); }
+        } catch (...) { /* Optional filtering must not make ordinary typing fail. */ }
+        auto root = s;
+        root.handled = false;
+        root.commit.clear();
+        const bool changed = strokeRoot_ && (!root.canReusePresentation(*strokeRoot_) ||
+            input != strokeRootInput_ || caret != strokeRootCaret_ ||
+            std::clamp(menuPageSize, 1, 256) != strokePageSize_ ||
+            menuSelectKeys != strokeSelectKeys_);
+        if (changed) clearStroke();
+        // No stroke labels enter tabs_; All/character-mode options remain the engine's own options.
+        strokeAvailable_ = inputReadable && !input.empty() && input.front() != '/' &&
+            contextAvailable && !s.ascii && !s.schema.empty() && !s.preedit.empty() &&
+            menuPageSize > 0 && menuPageSize <= 256 && !s.candidates.empty();
+        if (!strokeAvailable_ && !strokeSequence_.empty()) clearStroke();
+        strokeRoot_ = std::move(root);
+        strokeRootInput_ = std::move(input);
+        strokeRootCaret_ = caret;
+    } else {
+        if (strokeRoot_ || !strokeSequence_.empty() || strokeAvailable_) clearStroke();
+        strokeAvailable_ = false;
+    }
+    presentStroke(s, menuPageSize, menuSelectKeys);
     return s;
 }
 bool Engine::deploy() {
@@ -1596,6 +1731,7 @@ bool Engine::selectInputType(const std::string& schema, const std::string& optio
         live = api_->get_current_schema(session_, running, sizeof(running)) && schema == running;
     }
     if (live) {
+        clearStroke();
         // Even an unavailable prism option must turn off; filtering the menu must not make
         // a generic set_option(true)/get_option(true) pair look like an exclusive switch.
         RimeConfig config{};
@@ -1656,6 +1792,7 @@ bool Engine::selectSchemas(const std::vector<std::string>& ids) {
     std::vector<const char*> values;
     for (const auto& id : ids) values.push_back(id.c_str());
     const bool ok = api->select_schemas(settings, values.data(), values.size()) && api->save_settings(custom);
+    if (ok) clearStroke();
     return ok;
 }
 bool Engine::sync() {
@@ -1714,6 +1851,18 @@ std::vector<std::string> Engine::candidates(int64_t generation, int offset, int 
     owner();
     std::vector<std::string> result;
     if (gate(generation) != Ready || offset < 0 || limit <= 0 || limit > 256) return result;
+    if (!strokeSequence_.empty()) {
+        // Only snapshot() may change the published root identity; do not silently return raw items.
+        if (!strokeAvailable_ || !strokeRootMatches()) return result;
+        rebuildStrokeView();
+        const auto start = std::min(static_cast<size_t>(offset), strokeView_.size());
+        const auto end = std::min(start + static_cast<size_t>(limit), strokeView_.size());
+        for (size_t i = start; i < end; ++i) {
+            result.push_back(strokeView_[i].text);
+            result.push_back(strokeView_[i].comment);
+        }
+        return result;
+    }
     RimeCandidateListIterator iter{};
     if (!api_->candidate_list_from_index(session_, &iter, offset)) return result;
     bool canEnd = true;
