@@ -380,6 +380,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             10
         )
 
+        val toolbarCandidateAnimation = switch(
+            R.string.toolbar_candidate_animation,
+            "toolbar_candidate_animation",
+            true,
+            summary = R.string.toolbar_candidate_animation_summary,
+        )
+
         // ===== Split keyboard settings =====
         // Note: Threshold and gap are managed exclusively via SplitKeyboardCalibrationActivity
         // They are stored in Keyboard category to trigger InputView refresh when changed
