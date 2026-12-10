@@ -1,101 +1,74 @@
 name: PR CI
 
 on:
-  push:
-    branches: ['fix/**']
-    paths:
-      - 'app/**'
-      - 'direct-rime/**'
-      - 'lib/common/**'
-      - 'build-logic/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - 'gradlew'
-      - 'gradlew.bat'
-      - '.github/workflows/pr.yml'
   workflow_dispatch:
   pull_request:
-    branches:
-      - Zhongzhou-Goose
-      - 'submission/**'
-    paths:
-      - '**/**'
-      - '!*.md'
-      - '!.gitignore'
-      - '!docs/**'
+    branches-ignore: [docs]
 
 permissions:
   contents: read
+
+concurrency:
+  group: pr-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   BUILD_ABI: arm64-v8a
 
 jobs:
-  unit_test:
-    name: JVM unit tests
+  checks:
+    name: Select checks and test tools
     runs-on: ubuntu-22.04
+    outputs:
+      jvm: ${{ steps.scope.outputs.jvm }}
+      debug: ${{ steps.scope.outputs.debug }}
+      prototype: ${{ steps.scope.outputs.prototype }}
+      engine_device: ${{ steps.scope.outputs.engine_device }}
+      frontend_device: ${{ steps.scope.outputs.frontend_device }}
     steps:
-      - name: Fetch source code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 2
           submodules: recursive
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
 
       - name: Test input performance tools without device access
         run: python3 -m unittest discover -s tools/input-perf -p 'test_*.py' -v
 
-      - name: Test stroke data and packaged-asset validation
-        run: |
-          python3 -B tools/stroke-data/generate.py --check
-          python3 -B -m unittest discover -s tools/stroke-data -p 'test_*.py' -v
+      - id: scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B tools/ci_pr_checks.py
+      - name: Test CI and repository tools
+        if: steps.scope.outputs.tools == 'true'
+        run: python3 -B -m unittest discover -s tools -p 'test_*.py' -v
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+  unit_test:
+    name: JVM unit tests
+    needs: checks
+    if: needs.checks.outputs.jvm == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android environment
-        uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Test build logic, SDK integrity and incremental recovery
-        run: >-
-          ./gradlew --no-daemon -p build-logic
-          '-Dorg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8'
-          -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
-          :convention:test
-
-      - name: Require successful executed build logic tests
-        run: python3 tools/check-junit-results.py build-logic/convention/build/test-results/test/
-
-      - name: Prepare pinned NDK before configuring the app
-        run: |
-          python3 -m unittest discover -s tools -p test_prepare_ci_ndk.py -v
-          python3 tools/prepare-ci-ndk.py
-
-      - name: Run JVM unit tests
-        run: |
-          ./gradlew :app:testFxDebugUnitTest
-          python3 tools/check-junit-results.py
-
-      - name: Preserve JVM test reports on success or failure
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-test-reports
-          path: |
-            app/build/reports/tests/testFxDebugUnitTest/
-            app/build/test-results/testFxDebugUnitTest/
-            build-logic/convention/build/test-results/test/
+      - uses: ./.github/actions/jvm-checks
 
   debug_build:
     name: Debug APK build
+    needs: checks
+    if: needs.checks.outputs.debug == 'true'
     runs-on: ubuntu-22.04
     steps:
       - name: Fetch source code
@@ -103,6 +76,10 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
 
       - name: Test stroke data and packaged-asset validation
         run: |
@@ -126,21 +103,12 @@ jobs:
       - name: Prepare pinned NDK before configuring the app
         run: python3 tools/prepare-ci-ndk.py
 
-      - name: Prepare personal build sources
-        run: ./prepare_personal_build.sh
-
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleFxDebug
-
-      - name: Compile the instrumentation-only cadence harness
+      - name: Build Debug APK, compile the cadence harness and lint
         run: |
           target=app/src/androidTest/java/org/fcitx/fcitx5/android/core/CandidateTapTest.kt
           test ! -e "$target"
           cp tools/input-perf/CadenceCandidateTapTest.kt "$target"
-          ./gradlew :app:compileFxDebugAndroidTestKotlin
-
-      - name: Android lint
-        run: ./gradlew :app:lintFxDebug
+          ./gradlew :app:assembleFxDebug :app:compileFxDebugAndroidTestKotlin :app:lintFxDebug
 
       - name: Reject legacy native dependencies and backend classes
         run: |
@@ -151,3 +119,13 @@ jobs:
         with:
           name: direct-rime-pr-native-audit
           path: native-link-audit.json
+
+  direct_rime:
+    name: Direct Rime
+    needs: checks
+    if: needs.checks.outputs.prototype == 'true' || needs.checks.outputs.engine_device == 'true' || needs.checks.outputs.frontend_device == 'true'
+    uses: ./.github/workflows/direct-rime.yml
+    with:
+      prototype: ${{ needs.checks.outputs.prototype == 'true' }}
+      engine_device: ${{ needs.checks.outputs.engine_device == 'true' }}
+      frontend_device: ${{ needs.checks.outputs.frontend_device == 'true' }}

@@ -7,8 +7,17 @@ on:
         type: choice
         options: [all, engine-smoke]
         default: all
-  pull_request:
-    paths: ['app/**', 'direct-rime/**', 'patches/**', 'tools/input-perf/**', 'tools/test-direct-rime-frontend.sh', 'tools/test-rime-sdk-smoke.sh', 'tools/check-junit-results.py', 'tools/verify-direct-rime-apk.py', 'tools/audit-direct-rime-link.py', '.github/workflows/direct-rime.yml', 'build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'native/**', 'build-logic/**', 'gradle/**', '.gitmodules']
+  workflow_call:
+    inputs:
+      prototype:
+        type: boolean
+        required: true
+      engine_device:
+        type: boolean
+        required: true
+      frontend_device:
+        type: boolean
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -16,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   prototype:
-    if: inputs.scope != 'engine-smoke'
+    if: inputs.prototype || inputs.scope == 'all'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +43,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Test native engine safety contract
         run: |
-          ./gradlew prepareRimeSdk
+          ./gradlew -PbuildABI=arm64-v8a prepareRimeSdk
           c++ -std=c++17 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -g \
             -I native/rime-sdk/librime/arm64-v8a/include \
             direct-rime/src/main/cpp/engine.cpp direct-rime/src/main/cpp/engine-stroke.cpp \
@@ -62,6 +71,7 @@ jobs:
             direct-rime/build/test-results/testDebugUnitTest/
             ${{ runner.temp }}/leveldb-open-contract/results.json
   android_smoke:
+    if: inputs.engine_device || inputs.scope == 'all' || inputs.scope == 'engine-smoke'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -99,7 +109,7 @@ jobs:
   # PR CI already runs the app build, full JVM suite and APK audits. Keep this
   # job for manual end-to-end diagnostics only.
   frontend:
-    if: github.event_name == 'workflow_dispatch' && inputs.scope != 'engine-smoke'
+    if: inputs.scope == 'all'
     name: Full frontend ARM64 APK
     runs-on: ubuntu-22.04
     steps:
@@ -137,7 +147,7 @@ jobs:
             app/build/test-results/testFxDebugUnitTest/
             native-link-audit.json
   frontend_android:
-    if: inputs.scope != 'engine-smoke'
+    if: inputs.frontend_device || inputs.scope == 'all'
     name: Full frontend touch and engine tests
     runs-on: ubuntu-22.04
     steps:

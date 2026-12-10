@@ -3,7 +3,7 @@ name: Codespaces
 on:
   pull_request:
     branches: [Zhongzhou-Goose]
-    paths:
+    paths: &container-inputs
       - '.devcontainer/**'
       - '.vscode/tasks.json'
       - '.github/workflows/codespaces.yml'
@@ -15,32 +15,20 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'build-logic/**'
-      - 'native/rime-sdk.lock.json'
+      - 'native/*.lock.json'
+      - 'tools/*evo-sdk.py'
       - 'tools/verify-direct-rime-apk.py'
       - 'tools/audit-direct-rime-link.py'
   push:
-    branches: [Zhongzhou-Goose, chore/codespaces-devcontainer]
-    paths:
-      - '.devcontainer/**'
-      - '.vscode/tasks.json'
-      - '.github/workflows/codespaces.yml'
-      - '.gitmodules'
-      - 'prepare_personal_build.sh'
-      - 'gradlew'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
-      - 'build-logic/**'
-      - 'native/rime-sdk.lock.json'
-      - 'tools/verify-direct-rime-apk.py'
-      - 'tools/audit-direct-rime-link.py'
+    branches: [Zhongzhou-Goose]
+    paths: *container-inputs
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: codespaces-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: codespaces-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

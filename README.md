@@ -39,6 +39,8 @@
 
 代码默认分支为 `Zhongzhou-Goose`。开发前先读 [AGENTS.md](AGENTS.md)，改界面再读 [DESIGN.md](DESIGN.md)。手册、协议与验证记录在 `docs` 分支，入口是[维护手册](https://sandyyur.github.io/Zhongzhou-Goose/maintainer/DIRECT_RIME_MAINTAINER_GUIDE_zh-CN)。
 
+代码 PR 和堆叠 PR 由 **PR CI** 按改动选择检查。应用 JVM 测试改动运行单测，界面改动增加 ARM64 Debug、lint 和前端设备回归，共享引擎或构建输入改动运行全套。`Select checks and test tools` 的日志列出本轮选择。提交 PR 前可在 Actions 手动运行 **PR CI**，引擎专项可在 **Direct Rime CI** 选择 `all` 或 `engine-smoke`。具体路径见[检查选择规则](tools/ci_pr_checks.py)。
+
 默认分支的 Commit CI 验证代码并保留构建产物，不创建标签或 Release。维护者要发布时，在 [Actions → Commit CI](https://github.com/SandyYuR/Zhongzhou-Goose/actions/workflows/ci.yml) 选择 **Run workflow**，选默认分支并勾选 `publish_release`；四个 ABI 的签名构建和 JVM 测试全部通过后才创建 Nightly 预发布版。
 
 工具链为 Java 17、Android SDK 36、NDK `28.0.13004108`、CMake `3.31.6`，以 [Versions.kt](build-logic/convention/src/main/kotlin/Versions.kt) 为准。在仓库根目录构建 ARM64 Debug：

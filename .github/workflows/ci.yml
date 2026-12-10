@@ -10,7 +10,6 @@ on:
   push:
     branches:
       - Zhongzhou-Goose
-      - feat/direct-rime-prototype
     paths:
       - '**/**'
       - '!*.md'
@@ -108,76 +107,33 @@ jobs:
           name: direct-rime-frontend-${{ matrix.abi }}-release
           path: ${{ runner.temp }}/release-product/
 
-  # JVM 单测单独成一个 job。
-  # 背景：此前 CI 只构建 Release APK，从不编译 app/src/test/**，于是单测源集即使编译不过
-  # 也没人知道（9be829bb 引入的 NumberRowTest 编译错误就是这样潜伏了一整天，详见
-  # rime-docs 分支 docs/HANDOVER-rime-only.md 第 0 节）。
-  # Nightly 同时等待构建和单测，避免发布已知失败的版本。
   unit_test:
     runs-on: ubuntu-22.04
+    env:
+      BUILD_ABI: arm64-v8a
     steps:
       - name: Fetch source code
         uses: actions/checkout@v7
         with:
           submodules: recursive
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android environment
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Check bundled clipboard rules and license packaging guards
-        run: python3 -m unittest discover -s tools -p test_verify_clearurls_assets.py -v
-
-      - name: Test build logic, SDK integrity and incremental recovery
-        run: >-
-          ./gradlew --no-daemon -p build-logic
-          '-Dorg.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8'
-          -Pkotlin.compiler.execution.strategy=in-process --max-workers=2
-          :convention:test
-
-      - name: Require successful executed build logic tests
-        run: python3 tools/check-junit-results.py build-logic/convention/build/test-results/test/
-
-      - name: Prepare pinned NDK before configuring the app
+      - name: Check tools and pinned assets
         run: |
-          python3 -m unittest discover -s tools -p test_prepare_ci_ndk.py -v
-          python3 tools/prepare-ci-ndk.py
+          python3 -B -m unittest discover -s tools -p 'test_*.py' -v
+          python3 -B -m unittest discover -s tools/input-perf -p 'test_*.py' -v
+          python3 -B tools/stroke-data/generate.py --check
+          python3 -B -m unittest discover -s tools/stroke-data -p 'test_*.py' -v
 
-      - name: Run JVM unit tests
-        run: |
-          set -o pipefail
-          ./gradlew :app:testFxDebugUnitTest 2>&1 | tee unit-test-output.log
-          python3 tools/check-junit-results.py
-
-      - name: Emit test failures as annotations
-        if: failure()
-        shell: bash
-        run: |
-          if [ -f unit-test-output.log ]; then
-            grep -aE '^e: |^.*FAILED$|There were failing tests|> Task .*FAILED' unit-test-output.log | head -10 | while IFS= read -r line; do
-              echo "::error::${line:0:500}"
-            done
-          fi
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-test-reports
-          path: |
-            app/build/reports/tests/testFxDebugUnitTest/
-            app/build/test-results/testFxDebugUnitTest/
-            build-logic/convention/build/test-results/test/
+      - uses: ./.github/actions/jvm-checks
 
   nightly_release:
     needs: [build_commit, unit_test]
