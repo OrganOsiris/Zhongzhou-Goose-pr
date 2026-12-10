@@ -14,6 +14,8 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceCategory
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceEnum
+import org.fcitx.fcitx5.android.input.keyboard.KeyEffectStyle
+import org.fcitx.fcitx5.android.input.keyboard.LandedDirection
 
 class ThemePrefs(sharedPreferences: SharedPreferences) :
     ManagedPreferenceCategory(R.string.theme, sharedPreferences) {
@@ -50,6 +52,102 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     }
 
     val keyRippleMode = enumList(R.string.key_ripple_mode, "key_ripple_mode", KeyRippleMode.None)
+
+    // 「指尖生花」按键特效：默认关闭，避免改变原有的按键观感。
+    val keyEffectEnabled = switch(R.string.key_effect_enable, "key_effect_enabled", false)
+
+    val keyEffectStyle = enumList(
+        R.string.key_effect_style,
+        "key_effect_style",
+        KeyEffectStyle.OFF,
+        enableUiOn = { keyEffectEnabled.getValue() }
+    )
+
+    val keyEffectSpeed = int(
+        R.string.key_effect_speed,
+        "key_effect_speed",
+        100,
+        30,
+        300,
+        "%",
+        10,
+        enableUiOn = { keyEffectEnabled.getValue() }
+    )
+
+    val keyEffectDensity = int(
+        R.string.key_effect_density,
+        "key_effect_density",
+        100,
+        30,
+        200,
+        "%",
+        10,
+        enableUiOn = { keyEffectEnabled.getValue() }
+    )
+
+    // 按键光效自定义主色：关闭时跟随主题强调色。
+    val keyEffectCustomColorEnabled = switch(
+        R.string.key_effect_custom_color_enabled,
+        "key_effect_custom_color_enabled",
+        false
+    )
+
+    val keyEffectCustomColor = string(
+        R.string.key_effect_custom_color,
+        "key_effect_custom_color",
+        // 默认留空：由键盘在每次重建时随机挑一个稍低饱和、高亮度的色相
+        "",
+        summary = R.string.key_effect_custom_color_summary,
+        enableUiOn = { keyEffectCustomColorEnabled.getValue() }
+    )
+
+    // 「落字」上屏特效：文字上屏时逐字飘散，默认关闭。
+    val landedEffectEnabled = switch(R.string.landed_effect_enable, "landed_effect_enabled", false)
+
+    val landedEffectDirection = enumList(
+        R.string.landed_effect_direction,
+        "landed_effect_direction",
+        LandedDirection.UP,
+        enableUiOn = { landedEffectEnabled.getValue() }
+    )
+
+    // 落字字号：相对基准字号的百分比。基准为键盘高度的 11%。
+    val landedEffectSize = int(
+        R.string.landed_effect_size,
+        "landed_effect_size",
+        100,
+        40,
+        200,
+        "%",
+        10,
+        enableUiOn = { landedEffectEnabled.getValue() }
+    )
+
+    // 落字速度：飘散快慢倍率。100% 为基准，越大飘得越远越快。
+    val landedEffectSpeed = int(
+        R.string.landed_effect_speed,
+        "landed_effect_speed",
+        100,
+        30,
+        300,
+        "%",
+        10,
+        enableUiOn = { landedEffectEnabled.getValue() }
+    )
+
+    // 落字字符类别控制：三类可独立勾选。默认全开。
+    val landedAllowHan = switch(
+        R.string.landed_allow_han, "landed_allow_han", true,
+        enableUiOn = { landedEffectEnabled.getValue() }
+    )
+    val landedAllowAlpha = switch(
+        R.string.landed_allow_alpha, "landed_allow_alpha", true,
+        enableUiOn = { landedEffectEnabled.getValue() }
+    )
+    val landedAllowSymbol = switch(
+        R.string.landed_allow_symbol, "landed_allow_symbol", true,
+        enableUiOn = { landedEffectEnabled.getValue() }
+    )
 
     init {
         val legacyKey = "key_ripple_effect"
