@@ -1,7 +1,7 @@
 /*
  * 「指尖生花」按键特效绘制层。
  *
- * 一个覆盖整个键盘的透明 View，挂在 BaseKeyboard 上。
+ * 一个覆盖当前输入窗口内容的透明 View，由 InputView 持有。
  * 每次按键向它投递一个 KeyHit，它在 onDraw 里按当前样式绘制粒子，
  * 用 Choreographer 逐帧刷新，粒子寿命结束后自动停止调度。
  *
@@ -186,6 +186,18 @@ private class TrailChain {
         return idx
     }
 
+    /** Rebase distances and discard the same prefix from the caller's timing arrays. */
+    fun trimHistory(visibleTail: Float, maxSegments: Int): Pair<Int, Float> {
+        val count = maxOf(locate(visibleTail), segments.size - maxSegments)
+        if (count == 0) return 0 to 0f
+        val offset = starts[count]
+        segments.subList(0, count).clear()
+        starts.subList(0, count).clear()
+        for (i in starts.indices) starts[i] -= offset
+        length -= offset
+        return count to offset
+    }
+
     fun pointAt(dist: Float, out: FloatArray) {
         val d = dist.coerceIn(0f, length)
         val i = locate(d)
@@ -204,7 +216,7 @@ private class TrailChain {
  * 「落字」上屏特效的单个文字粒子：每个上屏汉字对应一个。
  */
 private data class LandedParticle(
-    val ch: Char,
+    val glyph: String,
     val x: Float,
     val y: Float,
     val vx: Float,
@@ -234,6 +246,8 @@ class KeyEffectView @JvmOverloads constructor(
         // View 默认 clickable/focusable 均为 false，这里显式声明避免以后被主题代码改动。
         isClickable = false
         isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = INVISIBLE
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -273,16 +287,6 @@ class KeyEffectView @JvmOverloads constructor(
     /** 当前生效样式，由外部（偏好设置）设置。 */
     var style: KeyEffectStyle = KeyEffectStyle.OFF
 
-    /**
-     * 「落字」上屏特效开关，独立于按键特效。
-     *
-     * 注意：这里由外部在**每次绘制/触发时**重新读取偏好，而不是在 View 创建时定格。
-     * 原因：键盘实例由 KeyboardWindow 缓存复用，只在首次创建时跑 reloadLayout()；
-     * 用户在设置里打开开关后并不会触发键盘重建，若把开关定格在创建时，
-     * 特效层会永久处于「关闭」状态，用户表现为「开关打开但完全看不到效果」。
-     */
-    var landedEnabled: Boolean = false
-
     /** 「落字」飘散方向，默认向上。 */
     var landedDirection: LandedDirection = LandedDirection.UP
 
@@ -292,27 +296,13 @@ class KeyEffectView @JvmOverloads constructor(
      */
     var landedSizeFactor: Float = 1.0f
 
-    /**
-     * 「落字」速度倍率。1f 为基准，越大飘得越远、存活越短。
-     */
+    /** 「落字」速度倍率。增大时在更短的时间内走完同一段距离。 */
     var landedSpeedFactor: Float = 1.0f
-
-    /**
-     * 「落字」面积倍率。1f = 仅键盘区域；2f+ 扩展到键盘上方。
-     * 用于决定粒子起点散布范围和速度衰减。
-     */
-    var landedAreaFactor: Float = 1.0f
 
     /** 三类字符是否参与落字特效。默认全开，保持老用户行为不变。 */
     var landedAllowHan: Boolean = true      // 汉字（CJK）
     var landedAllowAlpha: Boolean = true    // 英文字母/数字
     var landedAllowSymbol: Boolean = true   // 符号/标点/各类特殊字符
-
-    /** 键盘原始高度（未扩展前），用于计算粒子向上能飞多远。 */
-    var keyboardHeightPx: Float = 0f
-
-    /** 屏幕总高度（IME Window 高度），用于扩展落字范围到全屏。 */
-    var screenHeightPx: Float = 0f
 
     /** 特效主色，跟随主题强调色。 */
     var accentColor: Int = Color.WHITE
@@ -438,8 +428,14 @@ class KeyEffectView @JvmOverloads constructor(
         batch.trailPrevY = batch.lastY
         batch.lastX = centerX
         batch.lastY = centerY
-        // 本次按键的键宽作为后续行进速度标尺
         batch.keyUnit = trailKeyUnit(keyWidth, keyHeight)
+        val tail = (batch.headDist - batch.keyUnit * METEOR_TAIL_KEY_WIDTHS).coerceAtLeast(0f)
+        val (discarded, offset) = chain.trimHistory(tail, MAX_TRAIL_SEGMENTS)
+        if (discarded > 0) {
+            batch.segPlanStart.subList(0, discarded).clear()
+            batch.segPlanDur.subList(0, discarded).clear()
+            batch.headDist = (batch.headDist - offset).coerceAtLeast(0f)
+        }
         batch.reachEndAt = -1L
         batch.fadeStartAt = -1L
         batch.expireAt = Long.MAX_VALUE
@@ -502,64 +498,35 @@ class KeyEffectView @JvmOverloads constructor(
         return MeteorCurve(xs, ys, distances)
     }
 
-    /**
-     * 「落字」上屏入口：[text] 是本次上屏的文本。取其中的汉字（CJK 统一表意文字，
-     * 含基本区 U+4E00–U+9FFF 与扩展 A/B/C 区），逐字生成一个文字粒子，
-     * 从键盘中部沿 [landedDirection] 飘散并淡出。
-     *
-     * 与按键特效完全独立：即使 style == OFF，只要 landedEnabled 开启就会绘制。
-     */
+    /** Generate a bounded sample of glyphs from an accepted editor commit. */
     fun onCommitText(text: String) {
-        if (!landedEnabled || width <= 0 || height <= 0) return
-        // 虎壳分类逻辑：Han（汉字）/ Alpha（字母数字）/ Symbol（符号标点）三类，
-        // 每类可独立勾选是否参与落字。过滤掉控制字符、空格、代理对（emoji）。
-        val chars = text.filter { ch ->
-            when (classifyChar(ch)) {
-                CharCategory.Han -> landedAllowHan
-                CharCategory.Alpha -> landedAllowAlpha
-                CharCategory.Symbol -> landedAllowSymbol
-                CharCategory.None -> false
-            }
-        }
-        if (chars.isEmpty()) return
+        if (width <= 0 || height <= 0) return
+        val glyphs = landedGlyphs(text)
+        if (glyphs.isEmpty()) return
         val now = SystemClock.uptimeMillis()
-        // 落字用自己的速度倍率，不跟随按键特效的速度设置。
         val sp = landedSpeedFactor.coerceIn(0.3f, 3f)
         val life = (LANDED_LIFE_MS / sp).toLong()
-        val r = Random(now.toInt() xor text.hashCode())
-        // 字号：基准为键盘高度 11%，再乘用户设定的倍率。
-        val kbH = keyboardHeightPx.takeIf { it > 0 } ?: height.toFloat()
+        val r = Random(now.toInt() xor glyphs.first().hashCode())
+        val kbH = height.toFloat()
         val size = (kbH * 0.11f * landedSizeFactor.coerceIn(0.4f, 2f)).coerceIn(20f, 160f)
-
-        // 面积倍率：决定落字在垂直方向能飞多远。
-        // 1f = 仅键盘内（上限 kbH）；2f = 能飞到 2 倍键盘高度（即键盘上方整个屏幕）
-        val areaF = landedAreaFactor.coerceIn(1f, 5f)
-
-        // 起点：水平铺开，Y 根据键盘高度和面积算。
-        // KeyEffectView 可能被向上扩展（height > kbH），BaseKeyboard 顶部在 canvas 内的偏移 = height - kbH
-        val kbTopInCanvasY = (height - kbH).coerceAtLeast(0f)
-        // 键盘中部偏上（相对 BaseKeyboard）
-        val originY = kbTopInCanvasY + kbH * 0.55f
-        // 水平起点：View 中央（12-01 落字字符类别改动漏删了这一行定义，补回修复编译）
+        val originY = kbH * 0.55f
         val originX = width * 0.5f
-        // 水平散布始终基于 View 宽度
         val spreadX = width * 0.34f
-        // 速度的垂直分量 = 键盘高度的 55%（基准）× 面积倍率（飞得更远）
-        val speed = kbH * 0.55f * areaF / sp
+        val travel = kbH * 0.55f
 
-        val particles = chars.map { ch ->
+        val particles = glyphs.map { glyph ->
             val baseX = originX + (r.nextFloat() - 0.5f) * spreadX
             val baseY = originY + (r.nextFloat() - 0.5f) * kbH * 0.10f
             // 沿主方向给速度，垂直方向加一点随机抖动，形成自然飘散。
-            val jitter = (r.nextFloat() - 0.5f) * speed * 0.42f
+            val jitter = (r.nextFloat() - 0.5f) * travel * 0.42f
             val (vx, vy) = when (landedDirection) {
-                LandedDirection.UP -> jitter to -speed * (0.7f + r.nextFloat() * 0.5f)
-                LandedDirection.DOWN -> jitter to speed * (0.7f + r.nextFloat() * 0.5f)
-                LandedDirection.LEFT -> -speed * (0.7f + r.nextFloat() * 0.5f) to jitter
-                LandedDirection.RIGHT -> speed * (0.7f + r.nextFloat() * 0.5f) to jitter
+                LandedDirection.UP -> jitter to -travel * (0.7f + r.nextFloat() * 0.5f)
+                LandedDirection.DOWN -> jitter to travel * (0.7f + r.nextFloat() * 0.5f)
+                LandedDirection.LEFT -> -travel * (0.7f + r.nextFloat() * 0.5f) to jitter
+                LandedDirection.RIGHT -> travel * (0.7f + r.nextFloat() * 0.5f) to jitter
             }
             LandedParticle(
-                ch = ch,
+                glyph = glyph,
                 x = baseX,
                 y = baseY,
                 vx = vx,
@@ -683,7 +650,8 @@ class KeyEffectView @JvmOverloads constructor(
     }
 
     private fun scheduleFrame() {
-        if (frameScheduled) return
+        if (frameScheduled || !isAttachedToWindow) return
+        visibility = VISIBLE
         frameScheduled = true
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -710,8 +678,12 @@ class KeyEffectView @JvmOverloads constructor(
             val batch = landedIter.next()
             if (now - batch.bornAt >= batch.durationMs) landedIter.remove() else alive = true
         }
-        invalidate()
-        if (alive) scheduleFrame()
+        if (alive) {
+            invalidate()
+            scheduleFrame()
+        } else {
+            visibility = INVISIBLE
+        }
     }
 
     /**
@@ -822,7 +794,7 @@ class KeyEffectView @JvmOverloads constructor(
             canvas.save()
             canvas.translate(x, y)
             canvas.rotate((p.angle + p.spin * t * 100f).toDegrees())
-            canvas.drawText(p.ch.toString(), 0f, paint.textSize * 0.35f, paint)
+            canvas.drawText(p.glyph, 0f, paint.textSize * 0.35f, paint)
             canvas.restore()
         }
     }
@@ -1192,27 +1164,37 @@ class KeyEffectView @JvmOverloads constructor(
 
     private fun Float.toDegrees(): Float = (this * 180f / PI_F)
 
-    /** 落字分类：抄虎壳 LandedEffect.h 的 landedchar::classify。 */
     private enum class CharCategory { None, Han, Alpha, Symbol }
 
-    /**
-     * 字符分类（汉字 / 字母数字 / 符号标点），供落字特效过滤。
-     * 与虎壳 PC 版 LandedEffect.h 的 landedchar::classify 逻辑保持一致。
-     * - None：控制字符、空格、代理对（emoji 等），不参与
-     * - Han：CJK 汉字（基本区 + 扩展 A/B/C + 兼容汉字）
-     * - Alpha：英文字母 + 数字
-     * - Symbol：ASCII 标点、全角标点、全角 ASCII、常用符号（→★№ 等）
-     */
-    private fun classifyChar(ch: Char): CharCategory {
-        val c = ch.code
+    private fun landedGlyphs(text: String): List<String> {
+        val glyphs = ArrayList<String>(MAX_LANDED_GLYPHS)
+        var start = 0
+        var scanned = 0
+        while (start < text.length && scanned < MAX_LANDED_SCAN && glyphs.size < MAX_LANDED_GLYPHS) {
+            val codePoint = Character.codePointAt(text, start)
+            val end = start + Character.charCount(codePoint)
+            val allowed = when (classifyChar(codePoint)) {
+                CharCategory.Han -> landedAllowHan
+                CharCategory.Alpha -> landedAllowAlpha
+                CharCategory.Symbol -> landedAllowSymbol
+                CharCategory.None -> false
+            }
+            if (allowed) glyphs.add(text.substring(start, end))
+            start = end
+            scanned++
+        }
+        return glyphs
+    }
+
+    private fun classifyChar(c: Int): CharCategory {
         if (c < 0x20 || c == 0x7F) return CharCategory.None    // 控制字符
         if (c == 0x20 || c == 0x3000) return CharCategory.None // 半角/全角空格
-        if (c in 0xD800..0xDFFF) return CharCategory.None      // 代理对（emoji 等）
-        // Han：CJK 汉字（覆盖基本区 + 扩展 A/B/C + 兼容汉字）
+        // Han：CJK 基本区、扩展区和兼容表意文字。
         if (c in 0x4E00..0x9FFF) return CharCategory.Han
         if (c in 0x3400..0x4DBF) return CharCategory.Han
         if (c in 0x20000..0x2A6DF) return CharCategory.Han
-        if (c in 0x2A700..0x2EBEF) return CharCategory.Han
+        if (c in 0x2A700..0x2EE5F) return CharCategory.Han
+        if (c in 0x2F800..0x2FA1F || c in 0x30000..0x323AF) return CharCategory.Han
         if (c in 0xF900..0xFAFF) return CharCategory.Han
         // Alpha：英文字母 + 数字
         if (c in 'A'.code..'Z'.code) return CharCategory.Alpha
@@ -1226,11 +1208,24 @@ class KeyEffectView @JvmOverloads constructor(
         return CharCategory.None
     }
 
-    /** 清空所有正在播放的特效（键盘重建时调用）。 */
+    /** Drop all visual state at the editor and window boundaries. */
     fun clear() {
+        if (frameScheduled) {
+            Choreographer.getInstance().removeFrameCallback(this)
+            frameScheduled = false
+        }
         batches.clear()
         landedBatches.clear()
-        invalidate()
+        lastHitX = Float.NaN
+        lastHitY = Float.NaN
+        prevHitX = Float.NaN
+        prevHitY = Float.NaN
+        visibility = INVISIBLE
+    }
+
+    override fun onDetachedFromWindow() {
+        clear()
+        super.onDetachedFromWindow()
     }
 
     companion object {
@@ -1251,6 +1246,7 @@ class KeyEffectView @JvmOverloads constructor(
         private const val TRAIL_FADE_MS = 450L
         /** 拖尾长度上限（普通键宽的倍数）：超过这个距离的跳跃，拖尾也不会再拉长 */
         private const val METEOR_TAIL_KEY_WIDTHS = 4f
+        private const val MAX_TRAIL_SEGMENTS = 32
         /** 贝塞尔曲线采样段数，越大拐角越顺、开销越大 */
         private const val METEOR_CURVE_SAMPLES = 40
         /** 控制点相对段长的比例，0.35 左右拐角圆弧自然且不会甩出去 */
@@ -1268,6 +1264,8 @@ class KeyEffectView @JvmOverloads constructor(
         private val MANE = 0xFFFF7A2F.toInt()
         private val PUPIL = 0xFF6B1F0E.toInt()
         private const val LANDED_LIFE_MS = 1200L
-        private const val MAX_LANDED_BATCHES = 8
+        private const val MAX_LANDED_BATCHES = 4
+        private const val MAX_LANDED_GLYPHS = 16
+        private const val MAX_LANDED_SCAN = 512
     }
 }

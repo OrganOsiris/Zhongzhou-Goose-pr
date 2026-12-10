@@ -78,6 +78,8 @@ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.BaseKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+import org.fcitx.fcitx5.android.input.keyboard.KeyEffectStyle
+import org.fcitx.fcitx5.android.input.keyboard.KeyEffectView
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.DisplayMetrics
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.RealSize
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
@@ -132,6 +134,7 @@ import splitties.views.dsl.core.view
 import splitties.views.dsl.core.wrapContent
 import splitties.views.backgroundColor
 import splitties.views.imageDrawable
+import kotlin.random.Random
 
 private const val FLOATING_MOVE_HANDLE_AUTO_HIDE_DELAY_MS = 3_000L
 
@@ -1638,6 +1641,9 @@ class InputView(
     private val kawaiiBar = KawaiiBarComponent()
     private val horizontalCandidate = HorizontalCandidateComponent()
     private val keyboardWindow = KeyboardWindow()
+    private val keyEffects = KeyEffectView(context)
+    private val effectKeyLocation = IntArray(2)
+    private val effectLayerLocation = IntArray(2)
     private val symbolPicker = symbolPicker()
     private val emojiPicker = emojiPicker()
     private val kaomojiPicker = kaomojiPicker()
@@ -3266,6 +3272,53 @@ class InputView(
 
     val keyboardView: View
 
+    internal fun showKeyEffect(key: KeyView) {
+        if (!key.isAttachedToWindow || !windowManager.view.isShown || !service.canShowTypingEffects()) return
+        val prefs = ThemeManager.prefs
+        val style = prefs.keyEffectStyle.getValue()
+        if (style == KeyEffectStyle.OFF || keyEffects.width == 0 || keyEffects.height == 0) return
+        keyEffects.style = style
+        keyEffects.setSpeed(prefs.keyEffectSpeed.getValue() / 100f)
+        keyEffects.setDensity(prefs.keyEffectDensity.getValue() / 100f)
+        keyEffects.accentColor = typingEffectColor()
+        key.getLocationInWindow(effectKeyLocation)
+        keyEffects.getLocationInWindow(effectLayerLocation)
+        keyEffects.onKeyHit(
+            effectKeyLocation[0] - effectLayerLocation[0] + key.width * 0.5f,
+            effectKeyLocation[1] - effectLayerLocation[1] + key.height * 0.5f,
+            key.width.toFloat(),
+            key.height.toFloat(),
+        )
+    }
+
+    internal fun showLandedEffect(text: String) {
+        if (!windowManager.view.isShown) return
+        val prefs = ThemeManager.prefs
+        keyEffects.landedDirection = prefs.landedEffectDirection.getValue()
+        keyEffects.landedSizeFactor = prefs.landedEffectSize.getValue() / 100f
+        keyEffects.landedSpeedFactor = prefs.landedEffectSpeed.getValue() / 100f
+        keyEffects.landedAllowHan = prefs.landedAllowHan.getValue()
+        keyEffects.landedAllowAlpha = prefs.landedAllowAlpha.getValue()
+        keyEffects.landedAllowSymbol = prefs.landedAllowSymbol.getValue()
+        keyEffects.accentColor = typingEffectColor()
+        keyEffects.onCommitText(text)
+    }
+
+    internal fun clearTypingEffects() = keyEffects.clear()
+
+    private fun typingEffectColor(): Int {
+        val prefs = ThemeManager.prefs
+        val fallback = theme.accentKeyBackgroundColor
+        if (!prefs.keyEffectCustomColorEnabled.getValue()) return fallback
+        val color = prefs.keyEffectCustomColor.getValue().trim()
+        if (color.isEmpty()) return Color.HSVToColor(floatArrayOf(Random.nextFloat() * 360f, 0.55f, 1f))
+        return try {
+            Color.parseColor(color)
+        } catch (_: IllegalArgumentException) {
+            fallback
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent?): Boolean {
         return super.onTouchEvent(event)
     }
@@ -3284,6 +3337,7 @@ class InputView(
         // show KeyboardWindow by default
         windowManager.attachWindow(KeyboardWindow)
         windowManager.onWindowChanged = {
+            clearTypingEffects()
             if (isPhysicalCandidateBarMode) {
                 syncPhysicalCandidateBarLayout()
             } else {
@@ -3357,6 +3411,12 @@ class InputView(
                 startToEndOf(leftPaddingSpace)
                 endToStartOf(rightPaddingSpace)
                 bottomOfParent()
+            })
+            add(keyEffects, lParams(0, 0) {
+                topToTop = windowManager.view.id
+                bottomToBottom = windowManager.view.id
+                startToStart = windowManager.view.id
+                endToEnd = windowManager.view.id
             })
         }
 

@@ -18,6 +18,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Looper
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.InputType
@@ -231,15 +232,6 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private lateinit var contentView: FrameLayout
     internal var inputView: InputView? = null
     internal var candidatesView: CandidatesView? = null
-
-    /**
-     * 「落字」上屏特效的订阅者。
-     *
-     * 用列表而非单个引用：KeyboardWindow 会缓存 TextKeyboard / NumberKeyboard 两个实例，
-     * 切换布局时旧实例 detach、新实例 attach，若用单一引用，
-     * 注销与注册的先后顺序可能让回调彻底丢失。
-     */
-    internal val onCommitTextForEffectListeners = mutableListOf<((String) -> Unit)>()
 
     private val navbarMgr = NavigationBarManager()
     internal val inputDeviceManager = InputDeviceManager(
@@ -1202,19 +1194,20 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     // connection: the old editor might already have sent the same text.
     private enum class CommitRequestResult { NO_CONNECTION, REQUEST_ACCEPTED, REQUEST_REJECTED }
 
+    internal fun canShowTypingEffects(): Boolean =
+        Looper.myLooper() == Looper.getMainLooper() && isInputViewShown && editorSession.isActive &&
+            jsAppInputConnection == null &&
+            capabilityFlags.flags and (CapabilityFlag.PasswordOrSensitive.flag or CapabilityFlag.Disable.flag) == 0UL &&
+            !org.fcitx.fcitx5.android.FcitxApplication.getInstance().isDirectBootMode &&
+            !prefs.advanced.disableAnimation.getValue()
+
     private fun dispatchCommitText(text: String, cursor: Int): CommitRequestResult {
-        // 「落字」上屏特效必须挂在这里，而不是外层 commitText()：
-        // 候选栏上屏走的是 dispatchCommitText(event.data.text, ...)，
-        // 剪贴板/URI 上屏也直接调它；只挂 commitText() 会导致打字选候选完全不落字。
-        // onCommitText 内部自行过滤 CJK 与空文本，这里只需过滤空提交。
-        if (text.isNotEmpty()) {
-            // 复制一份再遍历：回调里可能注册/注销监听（例如键盘切换），直接遍历会崩。
-            onCommitTextForEffectListeners.toList().forEach { it(text) }
-        }
         jsAppInputConnection?.let {
             return if (it.commitText(text, 1)) CommitRequestResult.REQUEST_ACCEPTED else CommitRequestResult.REQUEST_REJECTED
         }
         val ic = currentInputConnection ?: return CommitRequestResult.NO_CONNECTION
+        val effectEditor = if (text.isNotEmpty() && ThemeManager.prefs.landedEffectEnabled.getValue() &&
+            canShowTypingEffects()) editorSession.capture() else null
         var accepted = false
         // when composing text equals commit content, finish composing text as-is
         if (composing.isNotEmpty() && composingText.toString() == text) {
@@ -1228,24 +1221,27 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 }
                 accepted = ic.finishComposingText()
             }
-            return if (accepted) CommitRequestResult.REQUEST_ACCEPTED else CommitRequestResult.REQUEST_REJECTED
-        }
-        // committed text should replace composing (if any), replace selected range (if any),
-        // or simply prepend before cursor
-        val start = if (composing.isEmpty()) selection.latest.start else composing.start
-        resetComposingState()
-        if (cursor == -1) {
-            selection.predict(start + text.length)
-            accepted = ic.commitText(text, 1)
         } else {
-            val target = start + cursor
-            selection.predict(target)
-            ic.withBatchEdit {
-                accepted = commitText(text, 1)
-                setSelection(target, target)
+            // Replace composing text or the selection, or insert at the cursor.
+            val start = if (composing.isEmpty()) selection.latest.start else composing.start
+            resetComposingState()
+            if (cursor == -1) {
+                selection.predict(start + text.length)
+                accepted = ic.commitText(text, 1)
+            } else {
+                val target = start + cursor
+                selection.predict(target)
+                ic.withBatchEdit {
+                    accepted = commitText(text, 1)
+                    setSelection(target, target)
+                }
             }
         }
-        return if (accepted) CommitRequestResult.REQUEST_ACCEPTED else CommitRequestResult.REQUEST_REJECTED
+        if (!accepted) return CommitRequestResult.REQUEST_REJECTED
+        if (effectEditor?.isCurrent() == true && ic === applicationInputConnection && canShowTypingEffects()) {
+            inputView?.showLandedEffect(text)
+        }
+        return CommitRequestResult.REQUEST_ACCEPTED
     }
 
     fun setVoiceComposingText(text: String) {
@@ -1479,6 +1475,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onWindowHidden() {
+        inputView?.clearTypingEffects()
         FcitxDaemon.setKeyboardWindowVisible(false)
         super.onWindowHidden()
     }
@@ -2061,6 +2058,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         inputView?.onEditorInputSessionStarting()
+        inputView?.clearTypingEffects()
         statisticsStore?.endSession()
         jsAppDismiss?.invoke()
         anchorPosition.fill(0f)
@@ -2454,6 +2452,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        inputView?.clearTypingEffects()
         statisticsStore?.endSession()
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
         stickyModifiers.cancelAll()
@@ -2480,6 +2479,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     override fun onFinishInput() {
+        inputView?.clearTypingEffects()
         jsAppDismiss?.invoke()
         editorSession.end()
         endEditorWork()
@@ -2538,7 +2538,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     internal var jsAppInputConnection: android.view.inputmethod.InputConnection? = null
         set(value) {
-            if (field !== value) statisticsStore?.endSession()
+            if (field !== value) {
+                statisticsStore?.endSession()
+                inputView?.clearTypingEffects()
+            }
             field = value
         }
     internal var jsAppDismiss: (() -> Unit)? = null
