@@ -1,19 +1,24 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.candidates.floating
 
+import android.animation.ValueAnimator
 import android.app.Application
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -46,6 +51,35 @@ class CandidateJellyEffectTest {
         effect.start()
         effect.cancel()
         assertFalse(view.clipToOutline)
+    }
+
+    @Test fun continuousCursorUpdatesKeepTheCurrentPoseAndAnimator() {
+        val view = View(RuntimeEnvironment.getApplication()).apply { layout(0, 0, 240, 100) }
+        val effect = CandidateJellyEffect(view, 100, 420)
+        effect.startMove(12f, 0f)
+        val animator = ReflectionHelpers.getField<ValueAnimator>(effect, "moveAnimator")
+        val pose = ReflectionHelpers.getField<FloatArray>(effect, "movePose")
+        animator.currentPlayTime = 48L
+        assertTrue(effect.isDeformed)
+        repeat(60) { i ->
+            val before = pose.copyOf()
+            effect.startMove(4f, 0f)
+            if (i >= 30) effect.startMove(0f, -8f)
+            assertSame(animator, ReflectionHelpers.getField<ValueAnimator>(effect, "moveAnimator"))
+            assertArrayEquals(before, pose, 0f)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(16))
+            animator.currentPlayTime = 48L + (i + 1) * 16L
+        }
+        assertTrue("The latest vertical motion must drive the skew", pose[3] > 0f)
+        assertEquals(48L + 60 * 16 + 336, animator.duration)
+        animator.currentPlayTime = animator.duration
+        assertFalse(effect.isDeformed)
+        animator.end()
+        assertFalse(animator.isStarted)
+        effect.startMove(-10f, 0f)
+        assertSame(animator, ReflectionHelpers.getField<ValueAnimator>(effect, "moveAnimator"))
+        effect.cancel()
+        assertFalse(effect.isDeformed)
     }
 
     private fun touch(

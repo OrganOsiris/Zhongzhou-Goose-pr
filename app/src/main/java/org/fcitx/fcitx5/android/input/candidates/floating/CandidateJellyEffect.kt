@@ -11,6 +11,7 @@
 package org.fcitx.fcitx5.android.input.candidates.floating
 
 import android.animation.Animator
+import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -18,20 +19,18 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.LinearInterpolator
 import kotlin.math.abs
 import kotlin.math.absoluteValue
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToLong
+import kotlin.math.sign
 import kotlin.math.sin
 
 /** 阻尼正弦曲线：exp(-4t)·sin(11t)·amplitude，端点强制归零避免跳变。 */
-private class CandidateJellyCurve(private val amplitude: Float) : android.animation.TimeInterpolator {
-    override fun getInterpolation(input: Float): Float {
-        if (input <= 0f || input >= 1f) return 0f
-        return (exp(-4.0 * input) * sin(11.0 * input) * amplitude).toFloat()
-    }
-}
+private fun jellyPulse(t: Float): Float =
+    if (t <= 0f || t >= 1f) 0f else (exp(-4.0 * t) * sin(11.0 * t)).toFloat()
 
 /**
  * @param view 承载形变的候选窗 View
@@ -48,16 +47,18 @@ class CandidateJellyEffect(
     private var deformation = 0f
     private var animator: ValueAnimator? = null
     private val amplitude = strengthPercent.coerceIn(10, 200) / 100f * 0.32f
-    private val curve = CandidateJellyCurve(amplitude)
 
-    /** 位移动效进度与方向 */
-    private var moveDeformation = 0f
     private var moveAnimator: ValueAnimator? = null
-    /** 位移向量在 x 轴上的占比，0 = 纯纵向，1 = 纯横向 */
-    private var moveShareX = 0.5f
-    private var moveDirX = 0f
-    private var moveDirY = 0f
-    val isDeformed: Boolean get() = deformation.absoluteValue >= 0.001f || moveDeformation.absoluteValue >= 0.001f
+    private val moveDuration = (durationMs * 0.8f).toLong().coerceIn(140L, 700L)
+    private val movePose = FloatArray(4)
+    private val moveFrom = FloatArray(4)
+    private val moveTarget = FloatArray(4)
+    private var pendingX = 0f
+    private var pendingY = 0f
+    private var movePending = false
+    private var moveStartTime = 0L
+    private val hasMoveDeformation get() = movePose.any { abs(it) >= 0.0003f }
+    val isDeformed: Boolean get() = deformation.absoluteValue >= 0.001f || hasMoveDeformation
 
     private val viewport = Rect()
     private val projection = RectF()
@@ -69,12 +70,11 @@ class CandidateJellyEffect(
     /** 展开时触发一次回弹。 */
     fun start() {
         moveAnimator?.cancel()
-        moveDeformation = 0f
         animator?.cancel()
         deformation = 0f
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs.coerceIn(150L, 900L)
-            interpolator = curve
+            interpolator = TimeInterpolator { jellyPulse(it) * amplitude }
             addUpdateListener(this@CandidateJellyEffect)
             addListener(this@CandidateJellyEffect)
             start()
@@ -97,55 +97,54 @@ class CandidateJellyEffect(
         // x、y 同时有位移时只做横向果冻，纵向分量视为抖动丢弃
         val moveX = if (hasX) dx else 0f
         val moveY = if (hasX) 0f else dy
-        val distance = hypot(moveX, moveY)
-        val axisSum = abs(moveX) + abs(moveY)
-        if (axisSum <= 0f) return
-        moveShareX = abs(moveX) / axisSum
-        moveDirX = when {
-            moveX > 0f -> 1f
-            moveX < 0f -> -1f
-            else -> 0f
-        }
-        moveDirY = when {
-            moveY > 0f -> 1f
-            moveY < 0f -> -1f
-            else -> 0f
-        }
-        // 位移越大形变越明显，但保留 0.35 的下限，让小幅跟随也看得见
-        val reference = max(view.width, view.height).toFloat().coerceAtLeast(1f)
-        val intensity = (distance / (reference * 0.45f)).coerceIn(0.35f, 1f)
-        // 位移时展开动画还没结束的话直接让位，避免两层形变叠在一起
-        animator?.cancel()
-        deformation = 0f
-        moveAnimator?.cancel()
-        moveDeformation = 0f
-        val moveCurve = CandidateJellyCurve(amplitude * intensity)
-        ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = (durationMs * 0.8f).toLong().coerceIn(140L, 700L)
-            interpolator = moveCurve
-            addUpdateListener {
-                moveDeformation = it.animatedValue as Float
-                view.invalidate()
-            }
-            addListener(object : Animator.AnimatorListener {
-                override fun onAnimationStart(animation: Animator) = Unit
-                override fun onAnimationEnd(animation: Animator) {
-                    moveDeformation = 0f
-                    view.invalidate()
-                }
-
-                override fun onAnimationCancel(animation: Animator) {
-                    moveDeformation = 0f
-                }
-
-                override fun onAnimationRepeat(animation: Animator) = Unit
-            })
-            start()
+        val reference = max(view.width, view.height) * 0.45f
+        val strength = amplitude * ((abs(moveX) + abs(moveY)) / reference).coerceIn(0.35f, 1f)
+        pendingX = sign(moveX) * strength
+        pendingY = sign(moveY) * strength
+        val motion = moveAnimator ?: ValueAnimator.ofFloat(0f, 1f).apply {
+            interpolator = LinearInterpolator()
+            addUpdateListener(this@CandidateJellyEffect)
+            addListener(this@CandidateJellyEffect)
         }.also { moveAnimator = it }
+        if (motion.isStarted) {
+            // Coalesce positions until the next frame. Extend the clock without restarting it.
+            if (!movePending) motion.duration = maxOf(motion.duration, motion.currentPlayTime + moveDuration)
+            movePending = true
+        } else {
+            movePose[SCALE_X] = deformation * 0.5f
+            movePose[SCALE_Y] = max(0.5f, 1f - deformation) - 1f
+            animator?.cancel()
+            retargetMove(0L)
+            motion.duration = moveDuration
+            motion.start()
+        }
+    }
+
+    private fun retargetMove(playTime: Long) {
+        movePose.copyInto(moveFrom)
+        moveTarget[SCALE_X] = 0.55f * (0.9f * abs(pendingX) - 0.45f * abs(pendingY))
+        moveTarget[SCALE_Y] = 0.55f * (0.9f * abs(pendingY) - 0.45f * abs(pendingX))
+        moveTarget[SKEW_X] = -0.35f * pendingX
+        moveTarget[SKEW_Y] = -0.35f * pendingY
+        moveStartTime = playTime
+        movePending = false
     }
 
     override fun onAnimationUpdate(animation: ValueAnimator) {
-        deformation = animation.animatedValue as Float
+        if (animation === moveAnimator) {
+            val time = (animation.animatedFraction.toDouble() * animation.duration).roundToLong()
+            val t = ((time - moveStartTime).toFloat() / moveDuration).coerceIn(0f, 1f)
+            val pulse = jellyPulse(t)
+            for (i in movePose.indices) {
+                movePose[i] = (1f - t) * moveFrom[i] + pulse * (moveTarget[i] - moveFrom[i])
+            }
+            if (movePending) {
+                retargetMove(time)
+                animation.duration = time + moveDuration
+            }
+        } else {
+            deformation = animation.animatedValue as Float
+        }
         view.invalidate()
     }
 
@@ -154,15 +153,9 @@ class CandidateJellyEffect(
         if (!view.getClipBounds(viewport)) viewport.set(0, 0, view.width, view.height)
         if (viewport.isEmpty) return false
 
-        if (moveDeformation.absoluteValue >= 0.001f) {
-            val shareY = 1f - moveShareX
-            val scaleX = 1f + moveDeformation * 0.55f * (0.9f * moveShareX - 0.45f * shareY)
-            val scaleY = 1f + moveDeformation * 0.55f * (0.9f * shareY - 0.45f * moveShareX)
-            drawMatrix.setScale(scaleX, scaleY)
-            drawMatrix.preSkew(
-                -moveDeformation * 0.35f * moveDirX,
-                -moveDeformation * 0.35f * moveDirY
-            )
+        if (hasMoveDeformation) {
+            drawMatrix.setScale(1f + movePose[SCALE_X], 1f + movePose[SCALE_Y])
+            drawMatrix.preSkew(movePose[SKEW_X], movePose[SKEW_Y])
         } else {
             drawMatrix.setScale(1f + deformation * 0.5f, max(0.5f, 1f - deformation))
         }
@@ -227,20 +220,28 @@ class CandidateJellyEffect(
         animator = null
         deformation = 0f
         moveAnimator?.cancel()
-        moveAnimator = null
-        moveDeformation = 0f
         mapGesture = false
     }
 
     override fun onAnimationStart(animation: Animator) = Unit
     override fun onAnimationEnd(animation: Animator) {
-        deformation = 0f
+        if (animation === moveAnimator) {
+            movePose.fill(0f)
+            movePending = false
+        } else {
+            deformation = 0f
+        }
         view.invalidate()
     }
 
-    override fun onAnimationCancel(animation: Animator) {
-        deformation = 0f
-    }
+    override fun onAnimationCancel(animation: Animator) = Unit
 
     override fun onAnimationRepeat(animation: Animator) = Unit
+
+    private companion object {
+        const val SCALE_X = 0
+        const val SCALE_Y = 1
+        const val SKEW_X = 2
+        const val SKEW_Y = 3
+    }
 }
