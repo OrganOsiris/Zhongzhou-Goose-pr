@@ -730,6 +730,12 @@
     <string name="candidates_font_size">候选词字体大小</string>
     <string name="candidates_padding">候选词边距</string>
     <string name="candidate_highlight_radius">候选项高亮圆角半径</string>
+    <string name="candidate_jelly_enabled">候选窗展开动效</string>
+    <string name="candidate_jelly_enabled_summary">候选窗口弹出时做一次柔性形变回弹</string>
+    <string name="candidate_jelly_move_enabled">候选窗位移动效</string>
+    <string name="candidate_jelly_move_enabled_summary">候选窗跟随光标移动时按方向做柔性形变（默认关闭）</string>
+    <string name="candidate_jelly_strength">形变强度</string>
+    <string name="candidate_jelly_duration">回弹时长</string>
     <string name="highlight_first_candidate">默认高亮第一个候选</string>
     <string name="highlight_first_candidate_summary">未移动选择时，为默认选中的第一个候选显示高亮底色</string>
     <string name="show_candidate_index_badge">显示候选项序号角标</string>
@@ -804,6 +810,11 @@
     <string name="symbol_panel_search_empty">没有匹配的条目</string>
     <string name="symbol_panel_no_recent">暂无最近使用</string>
     <string name="key_border_stroke">启用按键边框描边</string>
+    <string name="key_jelly_enable">柔性反馈（按键果冻形变）</string>
+    <string name="key_jelly_scale">柔性幅度</string>
+    <string name="key_jelly_duration">柔性时长</string>
+    <string name="key_jelly_tilt">柔性角度</string>
+    <string name="key_jelly_bg_squash">背景挤压</string>
     <string name="special_key_oval_shape">使用 Gboard 风格的操作按键</string>
     <!-- Text Keyboard Layout Editor -->
     <string name="edit_text_keyboard_layout">修改键盘定义</string>

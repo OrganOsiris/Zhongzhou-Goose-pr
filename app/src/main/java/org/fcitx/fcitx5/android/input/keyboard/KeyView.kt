@@ -8,6 +8,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -120,6 +121,10 @@ abstract class KeyView(
      * alpha 看起来不是 0，只有实际填进键底的那个颜色能回答「这枚键是否透明」。
      */
     private var waterRippleFillColor: Int? = null
+
+    /** 柔性反馈：按键绘制时的果冻形变，关闭时为 null。 */
+    private var jellyEffect: KeyJellyEffect? = null
+
     internal var themeKeyAddress: String? = null
         set(value) {
             if (field == value) return
@@ -161,6 +166,15 @@ abstract class KeyView(
         bordered = prefs.keyBorder.getValue()
         borderStroke = prefs.keyBorderStroke.getValue()
         rippleMode = prefs.keyRippleMode.getValue()
+        if (prefs.keyJellyEnabled.getValue()) {
+            jellyEffect = KeyJellyEffect(
+                view = this,
+                amplitude = prefs.keyJellyScale.getValue() / 100f,
+                durationMs = prefs.keyJellyDuration.getValue().toLong(),
+                maxTiltDeg = prefs.keyJellyTilt.getValue().toFloat(),
+                bgSquash = prefs.keyJellyBgSquash.getValue() / 100f
+            )
+        }
         radius = dp(prefs.keyRadius.getValue().toFloat())
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val hMarginPref =
@@ -732,6 +746,18 @@ abstract class KeyView(
         updateSurfaceRadii()
     }
 
+    private fun superDispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+    }
+
+    /**
+     * 果冻形变只作用于绘制，不改布局、不改触点坐标。
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        val jelly = jellyEffect
+        if (jelly == null) superDispatchDraw(canvas) else jelly.transform(canvas, ::superDispatchDraw)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (isEnabled && !statisticsTouchActive) {
@@ -741,8 +767,9 @@ abstract class KeyView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> statisticsTouchActive = false
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && rippleMode == KeyRippleMode.Spread) {
-            onWaterRippleRequest?.invoke(this, event.x, event.y)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, event.x, event.y)
+            jellyEffect?.start(event.x, event.y)
         }
         return super.onTouchEvent(event)
     }
@@ -751,11 +778,13 @@ abstract class KeyView(
         if (isEnabled) onKeyEffectRequest?.invoke(this)
         onStatisticsPress?.invoke(this)
         if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, x, y)
+        jellyEffect?.start(x, y)
         super.onConfirmedOverlappingTap(x, y)
     }
 
     override fun onDetachedFromWindow() {
         statisticsTouchActive = false
+        jellyEffect?.cancel()
         super.onDetachedFromWindow()
     }
 
