@@ -27,6 +27,12 @@ data class ThemeFamily(
 
     val isRandom: Boolean get() = primaryTheme.name == RANDOM_THEME_NAME
 
+    /** 由「皮肤配对」功能生成的双模对（两块都带 pairedFrom 标记），可解散回到单独皮肤。 */
+    val isPairGenerated: Boolean
+        get() = isDualMode &&
+            (light as? Theme.Custom)?.pairedFrom != null &&
+            (dark as? Theme.Custom)?.pairedFrom != null
+
     val deletableThemes: List<Theme.Custom>
         get() = if (isRandom) emptyList() else listOfNotNull(light as? Theme.Custom, dark as? Theme.Custom)
 
