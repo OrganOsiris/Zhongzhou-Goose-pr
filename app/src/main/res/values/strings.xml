@@ -302,6 +302,8 @@
     <string name="theme_bundle_imported">已导入主题集「%1$s」</string>
     <string name="theme_bundle_imported_reused">已复用已有主题集「%1$s」</string>
     <string name="theme_file_operation_error">%1$s：%2$s</string>
+    <string name="theme_pair_invalid_name">皮肤对名称无效，请缩短名称或移除斜杠、冒号等字符</string>
+    <string name="theme_pair_save_failed">无法配对皮肤：%1$s</string>
     <string name="theme_import_file_unreadable">无法读取主题文件</string>
     <string name="theme_zip_imported">已导入主题「%1$s」</string>
     <string name="theme_fixed_appearance">固定皮肤亮暗</string>

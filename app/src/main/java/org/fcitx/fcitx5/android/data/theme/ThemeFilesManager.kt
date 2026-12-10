@@ -822,35 +822,38 @@ object ThemeFilesManager {
         }
     }
 
-    /**
-     * 深拷贝一个自定义皮肤到新名字：贴图与背景图都复制成独立文件，
-     * 使副本与原皮肤互不干扰（删一个不会影响另一个，解散皮肤对也不会波及源皮肤）。
-     * 返回的 [Theme.Custom] 已经落盘，调用方只需把它加入内存列表。
-     */
     @Synchronized
-    fun duplicateTheme(
+    internal fun duplicateThemePair(
+        lightSource: Theme.Custom,
+        darkSource: Theme.Custom,
+        name: String,
+        themes: List<Theme>,
+    ): List<Theme.Custom> {
+        val (lightName, darkName) = ThemeFamily.allocatePairNames(name, themes, installedThemeNames())
+        val light = duplicateTheme(lightSource, lightName, isDark = false)
+        return try {
+            listOf(light, duplicateTheme(darkSource, darkName, isDark = true))
+        } catch (error: Throwable) {
+            runCatching { deleteThemeFiles(light, themes.filterIsInstance<Theme.Custom>()) }
+                .onFailure(error::addSuppressed)
+            throw error
+        }
+    }
+
+    /** Called under the theme file lock so a reserved name stays free through publication. */
+    private fun duplicateTheme(
         source: Theme.Custom,
         newName: String,
-        overrideIsDark: Boolean? = null,
-        pairedFrom: String? = null,
+        isDark: Boolean,
     ): Theme.Custom {
-        ThemeStoragePaths.requireName(newName)
-        require(ThemeManager.getTheme(newName) == null) { "Theme name already exists: $newName" }
-        val baseDir = themeDir()
-        val appFilesDir = baseDir.parentFile!!
+        val root = themeDir()
+        require(!ThemeStoragePaths.json(root, newName).exists()) { "Theme name already exists: $newName" }
         val surfaces = source.surfacePaths().distinct().associateWith { surfaceFile(it) }
         surfaces.values.toSet().forEach(ThemeSurfaceImage::validate)
-        val duplicated = source.copy(
-            name = newName,
-            isDark = overrideIsDark ?: source.isDark,
-            pairedFrom = pairedFrom,
-        )
         val background = source.backgroundImage
-        fun image(path: String): File? =
-            runCatching { resolveImagePath(path, appFilesDir, baseDir) }.getOrNull()
-
-        val cropped = background?.let { image(it.croppedFilePath) }
-        val src = background?.let { image(it.srcFilePath) }
+        val cropped = background?.let { resolveImagePath(it.croppedFilePath, root.parentFile!!, root) }
+        val src = background?.let { resolveImagePath(it.srcFilePath, root.parentFile!!, root) }
+        val duplicated = source.copy(name = newName, isDark = isDark, pairedFrom = source.name)
         return publishImportedTheme(duplicated, surfaces, cropped, src)
     }
 
