@@ -233,6 +233,14 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         enableUiOn = { landedEffectEnabled.getValue() }
     )
 
+    // InputView reads these when emitting a hit or an accepted commit.
+    val typingEffectPrefNames = setOf(
+        keyEffectEnabled.key, keyEffectStyle.key, keyEffectSpeed.key, keyEffectDensity.key,
+        keyEffectCustomColorEnabled.key, keyEffectCustomColor.key,
+        landedEffectEnabled.key, landedEffectDirection.key, landedEffectSize.key, landedEffectSpeed.key,
+        landedAllowHan.key, landedAllowAlpha.key, landedAllowSymbol.key,
+    )
+
     val moveMainTextForAltLabel = switch(
         R.string.move_main_text_for_alt_label,
         "move_main_text_for_alt_label",

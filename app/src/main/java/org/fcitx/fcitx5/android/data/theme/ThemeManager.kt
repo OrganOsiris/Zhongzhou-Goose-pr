@@ -727,6 +727,7 @@ object ThemeManager {
 
     @Keep
     private val onThemePrefsChange = ManagedPreferenceProvider.OnChangeListener { key ->
+        if (key in prefs.typingEffectPrefNames) return@OnChangeListener
         if (prefs.dayNightModePrefNames.contains(key)) {
             activeTheme = evaluateActiveTheme()
         } else {
@@ -737,7 +738,7 @@ object ThemeManager {
     fun init(configuration: Configuration): Job? {
         isDarkMode = configuration.isDarkMode()
         monetThemes = loadMonetThemes()
-        // fire all `OnThemeChangedListener`s on theme preferences change
+        // Appearance changes refresh theme consumers. Typing effects listen to their own preferences.
         prefs.registerOnChangeListener(onThemePrefsChange)
         _activeTheme = evaluateActiveTheme()
         syncBoundResources(_activeTheme)

@@ -23,6 +23,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.ui.common.SettingsUiActivity
 import org.fcitx.fcitx5.android.ui.main.MainViewModel
@@ -40,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -154,6 +156,32 @@ class ThemeSettingsFragmentTest {
             assertTrue("Row $bounds starts above the viewport", bounds.top >= viewport.scrollY)
             assertTrue("Row $bounds extends below the viewport of height ${viewport.height} at ${viewport.scrollY}",
                 bounds.bottom <= viewport.scrollY + viewport.height)
+        }
+    }
+
+    @Test
+    fun effectPreferencesLeaveThemeConsumersIdle() {
+        val prefs = ThemeManager.prefs
+        var notifications = 0
+        val listener = ThemeManager.OnThemeChangeListener { notifications++ }
+        val route = ReflectionHelpers.getStaticField<ManagedPreferenceProvider.OnChangeListener>(
+            ThemeManager::class.java, "onThemePrefsChange",
+        )
+        ThemeManager.addOnChangedListener(listener)
+        try {
+            with(prefs) {
+                listOf(keyEffectEnabled, keyEffectStyle, keyEffectSpeed, keyEffectDensity,
+                    keyEffectCustomColorEnabled, keyEffectCustomColor, landedEffectEnabled,
+                    landedEffectDirection, landedEffectSize, landedEffectSpeed,
+                    landedAllowHan, landedAllowAlpha, landedAllowSymbol).forEach { route.onChange(it.key) }
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, notifications)
+            route.onChange(prefs.keyBorder.key)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, notifications)
+        } finally {
+            ThemeManager.removeOnChangedListener(listener)
         }
     }
 
