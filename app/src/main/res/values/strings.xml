@@ -336,6 +336,13 @@
     <string name="theme_import_file_unreadable">无法读取主题文件</string>
     <string name="theme_zip_imported">已导入主题「%1$s」</string>
     <string name="theme_fixed_appearance">固定皮肤亮暗</string>
+    <string name="theme_style_skin_appearance">皮肤亮暗</string>
+    <string name="theme_style_key_shapes">键帽与间距</string>
+    <string name="theme_style_key_labels">键面文字与图标</string>
+    <string name="theme_style_candidate_area">工具栏与候选区</string>
+    <string name="theme_style_panels">面板与导航栏</string>
+    <string name="theme_style_typing_effects">打字特效</string>
+    <string name="theme_style_landed_effects">落字特效</string>
     <string name="theme_fixed_light">固定亮色</string>
     <string name="theme_fixed_dark">固定暗色</string>
     <string name="theme_fixed_light_summary">当前固定为亮色皮肤，点按可切换为暗色</string>

@@ -33,7 +33,6 @@ import androidx.core.text.color
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentContainerView
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -56,7 +55,6 @@ import org.fcitx.fcitx5.android.input.candidates.candidateSurface
 import org.fcitx.fcitx5.android.input.font.FontRole
 import org.fcitx.fcitx5.android.input.font.ShellFonts
 import org.fcitx.fcitx5.android.ui.common.withLoadingDialog
-import org.fcitx.fcitx5.android.ui.main.MainViewModel
 import org.fcitx.fcitx5.android.ui.main.withSettingsPage
 import org.fcitx.fcitx5.android.utils.importErrorDialog
 import org.fcitx.fcitx5.android.utils.isDarkMode
@@ -69,7 +67,6 @@ import splitties.views.dsl.core.wrapContent
 import java.util.UUID
 
 class ThemeFragment : Fragment() {
-    private val viewModel: MainViewModel by activityViewModels()
 
     private var scrollView: NestedScrollView? = null
     private var previewUi: KeyboardPreviewUi? = null
@@ -1135,14 +1132,6 @@ class ThemeFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         refreshFamilies()
-        maybeScrollToKeyboardStyle()
-    }
-
-    private fun maybeScrollToKeyboardStyle() {
-        val key = viewModel.peekPendingPreferenceScrollKey() ?: return
-        if (ThemeManager.prefs.managedPreferences.containsKey(key)) {
-            scrollView?.post { scrollToKeyboardStyle() }
-        }
     }
 
     private fun scrollToKeyboardStyle() {

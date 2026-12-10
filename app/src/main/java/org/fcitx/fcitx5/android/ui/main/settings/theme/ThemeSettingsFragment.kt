@@ -4,55 +4,125 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
-import android.os.Bundle
-import androidx.preference.SwitchPreferenceCompat
+import android.graphics.Rect
+import androidx.annotation.StringRes
+import androidx.core.view.doOnNextLayout
+import androidx.core.widget.NestedScrollView
 import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceGroup
+import androidx.preference.PreferenceScreen
+import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceFragment
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 
 class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
 
-    private val followSystemDayNightTheme = ThemeManager.prefs.followSystemDayNightTheme
-    private val fixedDarkMode = ThemeManager.prefs.fixedDarkMode
+    private val prefs = ThemeManager.prefs
 
     private lateinit var switchPreference: SwitchPreferenceCompat
     private var fixedModePreference: Preference? = null
     private var lightModePreference: Preference? = null
     private var darkModePreference: Preference? = null
 
-    override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-        super.onCreatePreferences(savedInstanceState, rootKey)
-        preferenceScreen.addPreference(Preference(requireContext()).apply {
+    override fun populatePreferenceScreen(screen: PreferenceScreen) {
+        val context = screen.context
+        val remaining = prefs.managedPreferencesUi.associateBy { it.key }.toMutableMap()
+
+        fun addRow(group: PreferenceGroup, ui: ManagedPreferenceUi<*>) {
+            group.addPreference(ui.createUi(context).apply { isEnabled = ui.isEnabled() })
+        }
+
+        fun addCategory(@StringRes title: Int, vararg preferences: ManagedPreference<*>) {
+            val category = PreferenceCategory(context).apply {
+                setTitle(title)
+                isIconSpaceReserved = false
+                isSingleLineTitle = false
+            }
+            screen.addPreference(category)
+            preferences.forEach { preference ->
+                remaining.remove(preference.key)?.let { addRow(category, it) }
+            }
+        }
+
+        screen.addPreference(Preference(context).apply {
             key = "theme_global_settings_scope"
-            order = Int.MIN_VALUE
             isSelectable = false
             isIconSpaceReserved = false
             setSummary(R.string.theme_global_settings_summary)
         })
-        switchPreference = findPreference(followSystemDayNightTheme.key)!!
+
+        with(prefs) {
+            addCategory(
+                R.string.theme_style_skin_appearance,
+                followSystemDayNightTheme, lightModeTheme, darkModeTheme,
+            )
+            addCategory(
+                R.string.theme_style_key_shapes,
+                keyBorder, keyBorderStroke, specialKeyOvalShape, keyRadius,
+                keyHorizontalMargin, keyVerticalMargin,
+            )
+            addCategory(
+                R.string.theme_style_key_labels,
+                showKeyAltLabels, punctuationPosition, moveMainTextForAltLabel,
+                altLabelOnSide, altLabelSide, wideKeyFaceIcons,
+            )
+            addCategory(
+                R.string.theme_style_candidate_area,
+                toolbarRadius, preeditRadius, auxBarRadius,
+                candidateBarHighlightRadius, candidateBarHighlightInset,
+            )
+            addCategory(
+                R.string.theme_style_panels,
+                textEditingButtonRadius, clipboardEntryRadius, navbarBackground,
+            )
+            addCategory(
+                R.string.keyboard_category_feedback,
+                keyRippleMode, keyJellyEnabled, keyJellyScale, keyJellyDuration,
+                keyJellyTilt, keyJellyBgSquash,
+            )
+            addCategory(
+                R.string.theme_style_typing_effects,
+                keyEffectEnabled, keyEffectStyle, keyEffectSpeed, keyEffectDensity,
+                keyEffectCustomColorEnabled, keyEffectCustomColor,
+            )
+            addCategory(
+                R.string.theme_style_landed_effects,
+                landedEffectEnabled, landedEffectDirection, landedEffectSize, landedEffectSpeed,
+                landedAllowHan, landedAllowAlpha, landedAllowSymbol,
+            )
+        }
+        remaining.values.forEach { addRow(screen, it) }
+    }
+
+    override fun onPreferenceUiCreated(screen: PreferenceScreen) {
+        val context = screen.context
+        switchPreference = checkNotNull(screen.findPreference(prefs.followSystemDayNightTheme.key))
         switchPreference.summary = getString(R.string.follow_system_day_night_theme_summary)
-        lightModePreference = findPreference(ThemeManager.prefs.lightModeTheme.key)
-        darkModePreference = findPreference(ThemeManager.prefs.darkModeTheme.key)
+        lightModePreference = screen.findPreference(prefs.lightModeTheme.key)
+        darkModePreference = screen.findPreference(prefs.darkModeTheme.key)
         switchPreference.setOnPreferenceChangeListener { _, value ->
             ThemeManager.applyFollowSystemChange(value as Boolean)
             view?.post { refreshDayNightUi() }
             true
         }
 
-        fixedModePreference = Preference(requireContext()).apply {
+        val fixedMode = Preference(context).apply {
             key = "theme_fixed_appearance_mode"
             title = getString(R.string.theme_fixed_appearance)
             order = switchPreference.order + 1
             isIconSpaceReserved = false
             isSingleLineTitle = false
             setOnPreferenceClickListener {
-                MaterialAlertDialogBuilder(requireContext())
+                MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.theme_fixed_appearance)
                     .setSingleChoiceItems(
                         arrayOf(getString(R.string.theme_fixed_light), getString(R.string.theme_fixed_dark)),
-                        if (fixedDarkMode.getValue()) 1 else 0,
+                        if (prefs.fixedDarkMode.getValue()) 1 else 0,
                     ) { dialog, which ->
                         ThemeManager.setFixedAppearanceDark(which == 1)
                         dialog.dismiss()
@@ -63,7 +133,9 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
                 true
             }
         }
-        preferenceScreen.addPreference(fixedModePreference!!)
+        fixedModePreference = fixedMode
+        checkNotNull(switchPreference.parent).addPreference(fixedMode)
+
         refreshDayNightUi()
     }
 
@@ -72,8 +144,27 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
         refreshDayNightUi()
     }
 
+    override fun scrollToPreference(preference: Preference) {
+        super.scrollToPreference(preference)
+        val list = listView
+        // 等外层视口也完成布局，避免用列表的中间尺寸计算滚动范围。
+        list.doOnNextLayout {
+            list.post {
+                if (!list.isAttachedToWindow) return@post
+                val viewport = generateSequence(list.parent) { it.parent }
+                    .filterIsInstance<NestedScrollView>().firstOrNull() ?: return@post
+                val positions = list.adapter as? PreferenceGroup.PreferencePositionCallback ?: return@post
+                val position = positions.getPreferenceAdapterPosition(preference)
+                val row = list.layoutManager?.findViewByPosition(position) ?: return@post
+                val bounds = Rect(0, 0, row.width, row.height)
+                viewport.offsetDescendantRectToMyCoords(row, bounds)
+                viewport.scrollTo(viewport.scrollX, bounds.top)
+            }
+        }
+    }
+
     private fun refreshDayNightUi() {
-        val followsSystem = followSystemDayNightTheme.getValue()
+        val followsSystem = prefs.followSystemDayNightTheme.getValue()
         if (::switchPreference.isInitialized) switchPreference.isChecked = followsSystem
         // 关闭「跟随系统夜间模式」后，亮/暗两个主题项不再生效，整项收起而不是留灰。
         lightModePreference?.isVisible = followsSystem
@@ -81,7 +172,7 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
         fixedModePreference?.apply {
             isVisible = !followsSystem
             summary = getString(
-                if (fixedDarkMode.getValue()) R.string.theme_fixed_dark_summary
+                if (prefs.fixedDarkMode.getValue()) R.string.theme_fixed_dark_summary
                 else R.string.theme_fixed_light_summary,
             )
         }
