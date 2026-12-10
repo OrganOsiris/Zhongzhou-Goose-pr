@@ -383,7 +383,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val toolbarCandidateAnimation = switch(
             R.string.toolbar_candidate_animation,
             "toolbar_candidate_animation",
-            true,
+            false,
             summary = R.string.toolbar_candidate_animation_summary,
         )
 

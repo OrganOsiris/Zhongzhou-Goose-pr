@@ -392,7 +392,7 @@
     <string name="keyboard_side_padding">键盘两侧边距</string>
     <string name="toolbar_height_percent">工具栏大小</string>
     <string name="toolbar_candidate_animation">工具栏与候选栏切换动画</string>
-    <string name="toolbar_candidate_animation_summary">在工具栏和候选栏之间滑动切换。「禁用动画」开启时立即切换。</string>
+    <string name="toolbar_candidate_animation_summary">默认关闭。开启后在工具栏和候选栏之间滑动切换。「禁用动画」开启时立即切换。</string>
     <string name="physical_keyboard_horizontal_candidate_bar">物理键盘使用水平候选栏</string>
     <string name="physical_keyboard_horizontal_candidate_bar_summary">使用物理键盘输入时，在底部显示 Kawaii 栏和水平候选栏</string>
     <string name="clipboard_suggestion">显示剪贴板提示</string>

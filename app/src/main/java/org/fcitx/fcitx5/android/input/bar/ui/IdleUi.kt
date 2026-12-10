@@ -96,7 +96,10 @@ class IdleUi(
     @DrawableRes
     private val defaultHideKeyboardIcon = R.drawable.ic_baseline_arrow_drop_down_24
 
+    private val fixedButtonPresses = ToolButton.PressTracker()
+
     val menuButton = ToolButton(ctx, R.drawable.ic_baseline_more_horiz_24, theme, barStyle = true).apply {
+        fixedButtonPresses.watch(this)
         iconRotation = menuButtonRotation
         applySystemButtonConfig(this, toolbarToggleConfig, defaultMenuIcon)
         if (toolbarToggleConfig.label.isNullOrEmpty()) {
@@ -105,6 +108,7 @@ class IdleUi(
     }
 
     val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme, barStyle = true).apply {
+        fixedButtonPresses.watch(this)
         applySystemButtonConfig(this, hideKeyboardConfig, defaultHideKeyboardIcon)
         contentDescription = hideKeyboardConfig.label ?: ctx.getString(R.string.hide_keyboard)
     }
@@ -137,6 +141,7 @@ class IdleUi(
     private var lastVoiceLevelAt = 0L
 
     val voiceInputFinishButton = ToolButton(ctx, R.drawable.ic_baseline_stop_24, theme, barStyle = true).apply {
+        fixedButtonPresses.watch(this)
         contentDescription = ctx.getString(R.string.voice_input_finish)
     }
 
@@ -256,9 +261,7 @@ class IdleUi(
     }
 
     fun clearTransientPressState() {
-        menuButton.clearTransientPressState()
-        hideKeyboardButton.clearTransientPressState()
-        voiceInputFinishButton.clearTransientPressState()
+        fixedButtonPresses.clear()
         buttonsUi.clearTransientPressState()
     }
 
