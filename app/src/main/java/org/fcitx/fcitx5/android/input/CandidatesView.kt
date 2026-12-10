@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver.OnGlobalLayoutListener
@@ -66,17 +67,17 @@ class CandidatesView(
     private val floatingMode by candidatesPrefs.mode
     private val highlightRadius by candidatesPrefs.candidateHighlightRadius
 
-    // 候选窗柔性形变偏好（默认：展开动效开启、位移动效关闭）
+    private val disableAnimation by AppPrefs.getInstance().advanced.disableAnimation
     private val candidateJellyEnabled by candidatesPrefs.candidateJellyEnabled
     private val candidateJellyMoveEnabled by candidatesPrefs.candidateJellyMoveEnabled
     private val candidateJellyStrength by candidatesPrefs.candidateJellyStrength
     private val candidateJellyDuration by candidatesPrefs.candidateJellyDuration
 
-    /** 柔性形变控制器：开关关闭时为 null。 */
-    private var jellyEffect: CandidateJellyEffect? =
-        if (candidateJellyEnabled) {
+    private val jellyEffect: CandidateJellyEffect? =
+        if (candidateJellyEnabled || candidateJellyMoveEnabled) {
             CandidateJellyEffect(this, candidateJellyStrength, candidateJellyDuration.toLong())
         } else null
+    private var hasCandidatePlacement = false
 
     private val floatingPosition: FloatingCandidatesPosition?
         get() = candidatesPrefs.windowPosition(floatingMode, isVirtualKeyboardVisible)
@@ -199,13 +200,15 @@ class CandidatesView(
         }
     }
 
-    /**
-     * 柔性形变：包裹完整绘制（含背景），形变期间由效果类临时关闭轮廓裁剪。
-     */
     override fun draw(canvas: Canvas) {
         val effect = jellyEffect
-        if (effect == null) super.draw(canvas)
+        if (effect?.isDeformed != true) super.draw(canvas)
         else effect.transform(canvas) { super.draw(it) }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val effect = jellyEffect ?: return super.dispatchTouchEvent(event)
+        return effect.dispatchTouchEvent(event) { super.dispatchTouchEvent(it) }
     }
 
     private fun evaluateVisibility(): Boolean {
@@ -227,8 +230,12 @@ class CandidatesView(
             visibility = INVISIBLE
         }
         if (wasVisible != (visibility == VISIBLE)) {
-            // 从隐藏变为显示时做一次展开回弹。
-            if (visibility == VISIBLE && candidateJellyEnabled) jellyEffect?.start()
+            if (visibility != VISIBLE) {
+                hasCandidatePlacement = false
+                jellyEffect?.cancel()
+            } else if (candidateJellyEnabled && !disableAnimation) {
+                jellyEffect?.start()
+            }
             onPositionChanged?.invoke()
         }
     }
@@ -304,8 +311,6 @@ class CandidatesView(
         setCursorViewportSize(Int.MAX_VALUE, Int.MAX_VALUE)
         if (clipBounds != null) clipBounds = null
 
-        val oldX = translationX
-        val oldY = translationY
         val (tX, tY) = calculatePositionByCursorAnchor(
             position,
             parentWidth,
@@ -319,11 +324,7 @@ class CandidatesView(
             translationY = 0f
             return
         }
-        translationX = tX
-        translationY = tY
-        if (candidateJellyMoveEnabled && candidateJellyEnabled) {
-            jellyEffect?.startMove(tX - oldX, tY - oldY)
-        }
+        updateCandidateTranslation(tX, tY)
         // update touchEventReceiverWindow's position after CandidatesView's
         touchEventReceiverWindow.showAt(tX.roundToInt(), tY.roundToInt(), w, h)
         shouldUpdatePosition = false
@@ -360,13 +361,7 @@ class CandidatesView(
         )
         val x = placement.x.roundToInt()
         val y = placement.y.roundToInt()
-        val oldX = translationX
-        val oldY = translationY
-        translationX = (x - left).toFloat()
-        translationY = (y - this.top).toFloat()
-        if (candidateJellyMoveEnabled && candidateJellyEnabled) {
-            jellyEffect?.startMove(translationX - oldX, translationY - oldY)
-        }
+        updateCandidateTranslation((x - left).toFloat(), (y - this.top).toFloat())
         // Clamp drawing and touch together while the constrained layout is pending.
         if (placement.width < selfWidth || placement.height < selfHeight) {
             cursorViewportClip.set(0, 0, placement.width, placement.height)
@@ -379,6 +374,17 @@ class CandidatesView(
         } else {
             touchEventReceiverWindow.dismiss()
         }
+    }
+
+    private fun updateCandidateTranslation(x: Float, y: Float) {
+        val dx = x - translationX
+        val dy = y - translationY
+        translationX = x
+        translationY = y
+        if (hasCandidatePlacement && candidateJellyMoveEnabled && !disableAnimation) {
+            jellyEffect?.startMove(dx, dy)
+        }
+        hasCandidatePlacement = width > 0 && height > 0
     }
 
     private fun calculatePositionByCursorAnchor(
@@ -760,6 +766,7 @@ class CandidatesView(
         viewTreeObserver.removeOnPreDrawListener(preDrawListener)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
         touchEventReceiverWindow.dismiss()
+        hasCandidatePlacement = false
         jellyEffect?.cancel()
         super.onDetachedFromWindow()
     }

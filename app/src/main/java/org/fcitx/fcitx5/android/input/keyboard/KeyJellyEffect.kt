@@ -34,7 +34,7 @@ private class JellyCurve(private val amplitude: Float) : android.animation.TimeI
  * @param amplitude 柔性幅度，0.1–0.8（设置里按百分比 10–80 呈现）
  * @param durationMs 回弹时长
  * @param maxTiltDeg 柔性角度上限，0 表示不倾斜
- * @param bgSquash 背景挤压系数 0–1，越小键帽纵向压得越扁
+ * @param bgSquash 背景挤压系数 0–1，越大纵向挤压越明显
  */
 class KeyJellyEffect(
     private val view: View,
@@ -45,6 +45,7 @@ class KeyJellyEffect(
 ) : ValueAnimator.AnimatorUpdateListener, Animator.AnimatorListener {
 
     private var deformation = 0f
+    val isDeformed: Boolean get() = deformation.absoluteValue >= 0.001f
     private var tilt = 0f
     private var animator: ValueAnimator? = null
     private val curve = JellyCurve(amplitude.coerceIn(0.1f, 0.8f))
@@ -79,23 +80,25 @@ class KeyJellyEffect(
 
     /** 包裹一次子 View 绘制；只有形变接近零时才绕过 Canvas 变换。 */
     fun transform(canvas: Canvas, drawChildren: (Canvas) -> Unit) {
-        if (deformation.absoluteValue < 0.001f || view.width <= 0 || view.height <= 0) {
+        if (!isDeformed || view.width <= 0 || view.height <= 0) {
             drawChildren(canvas)
             return
         }
-        val w = deformation * bgSquash
-        val scaleX = 1f + w * 0.5f
-        val scaleY = max(0.5f, 1f - w)
+        val scaleX = 1f + deformation * 0.5f
+        val scaleY = max(0.5f, 1f - deformation * bgSquash)
         val cx = view.width * 0.5f
         val cy = view.height * 0.5f
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(tilt)
-        canvas.scale(scaleX, scaleY)
-        canvas.rotate(-tilt)
-        canvas.translate(-cx, -cy)
-        drawChildren(canvas)
-        canvas.restore()
+        val saved = canvas.save()
+        try {
+            canvas.translate(cx, cy)
+            canvas.rotate(tilt)
+            canvas.scale(scaleX, scaleY)
+            canvas.rotate(-tilt)
+            canvas.translate(-cx, -cy)
+            drawChildren(canvas)
+        } finally {
+            canvas.restoreToCount(saved)
+        }
     }
 
     fun cancel() {

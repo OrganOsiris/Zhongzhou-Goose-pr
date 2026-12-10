@@ -6,13 +6,17 @@
  * 2. 位移：候选窗跟随光标移动时，按移动方向做一次拉伸 + 轻微斜切，
  *    只有横向位移就横向拉伸，只有纵向位移就纵向拉伸，
  *    两个方向同时有位移时只做横向拉伸（纵向分量忽略）。
- * 只改 Canvas 变换，不动 View 的实际布局与触摸坐标。
+ * 形变限制在候选窗可用区域内，触摸坐标经逆变换交给候选视图。
  */
 package org.fcitx.fcitx5.android.input.candidates.floating
 
 import android.animation.Animator
 import android.animation.ValueAnimator
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.RectF
+import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.absoluteValue
@@ -31,7 +35,7 @@ private class CandidateJellyCurve(private val amplitude: Float) : android.animat
 
 /**
  * @param view 承载形变的候选窗 View
- * @param strengthPercent 形变强度百分比（100 = 标准），换算成曲线幅度 0.1–0.8
+ * @param strengthPercent 形变强度百分比（100 = 标准）
  * @param durationMs 回弹时长
  */
 class CandidateJellyEffect(
@@ -43,7 +47,7 @@ class CandidateJellyEffect(
     /** 展开形变进度 */
     private var deformation = 0f
     private var animator: ValueAnimator? = null
-    private val amplitude = (strengthPercent.coerceIn(10, 200) / 100f * 0.32f).coerceIn(0.1f, 0.8f)
+    private val amplitude = strengthPercent.coerceIn(10, 200) / 100f * 0.32f
     private val curve = CandidateJellyCurve(amplitude)
 
     /** 位移动效进度与方向 */
@@ -53,6 +57,14 @@ class CandidateJellyEffect(
     private var moveShareX = 0.5f
     private var moveDirX = 0f
     private var moveDirY = 0f
+    val isDeformed: Boolean get() = deformation.absoluteValue >= 0.001f || moveDeformation.absoluteValue >= 0.001f
+
+    private val viewport = Rect()
+    private val projection = RectF()
+    private val drawMatrix = Matrix()
+    private val gestureMatrix = Matrix()
+    private val gestureViewport = Rect()
+    private var mapGesture = false
 
     /** 展开时触发一次回弹。 */
     fun start() {
@@ -137,46 +149,76 @@ class CandidateJellyEffect(
         view.invalidate()
     }
 
-    /**
-     * 包裹一次完整绘制（背景 + 子 View）。形变期间临时关闭轮廓裁剪，
-     * 否则圆角 outline 会把形变后的画面裁掉。
-     */
-    fun transform(canvas: Canvas, drawAll: (Canvas) -> Unit) {
-        val moving = moveDeformation.absoluteValue >= 0.001f
-        if (!moving && deformation.absoluteValue < 0.001f) {
-            drawAll(canvas)
-            return
-        }
-        if (view.width <= 0 || view.height <= 0) {
-            drawAll(canvas)
-            return
-        }
-        val cx = view.width * 0.5f
-        val cy = view.height * 0.5f
-        val oldClip = view.clipToOutline
-        view.clipToOutline = false
-        canvas.save()
-        canvas.translate(cx, cy)
-        if (moving) {
-            // 沿移动方向拉伸、垂直方向轻微压扁，再按移动方向斜切，做出被拖动的惯性感
+    private fun prepareTransform(): Boolean {
+        if (!isDeformed) return false
+        if (!view.getClipBounds(viewport)) viewport.set(0, 0, view.width, view.height)
+        if (viewport.isEmpty) return false
+
+        if (moveDeformation.absoluteValue >= 0.001f) {
             val shareY = 1f - moveShareX
             val scaleX = 1f + moveDeformation * 0.55f * (0.9f * moveShareX - 0.45f * shareY)
             val scaleY = 1f + moveDeformation * 0.55f * (0.9f * shareY - 0.45f * moveShareX)
-            canvas.scale(scaleX, scaleY)
-            canvas.skew(
+            drawMatrix.setScale(scaleX, scaleY)
+            drawMatrix.preSkew(
                 -moveDeformation * 0.35f * moveDirX,
                 -moveDeformation * 0.35f * moveDirY
             )
         } else {
-            // deformation>0 时 sin 为正：先纵向压扁、横向拉宽，随后回弹
-            canvas.scale(1f + deformation * 0.5f, max(0.5f, 1f - deformation))
+            drawMatrix.setScale(1f + deformation * 0.5f, max(0.5f, 1f - deformation))
         }
-        canvas.translate(-cx, -cy)
+        val halfWidth = viewport.width() * 0.5f
+        val halfHeight = viewport.height() * 0.5f
+        projection.set(-halfWidth, -halfHeight, halfWidth, halfHeight)
+        drawMatrix.mapRect(projection)
+        // The popup's input region is fixed during a frame. Fit the painted surface inside it.
+        drawMatrix.postScale(
+            minOf(1f, viewport.width() / projection.width()),
+            minOf(1f, viewport.height() / projection.height()),
+        )
+        val cx = viewport.exactCenterX()
+        val cy = viewport.exactCenterY()
+        drawMatrix.preTranslate(-cx, -cy)
+        drawMatrix.postTranslate(cx, cy)
+        return true
+    }
+
+    fun transform(canvas: Canvas, drawAll: (Canvas) -> Unit) {
+        if (!prepareTransform()) {
+            drawAll(canvas)
+            return
+        }
+        val saved = canvas.save()
         try {
+            canvas.clipRect(viewport)
+            canvas.concat(drawMatrix)
+            canvas.clipRect(viewport)
             drawAll(canvas)
         } finally {
-            canvas.restore()
-            view.clipToOutline = oldClip
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    fun dispatchTouchEvent(event: MotionEvent, dispatch: (MotionEvent) -> Boolean): Boolean {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            // Retain the transform at DOWN for the complete gesture, including history and pointers.
+            mapGesture = prepareTransform() && drawMatrix.invert(gestureMatrix)
+            if (mapGesture) gestureViewport.set(viewport)
+        }
+        if (!mapGesture) return dispatch(event)
+        val mapped = MotionEvent.obtain(event)
+        try {
+            mapped.transform(gestureMatrix)
+            if (action == MotionEvent.ACTION_DOWN &&
+                (mapped.x < gestureViewport.left || mapped.x >= gestureViewport.right ||
+                    mapped.y < gestureViewport.top || mapped.y >= gestureViewport.bottom)) {
+                mapGesture = false
+                return false
+            }
+            return dispatch(mapped)
+        } finally {
+            mapped.recycle()
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) mapGesture = false
         }
     }
 
@@ -187,6 +229,7 @@ class CandidateJellyEffect(
         moveAnimator?.cancel()
         moveAnimator = null
         moveDeformation = 0f
+        mapGesture = false
     }
 
     override fun onAnimationStart(animation: Animator) = Unit
@@ -197,7 +240,6 @@ class CandidateJellyEffect(
 
     override fun onAnimationCancel(animation: Animator) {
         deformation = 0f
-        view.clipToOutline = true
     }
 
     override fun onAnimationRepeat(animation: Animator) = Unit

@@ -37,6 +37,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeSurfaceImage
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.AltLabelSide
@@ -755,7 +756,13 @@ abstract class KeyView(
      */
     override fun dispatchDraw(canvas: Canvas) {
         val jelly = jellyEffect
-        if (jelly == null) superDispatchDraw(canvas) else jelly.transform(canvas, ::superDispatchDraw)
+        if (jelly?.isDeformed != true) superDispatchDraw(canvas)
+        else jelly.transform(canvas, ::superDispatchDraw)
+    }
+
+    private fun startJelly(x: Float, y: Float) {
+        val effect = jellyEffect ?: return
+        if (isEnabled && !AppPrefs.getInstance().advanced.disableAnimation.getValue()) effect.start(x, y)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -769,7 +776,7 @@ abstract class KeyView(
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, event.x, event.y)
-            jellyEffect?.start(event.x, event.y)
+            startJelly(event.x, event.y)
         }
         return super.onTouchEvent(event)
     }
@@ -778,7 +785,7 @@ abstract class KeyView(
         if (isEnabled) onKeyEffectRequest?.invoke(this)
         onStatisticsPress?.invoke(this)
         if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, x, y)
-        jellyEffect?.start(x, y)
+        startJelly(x, y)
         super.onConfirmedOverlappingTap(x, y)
     }
 
