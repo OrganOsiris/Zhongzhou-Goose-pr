@@ -648,21 +648,19 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val candidateHighlightRadius =
             int(R.string.candidate_highlight_radius, "candidate_highlight_radius", 2, 0, 48, "dp")
 
-        // 候选窗口动效：展开时的柔性形变（默认开启）
         val candidateJellyEnabled = switch(
             R.string.candidate_jelly_enabled,
             "candidate_jelly_enabled",
-            true,
+            false,
             R.string.candidate_jelly_enabled_summary
         )
 
-        // 位移时的果冻形变独立开关（默认关：打字过程中反复形变会显得吵）
         val candidateJellyMoveEnabled = switch(
             R.string.candidate_jelly_move_enabled,
             "candidate_jelly_move_enabled",
             false,
             R.string.candidate_jelly_move_enabled_summary
-        ) { candidateJellyEnabled.getValue() }
+        )
 
         val candidateJellyStrength = int(
             R.string.candidate_jelly_strength,
@@ -672,7 +670,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             200,
             "%",
             10
-        ) { candidateJellyEnabled.getValue() }
+        ) { candidateJellyEnabled.getValue() || candidateJellyMoveEnabled.getValue() }
 
         val candidateJellyDuration = int(
             R.string.candidate_jelly_duration,
@@ -682,7 +680,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             900,
             "ms",
             30
-        ) { candidateJellyEnabled.getValue() }
+        ) { candidateJellyEnabled.getValue() || candidateJellyMoveEnabled.getValue() }
 
         val itemPaddingVertical: ManagedPreference.PInt
         val itemPaddingHorizontal: ManagedPreference.PInt

@@ -530,6 +530,26 @@ object SettingsSearchIndex {
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(
+            R.string.key_jelly_enable, P_THEME, listOf("柔性反馈", "按键果冻"),
+            route = SettingsRoute.Theme, preferenceKey = "key_jelly_enabled",
+        ),
+        SettingsSearchEntry(
+            R.string.key_jelly_scale, P_THEME, listOf("柔性反馈", "按键果冻"),
+            route = SettingsRoute.Theme, preferenceKey = "key_jelly_scale",
+        ),
+        SettingsSearchEntry(
+            R.string.key_jelly_duration, P_THEME, listOf("柔性反馈", "按键果冻"),
+            route = SettingsRoute.Theme, preferenceKey = "key_jelly_duration",
+        ),
+        SettingsSearchEntry(
+            R.string.key_jelly_tilt, P_THEME, listOf("柔性反馈", "按键果冻"),
+            route = SettingsRoute.Theme, preferenceKey = "key_jelly_tilt",
+        ),
+        SettingsSearchEntry(
+            R.string.key_jelly_bg_squash, P_THEME, listOf("柔性反馈", "按键果冻"),
+            route = SettingsRoute.Theme, preferenceKey = "key_jelly_bg_squash",
+        ),
+        SettingsSearchEntry(
             R.string.special_key_oval_shape, P_THEME,
             listOf("oval", "圆形按键", "椭圆", "操作按键", "gboard"),
             route = SettingsRoute.Theme
@@ -979,6 +999,22 @@ object SettingsSearchIndex {
             R.string.candidate_highlight_radius, P_ANDROID,
             listOf("highlight", "高亮圆角", "选中圆角", "gaoliang"),
             route = SettingsRoute.CandidatesWindow
+        ),
+        SettingsSearchEntry(
+            R.string.candidate_jelly_enabled, P_CANDIDATES, listOf("候选窗果冻", "柔性形变", "回弹"),
+            route = SettingsRoute.CandidatesWindow, preferenceKey = "candidate_jelly_enabled",
+        ),
+        SettingsSearchEntry(
+            R.string.candidate_jelly_move_enabled, P_CANDIDATES, listOf("候选窗果冻", "柔性形变", "回弹"),
+            route = SettingsRoute.CandidatesWindow, preferenceKey = "candidate_jelly_move_enabled",
+        ),
+        SettingsSearchEntry(
+            R.string.candidate_jelly_strength, P_CANDIDATES, listOf("候选窗果冻", "柔性形变", "回弹"),
+            route = SettingsRoute.CandidatesWindow, preferenceKey = "candidate_jelly_strength",
+        ),
+        SettingsSearchEntry(
+            R.string.candidate_jelly_duration, P_CANDIDATES, listOf("候选窗果冻", "柔性形变", "回弹"),
+            route = SettingsRoute.CandidatesWindow, preferenceKey = "candidate_jelly_duration",
         ),
         SettingsSearchEntry(
             R.string.physical_keyboard_horizontal_candidate_bar, P_ANDROID,
