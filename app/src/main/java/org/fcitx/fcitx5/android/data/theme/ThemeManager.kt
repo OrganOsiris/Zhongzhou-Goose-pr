@@ -557,8 +557,9 @@ object ThemeManager {
 
     fun getAllThemeFamilies(): List<ThemeFamily> = ThemeFamily.group(getAllThemes())
 
-    fun activeThemeFamily(): ThemeFamily =
-        ThemeFamily.findForTheme(getAllThemeFamilies(), activeTheme)
+    @JvmOverloads
+    fun activeThemeFamily(families: List<ThemeFamily> = getAllThemeFamilies()): ThemeFamily =
+        ThemeFamily.findForTheme(families, activeTheme)
             ?: ThemeFamily("default", DefaultTheme.name, DefaultTheme, null)
 
     fun setFixedAppearanceDark(dark: Boolean) {
