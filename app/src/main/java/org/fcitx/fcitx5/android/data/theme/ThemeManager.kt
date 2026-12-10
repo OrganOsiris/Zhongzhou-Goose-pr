@@ -608,6 +608,73 @@ object ThemeManager {
         )
     }
 
+    /**
+     * 把两个已导入的自定义皮肤配成一个新的亮/暗双模皮肤对。
+     *
+     * 采用「保留并新增」模型：源皮肤 [lightSource] / [darkSource] 原样保留，
+     * 各自深拷贝成独立主题「[name]·浅色」「[name]·深色」（图片文件也独立），
+     * 靠 [ThemeFamily] 既有后缀规则自动合并为一个双模 family。
+     * 这样删掉单独的源皮肤不会影响皮肤对，解散皮肤对也不会波及源皮肤。
+     *
+     * @return 新建的双模 family（未选中，仅加入列表）
+     */
+    suspend fun createThemePair(
+        lightSource: Theme.Custom,
+        darkSource: Theme.Custom,
+        name: String,
+    ): ThemeFamily = withContext(Dispatchers.IO) {
+        val base = name.trim().ifEmpty { "双模皮肤" }
+        require(base != RANDOM_THEME_NAME) { "Invalid pair name" }
+        // 名称冲突时自动加序号，避免覆盖已有主题
+        fun unique(candidate: String): String {
+            if (getTheme(candidate) == null) return candidate
+            var i = 2
+            while (true) {
+                val next = "$candidate ($i)"
+                if (getTheme(next) == null) return next
+                i++
+            }
+        }
+
+        val finalLightName = unique("$base·浅色")
+        // 两个副本名必须共用同一个基础名，否则 group() 不会合并成一个 family。
+        // 若浅色名被加了序号，深色名也要对齐到同一基础名。
+        val displayBase = finalLightName.removeSuffix("·浅色")
+        val finalDarkName = unique("$displayBase·深色")
+        val lightCopy = ThemeFilesManager.duplicateTheme(
+            lightSource, finalLightName, overrideIsDark = false, pairedFrom = lightSource.name
+        )
+        val darkCopy = ThemeFilesManager.duplicateTheme(
+            darkSource, finalDarkName, overrideIsDark = true, pairedFrom = darkSource.name
+        )
+        withContext(Dispatchers.Main.immediate) {
+            publishSavedTheme(lightCopy)
+            publishSavedTheme(darkCopy)
+            fireThemeListChange()
+            getAllThemeFamilies().firstOrNull {
+                it.isDualMode && it.containsName(lightCopy.name) && it.containsName(darkCopy.name)
+            } ?: ThemeFamily(
+                id = displayBase,
+                displayName = displayBase,
+                light = lightCopy,
+                dark = darkCopy,
+            )
+        }
+    }
+
+    /**
+     * 解散一个由 [createThemePair] 生成的双模皮肤对：只删除这对的两个副本主题，
+     * 组成它的源皮肤（若仍在）原样保留，回到单独的皮肤状态。
+     */
+    suspend fun dissolveThemePair(family: ThemeFamily): Int = withContext(Dispatchers.Main.immediate) {
+        val targets = family.deletableThemes.map { it.name }.toSet()
+        if (targets.isEmpty()) 0 else {
+            val count = targets.size
+            deleteCustomThemes(targets)
+            count
+        }
+    }
+
     fun nonActiveImportName(name: String, reservedNames: Set<String> = emptySet()): String {
         val base = if (name == RANDOM_THEME_NAME) "$name (imported)" else name
         val mustPreserveActive = activeTheme.name == base && getTheme(base) is Theme.Custom

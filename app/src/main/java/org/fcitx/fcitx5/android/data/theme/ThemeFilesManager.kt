@@ -822,4 +822,36 @@ object ThemeFilesManager {
         }
     }
 
+    /**
+     * 深拷贝一个自定义皮肤到新名字：贴图与背景图都复制成独立文件，
+     * 使副本与原皮肤互不干扰（删一个不会影响另一个，解散皮肤对也不会波及源皮肤）。
+     * 返回的 [Theme.Custom] 已经落盘，调用方只需把它加入内存列表。
+     */
+    @Synchronized
+    fun duplicateTheme(
+        source: Theme.Custom,
+        newName: String,
+        overrideIsDark: Boolean? = null,
+        pairedFrom: String? = null,
+    ): Theme.Custom {
+        ThemeStoragePaths.requireName(newName)
+        require(ThemeManager.getTheme(newName) == null) { "Theme name already exists: $newName" }
+        val baseDir = themeDir()
+        val appFilesDir = baseDir.parentFile!!
+        val surfaces = source.surfacePaths().distinct().associateWith { surfaceFile(it) }
+        surfaces.values.toSet().forEach(ThemeSurfaceImage::validate)
+        val duplicated = source.copy(
+            name = newName,
+            isDark = overrideIsDark ?: source.isDark,
+            pairedFrom = pairedFrom,
+        )
+        val background = source.backgroundImage
+        fun image(path: String): File? =
+            runCatching { resolveImagePath(path, appFilesDir, baseDir) }.getOrNull()
+
+        val cropped = background?.let { image(it.croppedFilePath) }
+        val src = background?.let { image(it.srcFilePath) }
+        return publishImportedTheme(duplicated, surfaces, cropped, src)
+    }
+
 }

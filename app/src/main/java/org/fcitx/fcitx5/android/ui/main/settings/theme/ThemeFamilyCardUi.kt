@@ -157,6 +157,7 @@ class ThemeFamilyCardUi(
         family: ThemeFamily,
         selected: Boolean,
         deletionMode: Boolean,
+        showMore: Boolean = true,
         onClick: () -> Unit,
         onMoreClick: (View) -> Unit,
     ) {
@@ -175,7 +176,7 @@ class ThemeFamilyCardUi(
         root.isEnabled = enabled
         root.isSelected = selected
         card.isEnabled = enabled
-        moreButton.isVisible = !deletionMode
+        moreButton.isVisible = showMore && !deletionMode
         selectionIndicator.isVisible = deletionMode && enabled
         selectionIndicator.isChecked = selected
         ViewCompat.setStateDescription(root, if (deletionMode && !enabled) {
