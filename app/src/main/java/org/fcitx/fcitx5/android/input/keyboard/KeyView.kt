@@ -202,6 +202,7 @@ abstract class KeyView(
     var layoutMarginRight = 0f
 
     var onWaterRippleRequest: ((keyView: KeyView, localX: Float, localY: Float) -> Unit)? = null
+    var onKeyEffectRequest: ((keyView: KeyView, localX: Float, localY: Float) -> Unit)? = null
     private val waterRippleOcclusionChangedListeners = LinkedHashSet<() -> Unit>()
     internal var statisticsKeyLabel: String? = null
     internal var onStatisticsPress: ((KeyView) -> Unit)? = null
@@ -739,8 +740,9 @@ abstract class KeyView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> statisticsTouchActive = false
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && rippleMode == KeyRippleMode.Spread) {
-            onWaterRippleRequest?.invoke(this, event.x, event.y)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, event.x, event.y)
+            onKeyEffectRequest?.invoke(this, event.x, event.y)
         }
         return super.onTouchEvent(event)
     }
@@ -748,6 +750,7 @@ abstract class KeyView(
     override fun onConfirmedOverlappingTap(x: Float, y: Float) {
         onStatisticsPress?.invoke(this)
         if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, x, y)
+        onKeyEffectRequest?.invoke(this, x, y)
         super.onConfirmedOverlappingTap(x, y)
     }
 

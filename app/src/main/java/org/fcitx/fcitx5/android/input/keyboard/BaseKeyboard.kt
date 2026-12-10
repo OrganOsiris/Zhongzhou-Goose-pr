@@ -1,4 +1,4 @@
-/*
+﻿/*
  * SPDX-License-Identifier: LGPL-2.1-or-later
  * SPDX-FileCopyrightText: Copyright 2021-2025 Fcitx5 for Android Contributors
  */
@@ -166,15 +166,38 @@ abstract class BaseKeyboard(
         val editor: org.fcitx.fcitx5.android.input.EditorSessionTracker.Token?
     )
 
+    /**
+     * 「落字」上屏特效的注册回调句柄。detach 时用它精确注销自己注册的监听，
+     * 避免误伤同窗口里的其它键盘实例（TextKeyboard / NumberKeyboard 会互相切换）。
+     */
+    private var commitTextEffectListener: ((String) -> Unit)? = null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         syncStickyModifierController()
         refreshStickyModifierAppearance()
+        // 「落字」上屏特效：注册上屏回调。lambda 每次读取 keyEffectView 字段，
+        // 因此 reloadLayout 重建特效层后仍指向最新实例。
+        // 语音等 provider 可能在后台线程上屏，统一 post 到主线程再绘制。
+        // 触发前先 refreshEffectPrefs()：设置页刚打开的开关必须立刻生效，
+        // 不能依赖建键盘时定格的状态。
+        commitTextEffectListener?.let { getService()?.onCommitTextForEffectListeners?.remove(it) }
+        val listener: (String) -> Unit = { text ->
+            post {
+                refreshEffectPrefs()
+                keyEffectView?.onCommitText(text)
+            }
+        }
+        commitTextEffectListener = listener
+        getService()?.onCommitTextForEffectListeners?.add(listener)
         if (resources.configuration.orientation != layoutOrientation) postSplitReload()
     }
 
     override fun onDetachedFromWindow() {
         cancelStrokeGesture()
+        // 注销上屏回调，避免键盘移除后仍持有本 View。
+        commitTextEffectListener?.let { getService()?.onCommitTextForEffectListeners?.remove(it) }
+        commitTextEffectListener = null
         observedStickyModifierController?.removeListener(stickyModifierChangeListener)
         observedStickyModifierController = null
         previewMacroInput.cancelAll()
@@ -540,6 +563,10 @@ abstract class BaseKeyboard(
     private lateinit var keyRows: List<ConstraintLayout>
     private var keyboardWaterRippleView: KeyboardWaterRippleView? = null
     private val spreadRippleRequest: (KeyView, Float, Float) -> Unit = { key, _, _ -> requestKeyRipple(key) }
+    // 「按键特效 / 落字特效」绘制层。无条件创建：键盘实例由 KeyboardWindow 缓存复用，
+    // reloadLayout() 只在首次创建时跑一次，开关状态改为在触发时实时读偏好（见 refreshEffectPrefs）。
+    private var keyEffectView: KeyEffectView? = null
+    private val keyEffectRequest: (KeyView, Float, Float) -> Unit = { key, _, _ -> requestKeyEffect(key) }
     private var cachedWaterRippleColor: Int? = null
     // 波纹中心换算用的窗口坐标缓冲区：按键与波纹层各取一次，避免每次点击分配数组。
     private val keyRippleLocation = IntArray(2)
@@ -836,6 +863,10 @@ abstract class BaseKeyboard(
         keyboardWaterRippleView = if (ThemeManager.prefs.keyRippleMode.getValue() == KeyRippleMode.Spread) {
             KeyboardWaterRippleView(context).also { add(it, lParams(matchParent, matchParent)) }
         } else null
+        keyEffectView = KeyEffectView(context).also { effectView ->
+            refreshEffectPrefs()
+            add(effectView, lParams(matchParent, matchParent))
+        }
         spaceKeys.clear()
         // Drop queued recreations *before* releasing touch targets: that release flushes the
         // queue, and the rows about to be rebuilt (or re-registered) supersede it anyway —
@@ -962,7 +993,7 @@ abstract class BaseKeyboard(
                         // 辅助栏按键与主键盘按键共用同一套水波纹：不挂这个回调时，点九键
                         // 左侧辅助栏（？ ! " 符）完全不出波纹。中心仍由 requestKeyRipple
                         // 按窗口坐标换算，辅助栏整体偏移、纵向均分高度都不影响落点。
-                        bindWaterRipple(keyView)
+                        bindKeyDecorations(keyView)
                     }
                 }
             )
@@ -1130,6 +1161,9 @@ abstract class BaseKeyboard(
         keyboardWaterRippleView?.setOccluders(
             keyRows.flatMap { row -> row.children.mapNotNull { it as? KeyView }.toList() }
         )
+        // 所有按键行、辅助栏均已 addView，此时把特效层提到最上层（Z 序最后）：
+        // 粒子绘制在键帽之上，同时它不消费触摸，点击照常落到下面的按键。
+        keyEffectView?.bringToFront()
         updateAuxBarActions(lastAuxBarActions)
         // Position/key fallbacks can change without changing the mode owner.
         candidateFilterSourceListener?.invoke()
@@ -1625,7 +1659,7 @@ abstract class BaseKeyboard(
     private fun buildSplitRow(row: List<KeyDef>, keyViews: List<KeyView>, keyAreaScale: Float): ConstraintLayout = constraintLayout {
         clipChildren = false
         clipToPadding = false
-        keyViews.forEach(::bindWaterRipple)
+        keyViews.forEach(::bindKeyDecorations)
         if (row.isEmpty()) return@constraintLayout
         val gap = splitGapPercent()
         // 关闭中缝对齐时用的是**绝对**宽度（= 合体状态下的键宽），见 SplitRowWidths.unalignedWidths。
@@ -1843,7 +1877,7 @@ abstract class BaseKeyboard(
     private fun buildRegularRow(row: List<KeyDef>, keyViews: List<KeyView>): ConstraintLayout = constraintLayout Row@{
         clipChildren = false
         clipToPadding = false
-        keyViews.forEach(::bindWaterRipple)
+        keyViews.forEach(::bindKeyDecorations)
         var totalWidth = 0f
         keyViews.forEachIndexed { index, view ->
             add(view, lParams {
@@ -1925,8 +1959,105 @@ abstract class BaseKeyboard(
         )
     }
 
-    private fun bindWaterRipple(key: KeyView) {
+    private fun bindKeyDecorations(key: KeyView) {
         key.onWaterRippleRequest = if (keyboardWaterRippleView != null) spreadRippleRequest else null
+        // 按键特效与落字特效和水波纹互不影响：水波纹开关关掉时打字特效照常工作。
+        key.onKeyEffectRequest = keyEffectRequest
+    }
+
+    /**
+     * 用户在设置里填写的 ARGB 十六进制光效色。
+     *
+     * 留空时返回一个随机生成的颜色（见 [randomEffectColor]），格式非法时回退主题色。
+     */
+    private fun effectCustomColor(): Int? {
+        val effectPrefs = ThemeManager.prefs
+        if (!effectPrefs.keyEffectCustomColorEnabled.getValue()) return null
+        val text = effectPrefs.keyEffectCustomColor.getValue().trim()
+        if (text.isEmpty()) return randomEffectColor()
+        return try {
+            Color.parseColor(text)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    /**
+     * 稍低饱和度 + 高亮度 + 随机色相：得到明亮活泼但不刺眼的颜色。
+     *
+     * 饱和度固定 0.55、明度固定 1.0，只有色相随机，**每次调用都换色**，
+     * 因此每次按键触发特效时的光效颜色都不同。
+     */
+    private fun randomEffectColor(): Int =
+        Color.HSVToColor(floatArrayOf(kotlin.random.Random.nextFloat() * 360f, 0.55f, 1f))
+
+    /**
+     * 从偏好刷新特效层状态。
+     *
+     * 必须在每次触发特效前调用：键盘实例是缓存复用的，设置页改开关不会重建键盘，
+     * 只有实时读取才能让「刚打开的开关」立刻生效。
+     */
+    private fun refreshEffectPrefs() {
+        val effectView = keyEffectView ?: return
+        val effectPrefs = ThemeManager.prefs
+        // 按键特效总开关关闭时，样式一律视为关闭，避免只关开关却仍有粒子冒出。
+        effectView.style = if (effectPrefs.keyEffectEnabled.getValue()) {
+            effectPrefs.keyEffectStyle.getValue()
+        } else {
+            KeyEffectStyle.OFF
+        }
+        effectView.landedEnabled = effectPrefs.landedEffectEnabled.getValue()
+        effectView.landedDirection = effectPrefs.landedEffectDirection.getValue()
+        effectView.landedSizeFactor = effectPrefs.landedEffectSize.getValue() / 100f
+        effectView.landedSpeedFactor = effectPrefs.landedEffectSpeed.getValue() / 100f
+        // 三类字符是否参与落字特效
+        effectView.landedAllowHan = effectPrefs.landedAllowHan.getValue()
+        effectView.landedAllowAlpha = effectPrefs.landedAllowAlpha.getValue()
+        effectView.landedAllowSymbol = effectPrefs.landedAllowSymbol.getValue()
+
+        effectView.setSpeed(effectPrefs.keyEffectSpeed.getValue() / 100f)
+        effectView.setDensity(effectPrefs.keyEffectDensity.getValue() / 100f)
+        val customEffectColor = effectCustomColor()
+        effectView.accentColor = (customEffectColor ?: theme.accentKeyBackgroundColor).let {
+            Color.argb(255, Color.red(it), Color.green(it), Color.blue(it))
+        }
+    }
+
+    /**
+     * 触发一次按键特效，中心取按键中心。
+     *
+     * 坐标换算与 [requestKeyRipple] 完全一致（窗口坐标相减），因此带辅助栏、分体、
+     * 横屏留白等各种布局都不需要额外特例。
+     */
+    private fun requestKeyEffect(view: View) {
+        refreshEffectPrefs()
+        val effectView = keyEffectView ?: return
+        val cx: Float
+        val cy: Float
+        if (view.isAttachedToWindow && effectView.isAttachedToWindow) {
+            view.getLocationInWindow(keyRippleLocation)
+            effectView.getLocationInWindow(keyRippleOriginLocation)
+            cx = (keyRippleLocation[0] - keyRippleOriginLocation[0]).toFloat()
+            cy = (keyRippleLocation[1] - keyRippleOriginLocation[1]).toFloat()
+        } else {
+            // 尚未 attach（预览键盘首帧）时窗口坐标不可用，退回沿父链累加到特效层。
+            var x = 0f
+            var y = 0f
+            var node: View? = view
+            while (node != null && node !== effectView) {
+                x += node.x
+                y += node.y
+                node = node.parent as? View
+            }
+            cx = x
+            cy = y
+        }
+        effectView.onKeyHit(
+            cx + view.width * 0.5f,
+            cy + view.height * 0.5f,
+            view.width.toFloat(),
+            view.height.toFloat()
+        )
     }
 
     private fun waterRippleRadiusPx(view: View): Float {
@@ -2550,7 +2681,7 @@ abstract class BaseKeyboard(
         newView.id = oldView.id
         newView.tag = oldView.tag
         // Preserve water ripple request callback on recreated view
-        bindWaterRipple(newView)
+        bindKeyDecorations(newView)
         parent.removeViewAt(index)
         if (copiedLayoutParams != null) {
             parent.addView(newView, index, copiedLayoutParams)
