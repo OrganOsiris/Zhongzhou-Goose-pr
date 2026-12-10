@@ -62,6 +62,7 @@ FakeConfigNodePtr fakeConfigNode(FakeConfigNode::Type type, const std::string& s
 
 struct Fake {
     bool maintenance = false, exists = true, hasSchema = true, failDeploy = false, failLaunch = false, noLearning = false;
+    bool privateMode = false;
     bool ascii = false, fixSchemaListOrder = false;
     bool internalSaveOptionOnNextKey = false, runtimeOptionOnNextKey = false;
     int userConfigOpenFailures = 0;
@@ -281,6 +282,7 @@ RimeApi api() {
     a.destroy_session = [](RimeSessionId) -> Bool { ++f.destroyed; return true; };
     a.set_option = [](RimeSessionId, const char* key, Bool value) {
         if (!std::strcmp(key, "_no_learning")) f.noLearning = value;
+        else if (!std::strcmp(key, "private_mode")) f.privateMode = value;
         else {
             if (!std::strcmp(key, "ascii_mode")) f.ascii = value;
             if (std::any_of(f.inputOptions.begin(), f.inputOptions.end(), [&](const auto& item) { return item.first == key; })) {
@@ -293,6 +295,7 @@ RimeApi api() {
     };
     a.get_option = [](RimeSessionId, const char* key) -> Bool {
         if (!std::strcmp(key, "_no_learning")) return f.noLearning;
+        if (!std::strcmp(key, "private_mode")) return f.privateMode;
         const auto found = f.inputTypeValues.find(key);
         if (found != f.inputTypeValues.end()) return found->second;
         return !std::strcmp(key, "ascii_mode") && f.ascii;
@@ -582,6 +585,30 @@ void testEngineLogLevel() {
     clamped.start("shared", "user", "development", false, 99);
     CHECK(f.setups == 1 && f.logLevel == 3);
     clamped.stop();
+#ifdef DIRECT_RIME_HAS_LOG_HANDLER
+    static RimeLogHandler handler;
+    static void* context;
+    static std::vector<std::pair<RimeLogLevel, std::string>> records;
+    records.clear();
+    f = {}; auto loggedApi = api();
+    Engine logged(&loggedApi, {
+        [](RimeLogHandler next, void* data) { handler = next; context = data; },
+        [](RimeLogLevel level, const char* text) { records.emplace_back(level, text); }});
+    logged.start("shared", "user");
+    CHECK(handler && context);
+    handler(context, RIME_LOG_WARNING, "engine.cc", 1, "ordinary warning");
+    logged.begin(1, "password-editor", true);
+    std::thread worker([] { handler(context, RIME_LOG_ERROR, "plugin.cc", 2, "private fixture"); });
+    worker.join();
+    handler(context, RIME_LOG_FATAL, "plugin.cc", 3, "private fatal fixture");
+    logged.begin(2, "ordinary-editor", false);
+    handler(context, RIME_LOG_INFO, "engine.cc", 4, "resumed");
+    CHECK(records.size() == 3);
+    CHECK(records[0].first == RIME_LOG_WARNING && records[0].second == "ordinary warning");
+    CHECK(records[1].first == RIME_LOG_FATAL && records[1].second == "Fatal engine error during private input");
+    CHECK(records[2].first == RIME_LOG_INFO && records[2].second == "resumed");
+    logged.stop(); CHECK(!handler && !context);
+#endif
 }
 void testMaintenanceAndAbi() {
     f = {}; auto a = api();
@@ -1169,7 +1196,7 @@ void testFrontendWritesOnlySaveableOptions() {
     // Everything else stays a session-local option.
     value = engine.action(1, value.revision, 8, 1, "tone_hint");
     CHECK(f.savedOptions.size() == 1 && f.userConfigWrites == 2);
-    value = engine.action(1, value.revision, 8, 1, "_no_learning");
+    value = engine.action(1, value.revision, 18, 1, "");
     CHECK(f.savedOptions.size() == 1 && f.userConfigWrites == 2);
     // A deployment can change the list; the next toggle reads it again.
     f.saveOptions = {"tone_hint"}; engine.deploy(); value = engine.begin(2, "editor.two");
@@ -1392,8 +1419,8 @@ void testSessionReuseAndEditorIsolation() {
     engine.end(2); CHECK(engine.key(3, 'n', 0, false).gate == Ready);
     CHECK(engine.sessionStats() == std::vector<int64_t>({1, 2, 1}));
     // Sensitive boundaries reconstruct Lua components as well as native input.
-    CHECK(engine.begin(4, "editor.one", true).gate == Ready && f.noLearning && f.created == 2);
-    CHECK(engine.begin(5, "editor.one", false).gate == Ready && !f.noLearning && f.created == 3);
+    CHECK(engine.begin(4, "editor.one", true).gate == Ready && f.noLearning && f.privateMode && f.created == 2);
+    CHECK(engine.begin(5, "editor.one", false).gate == Ready && !f.noLearning && !f.privateMode && f.created == 3);
     // Cross-app and anonymous callers get a fresh native session.
     CHECK(engine.begin(6, "editor.two").gate == Ready && f.created == 4 && f.destroyed == 3);
     CHECK(engine.begin(7, "").gate == Ready && f.created == 5);
@@ -1441,10 +1468,17 @@ void testNoLearningMutationTaintsSessionReuse() {
     auto value = engine.begin(1, "editor.one", false, true);
     CHECK(value.gate == Ready && f.created == 1);
     // Input-type flags can change within one generation without creating a new editor binding.
-    value = engine.action(1, value.revision, 8, 1, "_no_learning");
-    CHECK(value.gate == Ready && f.noLearning);
-    value = engine.action(1, value.revision, 8, 0, "_no_learning");
-    CHECK(value.gate == Ready && !f.noLearning);
+    value = engine.action(1, value.revision, 18, 1, "");
+    CHECK(value.gate == Ready && f.noLearning && f.privateMode);
+    value = engine.action(1, value.revision, 8, 0, "private_mode");
+    CHECK(f.privateMode); // A schema menu cannot override the editor's privacy policy.
+    a.select_schema = [](RimeSessionId, const char*) -> Bool { f.privateMode = f.noLearning = false; return true; };
+    value = engine.action(1, value.revision, 3, 0, "another-schema");
+    CHECK(f.noLearning && f.privateMode);
+    value = engine.key(1, 'x', 0, false);
+    CHECK(!value.preedit.empty());
+    value = engine.action(1, value.revision, 18, 0, "");
+    CHECK(value.gate == Ready && !f.noLearning && !f.privateMode && value.preedit.empty());
     // Restoring the flag does not make runtime used for sensitive input clean again.
     CHECK(engine.begin(2, "editor.one", false, true).gate == Ready);
     CHECK(f.created == 2 && f.destroyed == 1);

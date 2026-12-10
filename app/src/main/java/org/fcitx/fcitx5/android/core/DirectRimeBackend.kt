@@ -254,9 +254,12 @@ class DirectRimeBackend(context: Context) : InputEngine {
                 startupStage("assets") { DataManager.sync() }
                 startupStage("config") { config.load() }
                 startupStage("engine-selection") { engineOperations.configureSelectedEngine() }
-                startupStage("native") { Native.start(shared.absolutePath, config.user.absolutePath, BuildConfig.VERSION_NAME,
-                    fullCheck = engineOperations.newActivation || WanxiangAdvancedFiles.needsDeploymentRepair(config.user),
-                    minLogLevel = DirectRimeEngineLog.minLevel()) }
+                startupStage("native") {
+                    Native.engineLogSink = DirectRimeEngineLog::persist
+                    Native.start(shared.absolutePath, config.user.absolutePath, BuildConfig.VERSION_NAME,
+                        fullCheck = engineOperations.newActivation || WanxiangAdvancedFiles.needsDeploymentRepair(config.user),
+                        minLogLevel = DirectRimeEngineLog.minLevel())
+                }
                 started = true
                 startupError = ""
                 refreshSchemas()
@@ -773,7 +776,7 @@ class DirectRimeBackend(context: Context) : InputEngine {
         val noLearning = directBootMode || flags.flags and CapabilityFlag.PasswordOrSensitive.flag != 0UL
         if (noLearning) assetPrewarmer.invalidate()
         if (snapshot?.ready == true && appliedNoLearning != noLearning) {
-            if (act(8, if (noLearning) 1 else 0, "_no_learning")?.ready == true) appliedNoLearning = noLearning
+            if (act(18, if (noLearning) 1 else 0)?.ready == true) appliedNoLearning = noLearning
         }
     } }
     override suspend fun statusArea() = statusAreaActionsCached

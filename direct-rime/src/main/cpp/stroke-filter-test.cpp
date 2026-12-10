@@ -498,9 +498,9 @@ void testStrokeSessionBoundaries() {
     STROKE_CHECK(value.strokeSequence.empty() && !value.strokeAvailable && value.strokeEpoch > epoch);
 
     value = append(engine, compose(engine, 5)); epoch = value.strokeEpoch;
-    value = engine.action(5, value.revision, 8, 1, "_no_learning");
+    value = engine.action(5, value.revision, 18, 1, "");
     STROKE_CHECK(value.strokeSequence.empty() && value.strokeEpoch > epoch && sf.noLearning);
-    value = engine.action(5, value.revision, 8, 0, "_no_learning");
+    value = engine.action(5, value.revision, 18, 0, "");
     value = append(engine, compose(engine, 5)); epoch = value.strokeEpoch;
     value = engine.begin(6, "editor.five", false, true);
     STROKE_CHECK(sf.created == 4 && sf.destroyed == 3 && !sf.noLearning);
