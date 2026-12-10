@@ -737,20 +737,20 @@ abstract class KeyView(
             MotionEvent.ACTION_DOWN -> if (isEnabled && !statisticsTouchActive) {
                 statisticsTouchActive = true
                 onStatisticsPress?.invoke(this)
+                onKeyEffectRequest?.invoke(this)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> statisticsTouchActive = false
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, event.x, event.y)
-            if (isEnabled) onKeyEffectRequest?.invoke(this)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && rippleMode == KeyRippleMode.Spread) {
+            onWaterRippleRequest?.invoke(this, event.x, event.y)
         }
         return super.onTouchEvent(event)
     }
 
     override fun onConfirmedOverlappingTap(x: Float, y: Float) {
+        if (isEnabled) onKeyEffectRequest?.invoke(this)
         onStatisticsPress?.invoke(this)
         if (rippleMode == KeyRippleMode.Spread) onWaterRippleRequest?.invoke(this, x, y)
-        if (isEnabled) onKeyEffectRequest?.invoke(this)
         super.onConfirmedOverlappingTap(x, y)
     }
 

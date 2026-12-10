@@ -53,6 +53,28 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val keyRippleMode = enumList(R.string.key_ripple_mode, "key_ripple_mode", KeyRippleMode.None)
 
+    init {
+        val legacyKey = "key_ripple_effect"
+        if (sharedPreferences.contains(legacyKey)) {
+            sharedPreferences.edit {
+                if (!sharedPreferences.contains(keyRippleMode.key)) {
+                    val enabled = try {
+                        sharedPreferences.getBoolean(legacyKey, false)
+                    } catch (_: ClassCastException) {
+                        false
+                    }
+                    putString(keyRippleMode.key, if (enabled) KeyRippleMode.Spread.name else KeyRippleMode.None.name)
+                }
+                remove(legacyKey)
+            }
+        }
+    }
+
+    val wideKeyFaceIcons = switch(
+        R.string.wide_key_face_icons, "wide_key_face_icons", false,
+        summary = R.string.wide_key_face_icons_summary
+    )
+
     // 「指尖生花」按键特效：默认关闭，避免改变原有的按键观感。
     val keyEffectEnabled = switch(R.string.key_effect_enable, "key_effect_enabled", false)
 
@@ -147,28 +169,6 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val landedAllowSymbol = switch(
         R.string.landed_allow_symbol, "landed_allow_symbol", true,
         enableUiOn = { landedEffectEnabled.getValue() }
-    )
-
-    init {
-        val legacyKey = "key_ripple_effect"
-        if (sharedPreferences.contains(legacyKey)) {
-            sharedPreferences.edit {
-                if (!sharedPreferences.contains(keyRippleMode.key)) {
-                    val enabled = try {
-                        sharedPreferences.getBoolean(legacyKey, false)
-                    } catch (_: ClassCastException) {
-                        false
-                    }
-                    putString(keyRippleMode.key, if (enabled) KeyRippleMode.Spread.name else KeyRippleMode.None.name)
-                }
-                remove(legacyKey)
-            }
-        }
-    }
-
-    val wideKeyFaceIcons = switch(
-        R.string.wide_key_face_icons, "wide_key_face_icons", false,
-        summary = R.string.wide_key_face_icons_summary
     )
 
     val moveMainTextForAltLabel = switch(
