@@ -4,8 +4,11 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import android.graphics.Color
 import android.graphics.Rect
+import android.widget.ScrollView
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.doOnNextLayout
 import androidx.core.widget.NestedScrollView
 import androidx.preference.Preference
@@ -19,6 +22,7 @@ import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceFragment
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import java.util.Locale
 
 class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
 
@@ -28,6 +32,7 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
     private var fixedModePreference: Preference? = null
     private var lightModePreference: Preference? = null
     private var darkModePreference: Preference? = null
+    private var effectColorDialog: AlertDialog? = null
 
     override fun populatePreferenceScreen(screen: PreferenceScreen) {
         val context = screen.context
@@ -136,12 +141,24 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
         fixedModePreference = fixedMode
         checkNotNull(switchPreference.parent).addPreference(fixedMode)
 
+        val effectColor = checkNotNull(screen.findPreference<Preference>(prefs.keyEffectCustomColor.key))
+        refreshEffectColor(effectColor)
+        effectColor.setOnPreferenceClickListener {
+            showEffectColorPicker(effectColor)
+            true
+        }
         refreshDayNightUi()
     }
 
     override fun onResume() {
         super.onResume()
         refreshDayNightUi()
+    }
+
+    override fun onDestroyView() {
+        effectColorDialog?.dismiss()
+        effectColorDialog = null
+        super.onDestroyView()
     }
 
     override fun scrollToPreference(preference: Preference) {
@@ -162,6 +179,48 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
             }
         }
     }
+
+    private fun refreshEffectColor(preference: Preference) {
+        val stored = prefs.keyEffectCustomColor.getValue().trim()
+        val selected = parseEffectColor(stored)
+        preference.summary = when {
+            stored.isEmpty() -> getString(R.string.key_effect_color_random)
+            selected != null -> formatEffectColor(selected)
+            else -> getString(R.string.key_effect_color_theme)
+        }
+    }
+
+    private fun showEffectColorPicker(preference: Preference) {
+        val builder = MaterialAlertDialogBuilder(preference.context)
+        val savedColor = parseEffectColor(prefs.keyEffectCustomColor.getValue().trim())
+        val picker = EffectColorPickerView(
+            builder.context,
+            savedColor ?: ThemeManager.activeTheme.accentKeyBackgroundColor,
+        )
+        fun saveColor(value: String) {
+            prefs.keyEffectCustomColor.setValue(value)
+            refreshEffectColor(preference)
+        }
+        effectColorDialog = builder
+            .setTitle(R.string.key_effect_custom_color)
+            .setView(ScrollView(builder.context).apply { addView(picker) })
+            .setNeutralButton(R.string.key_effect_color_random) { _, _ -> saveColor("") }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.save) { _, _ -> saveColor(formatEffectColor(picker.color)) }
+            .setOnDismissListener { effectColorDialog = null }
+            .show()
+    }
+
+    private fun parseEffectColor(value: String): Int? {
+        if (value.isEmpty()) return null
+        return try {
+            Color.parseColor(value)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun formatEffectColor(color: Int) = String.format(Locale.ROOT, "#%08X", color)
 
     private fun refreshDayNightUi() {
         val followsSystem = prefs.followSystemDayNightTheme.getValue()

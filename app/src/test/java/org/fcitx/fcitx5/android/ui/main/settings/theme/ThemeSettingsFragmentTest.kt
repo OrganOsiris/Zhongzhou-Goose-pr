@@ -1,15 +1,21 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.ui.main.settings.theme
 
+import android.content.DialogInterface
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.allViews
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.ViewModelProvider
 import androidx.preference.Preference
@@ -23,6 +29,7 @@ import org.fcitx.fcitx5.android.ui.main.MainViewModel
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,6 +39,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -46,8 +54,14 @@ class ThemeSettingsFragmentTest {
     fun rememberSettings() {
         val prefs = ThemeManager.prefs
         val followsSystem = prefs.followSystemDayNightTheme.getValue()
+        val keyEffectsEnabled = prefs.keyEffectEnabled.getValue()
+        val customColorEnabled = prefs.keyEffectCustomColorEnabled.getValue()
+        val customColor = prefs.keyEffectCustomColor.getValue()
         restorePreferences = {
             prefs.followSystemDayNightTheme.setValue(followsSystem)
+            prefs.keyEffectEnabled.setValue(keyEffectsEnabled)
+            prefs.keyEffectCustomColorEnabled.setValue(customColorEnabled)
+            prefs.keyEffectCustomColor.setValue(customColor)
         }
     }
 
@@ -140,6 +154,71 @@ class ThemeSettingsFragmentTest {
             assertTrue("Row $bounds starts above the viewport", bounds.top >= viewport.scrollY)
             assertTrue("Row $bounds extends below the viewport of height ${viewport.height} at ${viewport.scrollY}",
                 bounds.bottom <= viewport.scrollY + viewport.height)
+        }
+    }
+
+    @Test
+    fun colorPickerPreviewsAlphaAndSavesOnlyOnConfirmation() {
+        val prefs = ThemeManager.prefs
+        prefs.keyEffectEnabled.setValue(false)
+        prefs.keyEffectCustomColorEnabled.setValue(true)
+        prefs.keyEffectCustomColor.setValue("#80336699")
+        Robolectric.buildActivity(HostActivity::class.java).setup().use { controller ->
+            val fragment = controller.get().attachSettings()
+            val toggle = fragment.findPreference<Preference>(prefs.keyEffectCustomColorEnabled.key)!!
+            val preference = fragment.findPreference<Preference>(prefs.keyEffectCustomColor.key)!!
+            assertFalse(toggle.isEnabled)
+            assertFalse(preference.isEnabled)
+            prefs.keyEffectEnabled.setValue(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(toggle.isEnabled)
+            assertTrue(preference.isEnabled)
+            prefs.keyEffectCustomColorEnabled.setValue(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(preference.isEnabled)
+            prefs.keyEffectCustomColorEnabled.setValue(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(preference.isEnabled)
+
+            fun editColor(): AlertDialog {
+                preference.performClick()
+                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+                val views = dialog.window!!.decorView.allViews.toList()
+                assertFalse(views.any { it is EditText })
+                val picker = views.filterIsInstance<EffectColorPickerView>().single()
+                val preview = views.filterIsInstance<AlphaPreviewSlider>().single()
+                assertEquals(0x80336699.toInt(), picker.color)
+                preview.layout(0, 0, 200, 48)
+                val touch = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 50f, 24f, 0)
+                preview.dispatchTouchEvent(touch)
+                touch.recycle()
+                assertEquals(63, Color.alpha(picker.color))
+                assertEquals("#80336699", prefs.keyEffectCustomColor.getValue())
+                return dialog
+            }
+
+            editColor().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("#80336699", prefs.keyEffectCustomColor.getValue())
+
+            editColor().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("#3F336699", prefs.keyEffectCustomColor.getValue())
+
+            prefs.keyEffectEnabled.setValue(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(toggle.isEnabled)
+            assertFalse(preference.isEnabled)
+            assertTrue(prefs.keyEffectCustomColorEnabled.getValue())
+            assertEquals("#3F336699", prefs.keyEffectCustomColor.getValue())
+            prefs.keyEffectEnabled.setValue(true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            preference.performClick()
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("", prefs.keyEffectCustomColor.getValue())
         }
     }
 }

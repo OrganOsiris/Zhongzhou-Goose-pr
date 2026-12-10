@@ -5,15 +5,18 @@
 
 package org.fcitx.fcitx5.android.data.theme
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import androidx.preference.Preference
 import org.fcitx.fcitx5.android.BuildConfig
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceCategory
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceEnum
+import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceUi
 import org.fcitx.fcitx5.android.input.keyboard.KeyEffectStyle
 import org.fcitx.fcitx5.android.input.keyboard.LandedDirection
 
@@ -158,17 +161,29 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val keyEffectCustomColorEnabled = switch(
         R.string.key_effect_custom_color_enabled,
         "key_effect_custom_color_enabled",
-        false
+        false,
+        enableUiOn = { keyEffectEnabled.getValue() }
     )
 
-    val keyEffectCustomColor = string(
-        R.string.key_effect_custom_color,
+    val keyEffectCustomColor = ManagedPreference.PString(
+        sharedPreferences,
         "key_effect_custom_color",
-        // 默认留空：每次触发时随机挑一个稍低饱和、高亮度的色相。
-        "",
-        summary = R.string.key_effect_custom_color_summary,
-        enableUiOn = { keyEffectCustomColorEnabled.getValue() }
-    )
+        "", // 启用自定义颜色时，空值表示每次触发随机取色。
+    ).also { preference ->
+        preference.register()
+        object : ManagedPreferenceUi<Preference>(
+            preference.key,
+            enableUiOn = { keyEffectEnabled.getValue() && keyEffectCustomColorEnabled.getValue() },
+        ) {
+            override fun createUi(context: Context) = Preference(context).apply {
+                key = preference.key
+                isPersistent = false
+                isIconSpaceReserved = false
+                isSingleLineTitle = false
+                setTitle(R.string.key_effect_custom_color)
+            }
+        }.registerUi()
+    }
 
     // 「落字」上屏特效：文字上屏时逐字飘散，默认关闭。
     val landedEffectEnabled = switch(R.string.landed_effect_enable, "landed_effect_enabled", false)
