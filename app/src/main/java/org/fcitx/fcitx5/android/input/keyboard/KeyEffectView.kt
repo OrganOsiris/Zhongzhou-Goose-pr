@@ -58,12 +58,11 @@ private class HitBatch(
     val style: KeyEffectStyle,
     val bornAt: Long,
     val durationMs: Long,
-    /** 星轨的起点（上一次按键中心），其他样式不用 */
-    val originX: Float = 0f,
-    val originY: Float = 0f,
-    /** 星轨的上一段起点（上上次按键中心），用于把折线拐角抹成平滑曲线 */
-    prevX: Float = 0f,
-    prevY: Float = 0f,
+    /** 最新轨迹段的终点与起点，用于拼接下一段。 */
+    var lastX: Float = 0f,
+    var lastY: Float = 0f,
+    var trailPrevX: Float = 0f,
+    var trailPrevY: Float = 0f,
     /** 一次普通按键的宽度，作为拖尾长度与行进速度的标尺（4 个键宽） */
     var keyUnit: Float = 0f
 ) {
@@ -84,12 +83,6 @@ private class HitBatch(
 
     /** trail 上一帧时刻，用于计算行进增量 */
     var lastMoveAt = bornAt
-
-    /** trail 最近两个落点：lastX 是最新落点（链尾），prevX 是它的前一个落点 */
-    var lastX = originX
-    var lastY = originY
-    var trailPrevX = prevX
-    var trailPrevY = prevY
 
     /**
      * 每段轨迹的「计划行进」参数：segPlanStart[i] 是第 i 段计划出发时刻
@@ -272,7 +265,7 @@ class KeyEffectView @JvmOverloads constructor(
 
     private val batches = ArrayDeque<HitBatch>()
     private val landedBatches = ArrayDeque<LandedBatch>()
-    private var frameScheduled = false
+    private var scheduledFrameAt = NO_FRAME
     private var speedFactor = 1.0f
     private var density = 1.0f
 
@@ -321,7 +314,7 @@ class KeyEffectView @JvmOverloads constructor(
      * 按键触发入口。坐标是相对本 View 的按键中心点。
      */
     fun onKeyHit(centerX: Float, centerY: Float, keyWidth: Float, keyHeight: Float) {
-        if (style == KeyEffectStyle.OFF) return
+        if (style == KeyEffectStyle.OFF || Color.alpha(accentColor) == 0) return
         val effective = if (style == KeyEffectStyle.RANDOM) {
             KeyEffectStyle.randomDrawable()
         } else {
@@ -335,13 +328,30 @@ class KeyEffectView @JvmOverloads constructor(
             // 追加到现有批次上（龙头沿链继续追），淡出中也会被拉回来继续飞；
             // 完全没有活跃批次（首次按键或上一条已淡出）才新建。
             val existing = batches.lastOrNull { it.style == effective && it.chain != null }
+            if (lastHitX.isNaN()) {
+                recordHitPoint(centerX, centerY)
+                return
+            }
+            val dx = centerX - (existing?.lastX ?: lastHitX)
+            val dy = centerY - (existing?.lastY ?: lastHitY)
+            if (dx * dx + dy * dy < MIN_TRAIL_LENGTH * MIN_TRAIL_LENGTH) {
+                if (existing != null && existing.reachEndAt >= 0) {
+                    val wasFading = existing.fadeStartAt >= 0
+                    existing.reachEndAt = now
+                    existing.fadeStartAt = -1L
+                    existing.expireAt = Long.MAX_VALUE
+                    if (wasFading) scheduleFrame()
+                }
+                return
+            }
             if (existing != null) {
                 appendTrailSegment(existing, centerX, centerY, keyWidth, keyHeight, now)
+                scheduleFrame()
             } else {
                 startTrailBatch(effective, centerX, centerY, keyWidth, keyHeight, now)
+                scheduleFrame(now + TRAIL_START_DELAY_MS)
             }
             recordHitPoint(centerX, centerY)
-            scheduleFrame()
             return
         }
 
@@ -384,16 +394,15 @@ class KeyEffectView @JvmOverloads constructor(
         val life = (METEOR_LIFE_MS / speedFactor).toLong()
         val particles = buildParticles(effective, centerX, centerY, keyWidth, keyHeight, now, life)
         if (particles.isEmpty()) return
-        // 第一次按键没有上一落点，起点就用自身，画不出轨迹
-        val originX = if (lastHitX.isNaN()) centerX else lastHitX
-        val originY = if (lastHitY.isNaN()) centerY else lastHitY
+        val originX = lastHitX
+        val originY = lastHitY
         val prevX = if (prevHitX.isNaN()) originX else prevHitX
         val prevY = if (prevHitY.isNaN()) originY else prevHitY
         val keyUnit = trailKeyUnit(keyWidth, keyHeight)
         val seg = buildMeteorCurve(prevX, prevY, originX, originY, centerX, centerY)
         val batch = HitBatch(
             particles, effective, now, life,
-            originX, originY, originX, originY, keyUnit
+            centerX, centerY, originX, originY, keyUnit
         ).apply {
             chain = TrailChain().also { it.append(seg) }
             expireAt = Long.MAX_VALUE   // trail 的移除时刻由淡出进度决定
@@ -436,6 +445,7 @@ class KeyEffectView @JvmOverloads constructor(
             batch.segPlanDur.subList(0, discarded).clear()
             batch.headDist = (batch.headDist - offset).coerceAtLeast(0f)
         }
+        if (batch.reachEndAt >= 0) batch.lastMoveAt = now
         batch.reachEndAt = -1L
         batch.fadeStartAt = -1L
         batch.expireAt = Long.MAX_VALUE
@@ -500,7 +510,7 @@ class KeyEffectView @JvmOverloads constructor(
 
     /** Generate a bounded sample of glyphs from an accepted editor commit. */
     fun onCommitText(text: String) {
-        if (width <= 0 || height <= 0) return
+        if (width <= 0 || height <= 0 || Color.alpha(accentColor) == 0) return
         val glyphs = landedGlyphs(text)
         if (glyphs.isEmpty()) return
         val now = SystemClock.uptimeMillis()
@@ -649,38 +659,35 @@ class KeyEffectView @JvmOverloads constructor(
         }
     }
 
-    private fun scheduleFrame() {
-        if (frameScheduled || !isAttachedToWindow) return
-        visibility = VISIBLE
-        frameScheduled = true
-        Choreographer.getInstance().postFrameCallback(this)
+    private fun scheduleFrame(at: Long = NEXT_VSYNC) {
+        if (!isAttachedToWindow || at >= scheduledFrameAt) return
+        val clock = Choreographer.getInstance()
+        if (scheduledFrameAt != NO_FRAME) clock.removeFrameCallback(this)
+        scheduledFrameAt = at
+        if (at == NEXT_VSYNC) clock.postFrameCallback(this)
+        else clock.postFrameCallbackDelayed(this, (at - SystemClock.uptimeMillis()).coerceAtLeast(0L))
     }
 
     override fun doFrame(frameTimeNanos: Long) {
-        frameScheduled = false
+        scheduledFrameAt = NO_FRAME
         val now = SystemClock.uptimeMillis()
-        var alive = false
+        var nextFrame = NO_FRAME
         val iter = batches.iterator()
         while (iter.hasNext()) {
             val batch = iter.next()
-            if (batch.chain != null) {
-                // trail 批次：推进龙头行进，淡出结束后才移除
-                advanceTrail(batch, now)
-                if (now >= batch.expireAt) iter.remove() else alive = true
-            } else if (now - batch.bornAt >= batch.durationMs) {
-                iter.remove()
-            } else {
-                alive = true
-            }
+            val chain = batch.chain
+            val next = if (chain == null) NEXT_VSYNC else advanceTrail(batch, chain, now)
+            if (now >= batch.expireAt) iter.remove() else nextFrame = minOf(nextFrame, next)
         }
         val landedIter = landedBatches.iterator()
         while (landedIter.hasNext()) {
             val batch = landedIter.next()
-            if (now - batch.bornAt >= batch.durationMs) landedIter.remove() else alive = true
+            if (now - batch.bornAt >= batch.durationMs) landedIter.remove() else nextFrame = NEXT_VSYNC
         }
-        if (alive) {
+        if (nextFrame != NO_FRAME) {
+            visibility = VISIBLE
             invalidate()
-            scheduleFrame()
+            scheduleFrame(nextFrame)
         } else {
             visibility = INVISIBLE
         }
@@ -694,27 +701,30 @@ class KeyEffectView @JvmOverloads constructor(
      * 既不瞬移也不会永远追不上。到达链尾（最新落点）后原地等待 [TRAIL_IDLE_MS]，
      * 期间落新键会继续追（见 appendTrailSegment），等满仍无新落点才开始淡出。
      */
-    private fun advanceTrail(batch: HitBatch, now: Long) {
-        val chain = batch.chain ?: return
+    private fun advanceTrail(batch: HitBatch, chain: TrailChain, now: Long): Long {
         // 帧间隔上限 100ms：长时间掉帧（切后台等）不让龙头瞬移
         val dt = (now - batch.lastMoveAt).coerceAtMost(100L)
         batch.lastMoveAt = now
-        if (batch.fadeStartAt >= 0) return          // 已在淡出，位置冻结
-        if (batch.headDist >= chain.length - 0.5f) {
-            // 已在链尾：等待新落点，超时淡出
-            if (batch.reachEndAt < 0) batch.reachEndAt = now
-            if (now - batch.reachEndAt >= TRAIL_IDLE_MS) {
-                batch.fadeStartAt = now
-                batch.expireAt = now + TRAIL_FADE_MS
+        if (batch.fadeStartAt >= 0) return NEXT_VSYNC
+        if (batch.reachEndAt < 0) {
+            val last = batch.segPlanStart.lastIndex
+            val start = batch.segPlanStart[last]
+            if (now < start && batch.headDist >= chain.startAt(last)) return start
+            val plan = trailPlanDist(batch, now)
+            val gap = plan - batch.headDist
+            if (gap > 0f) {
+                val step = maxOf(gap * dt / TRAIL_CATCH_UP_MS, batch.keyUnit / 1000f * dt)
+                batch.headDist = (batch.headDist + step).coerceAtMost(plan)
             }
-            return
+            if (batch.headDist < chain.length - 0.5f) return NEXT_VSYNC
+            batch.headDist = chain.length
+            batch.reachEndAt = now
         }
-        val plan = trailPlanDist(batch, now)
-        if (plan <= batch.headDist) return
-        // 追赶计划位置：差距在 TRAIL_CATCH_UP_MS 内收敛，并保底一个段内行进速度
-        val gap = plan - batch.headDist
-        val step = maxOf(gap * dt / TRAIL_CATCH_UP_MS, batch.keyUnit / 1000f * dt)
-        batch.headDist = (batch.headDist + step).coerceAtMost(plan)
+        val fadeAt = batch.reachEndAt + TRAIL_IDLE_MS
+        if (now < fadeAt) return fadeAt
+        batch.fadeStartAt = fadeAt
+        batch.expireAt = fadeAt + TRAIL_FADE_MS
+        return NEXT_VSYNC
     }
 
     /**
@@ -799,20 +809,20 @@ class KeyEffectView @JvmOverloads constructor(
         }
     }
 
-    private fun particlePos(p: Particle, t: Float): Pair<Float, Float> {
-        // 速度随 t 衰减，模拟阻力；无重力，粒子沿初速度方向漂移
-        val ease = 1f - (1f - t) * (1f - t)
-        return p.x + p.vx * ease to p.y + p.vy * ease
-    }
+    private fun particleEase(t: Float): Float = 1f - (1f - t) * (1f - t)
+
+    private fun modulatedAlpha(color: Int, alpha: Int): Int = (Color.alpha(color) * alpha + 127) / 255
 
     private fun colorAlpha(base: Int, alpha: Int): Int =
-        Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))
+        Color.argb(modulatedAlpha(base, alpha), Color.red(base), Color.green(base), Color.blue(base))
 
     private fun drawParticles(canvas: Canvas, batch: HitBatch, t: Float, alpha: Int) {
         paint.style = Paint.Style.FILL
+        val ease = particleEase(t)
+        val a = (alpha * (1f - t * 0.3f)).toInt().coerceIn(0, 255)
         for (p in batch.particles) {
-            val (x, y) = particlePos(p, t)
-            val a = (alpha * (1f - t * 0.3f)).toInt().coerceIn(0, 255)
+            val x = p.x + p.vx * ease
+            val y = p.y + p.vy * ease
             paint.color = colorAlpha(p.color, a)
             val sz = p.size * (1f - t * 0.5f)
             when (batch.style) {
@@ -857,8 +867,10 @@ class KeyEffectView @JvmOverloads constructor(
 
     private fun drawHearts(canvas: Canvas, batch: HitBatch, t: Float, alpha: Int) {
         paint.style = Paint.Style.FILL
+        val ease = particleEase(t)
         for (p in batch.particles) {
-            val (x, y) = particlePos(p, t)
+            val x = p.x + p.vx * ease
+            val y = p.y + p.vy * ease
             paint.color = colorAlpha(p.color, alpha)
             val s = p.size * 0.5f
             // 用两个圆 + 一个三角形拼心形
@@ -875,8 +887,10 @@ class KeyEffectView @JvmOverloads constructor(
 
     private fun drawInk(canvas: Canvas, batch: HitBatch, t: Float, alpha: Int) {
         paint.style = Paint.Style.FILL
+        val ease = particleEase(t)
         for (p in batch.particles) {
-            val (x, y) = particlePos(p, t)
+            val x = p.x + p.vx * ease
+            val y = p.y + p.vy * ease
             paint.color = colorAlpha(p.color, (alpha * 0.45f).toInt().coerceIn(0, 255))
             canvas.drawCircle(x, y, p.size * (0.5f + t), paint)
         }
@@ -890,7 +904,7 @@ class KeyEffectView @JvmOverloads constructor(
     private fun drawMeteor(canvas: Canvas, batch: HitBatch, now: Long) {
         val p = batch.particles.first()
         val chain = batch.chain ?: return
-        if (chain.length < 2f) return
+        if (chain.length < MIN_TRAIL_LENGTH) return
 
         val fade = trailFade(batch, now)
         if (fade <= 0f) return
@@ -919,6 +933,7 @@ class KeyEffectView @JvmOverloads constructor(
         strokePaint.style = Paint.Style.STROKE
         strokePaint.strokeCap = Paint.Cap.ROUND
         strokePaint.strokeWidth = width
+        strokePaint.alpha = 255
         strokePaint.shader = LinearGradient(
             scratchTail[0], scratchTail[1], scratchHead[0], scratchHead[1],
             colorAlpha(color, 0),
@@ -933,7 +948,7 @@ class KeyEffectView @JvmOverloads constructor(
         paint.shader = null
         paint.color = colorAlpha(color, (baseAlpha * 0.3f).toInt().coerceIn(0, 255))
         canvas.drawCircle(scratchHead[0], scratchHead[1], width * 1.35f, paint)
-        paint.color = colorAlpha(Color.WHITE, (baseAlpha * 0.9f).toInt().coerceIn(0, 255))
+        paint.color = colorAlpha(Color.WHITE, modulatedAlpha(color, (baseAlpha * 0.9f).toInt()))
         canvas.drawCircle(scratchHead[0], scratchHead[1], width * 0.45f, paint)
     }
 
@@ -948,7 +963,7 @@ class KeyEffectView @JvmOverloads constructor(
     private fun drawDragonSwim(canvas: Canvas, batch: HitBatch, now: Long) {
         val p = batch.particles.first()
         val chain = batch.chain ?: return
-        if (chain.length < 2f) return
+        if (chain.length < MIN_TRAIL_LENGTH) return
 
         val fade = trailFade(batch, now)
         if (fade <= 0f) return
@@ -970,8 +985,9 @@ class KeyEffectView @JvmOverloads constructor(
         tailDist: Float,
         headDist: Float,
         p: Particle,
-        alpha: Int
+        fadeAlpha: Int
     ) {
+        val alpha = modulatedAlpha(p.color, fadeAlpha)
         val bodyLength = headDist - tailDist
         val steps = (bodyLength / DRAGON_SAMPLE_STEP_PX).toInt().coerceIn(10, MAX_DRAGON_SAMPLES - 1)
         val maxWidth = (p.size * 0.5f).coerceAtLeast(3.5f)
@@ -1011,10 +1027,11 @@ class KeyEffectView @JvmOverloads constructor(
         for (i in 1..steps) dragonDetailPath.lineTo(dragonX[i], dragonY[i])
         strokePaint.strokeCap = Paint.Cap.ROUND
         strokePaint.strokeWidth = maxWidth * 2.6f
+        strokePaint.alpha = 255
         strokePaint.shader = LinearGradient(
             scratchTail[0], scratchTail[1], scratchHead[0], scratchHead[1],
             colorAlpha(p.color, 0),
-            colorAlpha(p.color, (alpha * 0.22f).toInt().coerceIn(0, 255)),
+            colorAlpha(p.color, (fadeAlpha * 0.22f).toInt()),
             Shader.TileMode.CLAMP
         )
         canvas.drawPath(dragonDetailPath, strokePaint)
@@ -1039,6 +1056,7 @@ class KeyEffectView @JvmOverloads constructor(
             )
         }
         dragonBodyPath.close()
+        paint.alpha = 255
         paint.shader = LinearGradient(
             scratchTail[0], scratchTail[1], scratchHead[0], scratchHead[1],
             intArrayOf(
@@ -1210,9 +1228,9 @@ class KeyEffectView @JvmOverloads constructor(
 
     /** Drop all visual state at the editor and window boundaries. */
     fun clear() {
-        if (frameScheduled) {
+        if (scheduledFrameAt != NO_FRAME) {
             Choreographer.getInstance().removeFrameCallback(this)
-            frameScheduled = false
+            scheduledFrameAt = NO_FRAME
         }
         batches.clear()
         landedBatches.clear()
@@ -1229,6 +1247,9 @@ class KeyEffectView @JvmOverloads constructor(
     }
 
     companion object {
+        private const val NEXT_VSYNC = 0L
+        private const val NO_FRAME = Long.MAX_VALUE
+        private const val MIN_TRAIL_LENGTH = 2f
         private const val PI_F = 3.1415927f
         private const val BASE_LIFE_MS = 720L
         private const val MAX_BATCHES = 12
