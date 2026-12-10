@@ -61,6 +61,7 @@ data class ThemeFamily(
 
     companion object {
         private const val RANDOM_THEME_NAME = "随机主题"
+        internal const val DEFAULT_PAIR_NAME = "双模皮肤"
 
         private val LIGHT_SUFFIXES = listOf(
             "·浅色", "・浅色", " 浅色", "-浅色", "_浅色", "浅色",
@@ -78,10 +79,12 @@ data class ThemeFamily(
          * 使 `wechat-light` / `WeChat Dark`、`MaterialLight` / `MaterialDark`、
          * `元书·Write2026·浅色` / `元书·Write2026·深色`、`ios` / `ios 深色` 都能自然合并。
          */
-        internal fun parseBase(theme: Theme): Pair<String, String> {
-            val raw = theme.name.trim()
+        internal fun parseBase(theme: Theme): Pair<String, String> = parseBase(theme.name, theme.isDark)
+
+        private fun parseBase(name: String, isDark: Boolean): Pair<String, String> {
+            val raw = name.trim()
             if (raw == RANDOM_THEME_NAME) return raw to raw.lowercase()
-            val suffixes = if (theme.isDark) DARK_SUFFIXES else LIGHT_SUFFIXES
+            val suffixes = if (isDark) DARK_SUFFIXES else LIGHT_SUFFIXES
             var base = raw
             for (suffix in suffixes) {
                 if (raw.length > suffix.length && raw.endsWith(suffix, ignoreCase = true)) {
@@ -96,6 +99,42 @@ data class ThemeFamily(
 
         private fun normalizeKey(base: String): String =
             base.lowercase().replace(Regex("[\\s\\-_·・]+"), "")
+
+        internal fun validatePairName(name: String): String {
+            val base = ThemeStoragePaths.requireName(name.trim().ifEmpty { DEFAULT_PAIR_NAME })
+            require(base != RANDOM_THEME_NAME && normalizeKey(base).isNotEmpty()) { "Invalid pair name" }
+            pairNames(base)
+            return base
+        }
+
+        internal fun allocatePairNames(
+            name: String,
+            themes: List<Theme>,
+            installedNames: Set<String>,
+        ): Pair<String, String> {
+            val base = validatePairName(name)
+            val knownNames = themes.mapTo(mutableSetOf()) { it.name }
+            val keys = themes.mapTo(mutableSetOf()) { parseBase(it).second }
+            (installedNames - knownNames).forEach {
+                keys.add(parseBase(it, false).second)
+                keys.add(parseBase(it, true).second)
+            }
+            val names = knownNames + installedNames
+            var candidate = base
+            var index = 2
+            while (true) {
+                val (light, dark) = pairNames(candidate)
+                if (normalizeKey(candidate) !in keys && light !in names && dark !in names) return light to dark
+                candidate = "$base (${index++})"
+            }
+        }
+
+        private fun pairNames(base: String): Pair<String, String> {
+            val light = ThemeStoragePaths.requireName("$base·浅色")
+            val dark = ThemeStoragePaths.requireName("$base·深色")
+            require("$light.json".toByteArray(Charsets.UTF_8).size <= 255) { "Pair name is too long" }
+            return light to dark
+        }
 
         /**
          * 将扁平的主题列表按基础名合并为亮/暗统一家族，保持每个家族首次出现的顺序。

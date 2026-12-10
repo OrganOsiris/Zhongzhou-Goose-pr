@@ -104,6 +104,28 @@ class ThemeBundleArchiveTest {
         assertEquals(2, ThemeFamily.group(first.themes + second.themes).size)
     }
 
+    @Test fun pairFailureOnSecondVariantRemovesCopiedDefinitionAndAssets() {
+        val root = File(appContext.getExternalFilesDir(null), "theme").apply { mkdirs() }
+        val crop = File(root, "pair-cropped.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val source = File(root, "pair-source.png").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val background = Theme.Custom.CustomBackground(crop.path, source.path, cropRect = null)
+        val light = ThemePreset.PixelLight.deriveCustomNoBackground("pair original light").copy(backgroundImage = background)
+        val dark = ThemePreset.PixelDark.deriveCustomNoBackground("pair original dark").copy(
+            backgroundImage = background.copy(srcFilePath = File(root, "missing.png").path),
+        )
+        ThemeFilesManager.saveThemeFiles(light)
+        ThemeFilesManager.saveThemeFiles(dark)
+        val before = root.walkTopDown().map { it.relativeTo(root).path }.toSet()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeFilesManager.duplicateThemePair(light, dark, "pair rollback", listOf(light, dark))
+        }
+
+        assertEquals(before, root.walkTopDown().map { it.relativeTo(root).path }.toSet())
+        assertArrayEquals(byteArrayOf(1, 2, 3), crop.readBytes())
+        assertArrayEquals(byteArrayOf(4, 5, 6), source.readBytes())
+    }
+
     @Test fun fontSizeIsConfigurationAndOriginalEditorWritesTheBoundProfile() {
         val imported = ThemeBundleArchive.importBundle(archive(entries(font = true))).getOrThrow()
         val global = UserConfigFiles.fontsetJson()!!.apply { parentFile!!.mkdirs(); writeText("{\"key_main_font_size\":\"12\"}") }

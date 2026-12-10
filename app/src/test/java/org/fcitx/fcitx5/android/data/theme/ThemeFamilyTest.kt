@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.data.theme
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,5 +28,27 @@ class ThemeFamilyTest {
 
         assertEquals(2, families.size)
         assertEquals(setOf(first.name, second.name), families.flatMap { it.deletableThemes }.map { it.name }.toSet())
+    }
+
+    @Test
+    fun pairAllocatesOneBaseAcrossDarkOnlyAndNormalizedDiskConflicts() {
+        val existingDark = ThemePreset.PixelDark.deriveCustomNoBackground("秋水·深色")
+        val (lightName, darkName) = ThemeFamily.allocatePairNames("秋水", listOf(existingDark), setOf("秋水 (2) Dark"))
+        assertEquals("秋水 (3)·浅色" to "秋水 (3)·深色", lightName to darkName)
+
+        val light = ThemePreset.PixelLight.deriveCustomNoBackground(lightName).copy(pairedFrom = "源浅色")
+        val dark = ThemePreset.PixelDark.deriveCustomNoBackground(darkName).copy(pairedFrom = "源深色")
+        val families = ThemeFamily.group(listOf(existingDark, light, dark))
+        assertEquals(existingDark, families.first().dark)
+        assertEquals(light, families.last().light)
+        assertEquals(dark, families.last().dark)
+        assertTrue(families.last().isPairGenerated)
+    }
+
+    @Test
+    fun pairValidationRejectsBadPathsAndUnwritableVariantNames() {
+        for (name in listOf("A/B", "A:B", "随机主题", "字".repeat(100))) {
+            assertThrows(IllegalArgumentException::class.java) { ThemeFamily.validatePairName(name) }
+        }
     }
 }
