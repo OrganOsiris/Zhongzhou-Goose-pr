@@ -19,6 +19,8 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
 
     private lateinit var switchPreference: SwitchPreferenceCompat
     private var fixedModePreference: Preference? = null
+    private var lightModePreference: Preference? = null
+    private var darkModePreference: Preference? = null
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         super.onCreatePreferences(savedInstanceState, rootKey)
@@ -31,6 +33,8 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
         })
         switchPreference = findPreference(followSystemDayNightTheme.key)!!
         switchPreference.summary = getString(R.string.follow_system_day_night_theme_summary)
+        lightModePreference = findPreference(ThemeManager.prefs.lightModeTheme.key)
+        darkModePreference = findPreference(ThemeManager.prefs.darkModeTheme.key)
         switchPreference.setOnPreferenceChangeListener { _, value ->
             ThemeManager.applyFollowSystemChange(value as Boolean)
             view?.post { refreshDayNightUi() }
@@ -71,6 +75,9 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
     private fun refreshDayNightUi() {
         val followsSystem = followSystemDayNightTheme.getValue()
         if (::switchPreference.isInitialized) switchPreference.isChecked = followsSystem
+        // 关闭「跟随系统夜间模式」后，亮/暗两个主题项不再生效，整项收起而不是留灰。
+        lightModePreference?.isVisible = followsSystem
+        darkModePreference?.isVisible = followsSystem
         fixedModePreference?.apply {
             isVisible = !followsSystem
             summary = getString(
