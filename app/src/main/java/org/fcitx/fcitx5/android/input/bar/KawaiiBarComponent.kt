@@ -14,16 +14,12 @@ import android.util.Size
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.Animation
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.TranslateAnimation
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestion
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import android.widget.Toast
-import android.widget.ViewAnimator
 import android.widget.inline.InlineContentView
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
@@ -883,96 +879,28 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private fun switchUiByState(state: KawaiiBarStateMachine.State) {
         val index = state.ordinal
-        if (view.displayedChild == index) return
-        val from = KawaiiBarStateMachine.State.entries.getOrNull(view.displayedChild)
-        if (
-            view.displayedChild == KawaiiBarStateMachine.State.Idle.ordinal &&
-            state == KawaiiBarStateMachine.State.Title
-        ) {
-            // An extended window replaces IdleUi immediately. End its unbounded button
-            // ripples before the title bar is drawn in the same region.
-            idleUi.clearTransientPressState()
-        }
-        val new = view.getChildAt(index)
-        if (new != titleUi.root) {
+        if (pages.displayedChild == index) return
+        val from = KawaiiBarStateMachine.State.entries[pages.displayedChild]
+        if (from == KawaiiBarStateMachine.State.Idle) idleUi.clearTransientPressState()
+        if (state != KawaiiBarStateMachine.State.Title) {
             titleUi.setReturnButtonOnClickListener { }
             titleUi.setTitle("")
             titleUi.removeExtension()
         }
-        applyCandidateBarSwitchAnimation(from, state)
-        view.displayedChild = index
+        val prefs = AppPrefs.getInstance()
+        val slideFrom = when {
+            prefs.advanced.disableAnimation.getValue() || !prefs.keyboard.toolbarCandidateAnimation.getValue() -> 0
+            from == KawaiiBarStateMachine.State.Idle && state == KawaiiBarStateMachine.State.Candidate -> -1
+            from == KawaiiBarStateMachine.State.Candidate && state == KawaiiBarStateMachine.State.Idle -> 1
+            else -> 0
+        }
+        pages.showPage(index, slideFrom)
     }
 
-    /**
-     * 工具栏 ↔ 候选栏切换动画（同图层推挤）。
-     *
-     * 两个页面在同一容器内整栏平移，模拟同一图层互相推挤：
-     * - 展开候选栏：候选栏从顶部滑入占据栏位，同时把工具栏整栏往下推出去——
-     *   看起来是候选栏把工具栏压下去，而不是盖在上面；
-     * - 收起候选栏：工具栏从底部整栏升起，把候选栏往上推出去——
-     *   看起来是工具栏把候选栏顶走。
-     * 展开候选窗（Title）等其它切换保持瞬时，不参与这里。
-     */
-    private fun applyCandidateBarSwitchAnimation(
-        from: KawaiiBarStateMachine.State?,
-        to: KawaiiBarStateMachine.State,
-    ) {
-        view.inAnimation = null
-        view.outAnimation = null
-        // 上一次切换可能还在跑（例如输入法刚弹出就按键），先清掉残留变换，
-        // 否则 Title 等瞬时切换会把平移或透明残留在页面上。
-        for (i in 0 until view.childCount) view.getChildAt(i).clearAnimation()
-        if (AppPrefs.getInstance().advanced.disableAnimation.getValue()) return
-        // 位移量相对自身高度：RELATIVE_TO_SELF 1f = 一整条栏的高度
-        // 候选栏展开：从上方滑入（-1 → 0）
-        val candidateIn = TranslateAnimation(
-            Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0f,
-            Animation.RELATIVE_TO_SELF, -1f, Animation.RELATIVE_TO_SELF, 0f,
-        ).apply {
-            duration = BAR_SWITCH_EXPAND_MS
-            interpolator = DecelerateInterpolator(1.6f)
-        }
-        // 候选栏收起：往上方滑出（0 → -1）
-        val candidateOut = TranslateAnimation(
-            Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0f,
-            Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, -1f,
-        ).apply {
-            duration = BAR_SWITCH_EXPAND_MS
-            interpolator = DecelerateInterpolator(1.4f)
-        }
-        // 工具栏被候选栏往下推走：向下滑出（0 → +1）
-        val idleOut = TranslateAnimation(
-            Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0f,
-            Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 1f,
-        ).apply {
-            duration = BAR_SWITCH_EXPAND_MS
-            interpolator = DecelerateInterpolator(1.6f)
-        }
-        // 工具栏从下方升起顶走候选栏：向上滑入（+1 → 0）
-        val idleIn = TranslateAnimation(
-            Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0f,
-            Animation.RELATIVE_TO_SELF, 1f, Animation.RELATIVE_TO_SELF, 0f,
-        ).apply {
-            duration = BAR_SWITCH_EXPAND_MS
-            interpolator = DecelerateInterpolator(1.4f)
-        }
-        when {
-            from == KawaiiBarStateMachine.State.Idle &&
-                to == KawaiiBarStateMachine.State.Candidate -> {
-                view.inAnimation = candidateIn
-                view.outAnimation = idleOut
-            }
+    override val view: FrameLayout get() = pages
 
-            from == KawaiiBarStateMachine.State.Candidate &&
-                to == KawaiiBarStateMachine.State.Idle -> {
-                view.inAnimation = idleIn
-                view.outAnimation = candidateOut
-            }
-        }
-    }
-
-    override val view by lazy {
-        ViewAnimator(context).apply {
+    private val pages by lazy {
+        KawaiiBarPages(context).apply {
             isFocusable = false
             isFocusableInTouchMode = false
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -980,11 +908,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             add(idleUi.root, lParams(matchParent, matchParent))
             add(candidateUi.root, lParams(matchParent, matchParent))
             add(titleUi.root, lParams(matchParent, matchParent))
-            // 三个页面各自持有按尺寸算好的固定值，构建完成后按当前偏好统一重放一次，
-            // 保证「工具栏大小」在第一次显示时就生效（而不是等设置页动过才生效）。
-            //
-            // 这里**不能**调 [refreshButtonsLayout]：它内部会读 `view`，而 `view` 的 lazy
-            // 初始化此刻还没返回（同一线程可重入），会无限递归。直接操作用 `this`。
+            showPage(KawaiiBarStateMachine.State.Idle.ordinal)
+            // Replay the current toolbar size without re-entering the lazy view initializer.
             applyToolbarScaleToPages()
             requestLayout()
         }
@@ -1227,9 +1152,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
          * 不要再直接把本常量当布局尺寸用——那样「工具栏大小」设置会失效。
          */
         const val HEIGHT = ToolbarMetrics.BASE_HEIGHT_DP
-
-        /** 工具栏 ↔ 候选栏切换动画时长（毫秒）。 */
-        private const val BAR_SWITCH_EXPAND_MS = 200L
 
         /** 「工具栏大小」百分比（80..200）。 */
         fun toolbarHeightPercent(): Int =
