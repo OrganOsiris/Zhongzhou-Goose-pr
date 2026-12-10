@@ -44,12 +44,11 @@ jobs:
       - name: Test native engine safety contract
         run: |
           ./gradlew -PbuildABI=arm64-v8a prepareRimeSdk
-          c++ -std=c++17 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -g \
-            -I native/rime-sdk/librime/arm64-v8a/include \
-            direct-rime/src/main/cpp/engine.cpp direct-rime/src/main/cpp/engine-stroke.cpp \
-            direct-rime/src/main/cpp/stroke-filter.cpp direct-rime/src/main/cpp/engine_test.cpp \
-            direct-rime/src/main/cpp/stroke-filter-test.cpp -o /tmp/engine-test
-          /tmp/engine-test
+          cmake -S direct-rime/src/main/cpp -B "$RUNNER_TEMP/rime-engine-contract" \
+            -DPREBUILT="$PWD/native/rime-sdk" -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-pthread -fsanitize=address,undefined"
+          cmake --build "$RUNNER_TEMP/rime-engine-contract" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/rime-engine-contract" --output-on-failure
           c++ -std=c++17 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -g \
             direct-rime/src/main/cpp/io-trace.cpp direct-rime/src/main/cpp/io-trace-test.cpp \
             -Wl,--wrap=open,--wrap=__open_2,--wrap=read,--wrap=pread,--wrap=write,--wrap=fsync,--wrap=fdatasync,--wrap=stat \

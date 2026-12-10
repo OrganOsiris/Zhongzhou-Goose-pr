@@ -62,7 +62,7 @@ FakeConfigNodePtr fakeConfigNode(FakeConfigNode::Type type, const std::string& s
 
 struct Fake {
     bool maintenance = false, exists = true, hasSchema = true, failDeploy = false, failLaunch = false, noLearning = false;
-    bool privateMode = false;
+    bool privateMode = false, schemaPrivateByDefault = false;
     bool ascii = false, fixSchemaListOrder = false;
     bool internalSaveOptionOnNextKey = false, runtimeOptionOnNextKey = false;
     int userConfigOpenFailures = 0;
@@ -271,6 +271,7 @@ RimeApi api() {
     a.join_maintenance_thread = [] {};
     a.create_session = []() -> RimeSessionId {
         ++f.created; f.preedit.clear(); f.inputTypeValues.clear();
+        f.noLearning = false; f.privateMode = f.schemaPrivateByDefault;
         if (f.inputTypesPresent && !f.inputOptions.empty()) {
             const auto initial = f.resetPresent ? f.resetType :
                 (f.enabledPresent && !f.enabledTypes.empty() ? f.enabledTypes.front() : f.inputOptions.front().first);
@@ -607,6 +608,9 @@ void testEngineLogLevel() {
     CHECK(records[0].first == RIME_LOG_WARNING && records[0].second == "ordinary warning");
     CHECK(records[1].first == RIME_LOG_FATAL && records[1].second == "Fatal engine error during private input");
     CHECK(records[2].first == RIME_LOG_INFO && records[2].second == "resumed");
+    logged.end(2);
+    handler(context, RIME_LOG_ERROR, "engine.cc", 5, "idle error");
+    CHECK(records.size() == 4 && records.back().second == "idle error");
     logged.stop(); CHECK(!handler && !context);
 #endif
 }
@@ -1463,13 +1467,31 @@ void testCrossApplicationSessionReuse() {
     CHECK(engine.begin(7, "editor.two", false, true).gate == Ready && f.created == 4 && !f.noLearning);
     engine.stop();
 }
-void testNoLearningMutationTaintsSessionReuse() {
+void testSchemaPrivacySurvivesOrdinaryEditors() {
+    f = {}; f.schemaPrivateByDefault = true; f.saveOptions = {"private_mode"};
+    auto a = api(); Engine engine(&a); engine.start("shared", "user");
+    auto value = engine.begin(1, "ordinary", false, true);
+    CHECK(value.gate == Ready && f.privateMode);
+    engine.end(1);
+    value = engine.begin(2, "ordinary", false, true);
+    CHECK(f.created == 1 && f.privateMode && f.userConfigWrites == 0);
+    value = engine.action(2, value.revision, 8, 0, "private_mode");
+    CHECK(!f.privateMode && f.savedOptions.count("var/option/private_mode") == 1);
+    CHECK(!f.savedOptions.at("var/option/private_mode") && f.userConfigWrites == 1);
+    f.schemaPrivateByDefault = false;
+    engine.begin(3, "password", true);
+    CHECK(f.privateMode && f.userConfigWrites == 1);
+    engine.begin(4, "ordinary", false);
+    CHECK(!f.privateMode && f.userConfigWrites == 1);
+    engine.stop();
+}
+void testLearningPolicyChangesReplaceNativeSession() {
     f = {}; auto a = api(); Engine engine(&a); engine.start("shared", "user");
     auto value = engine.begin(1, "editor.one", false, true);
     CHECK(value.gate == Ready && f.created == 1);
-    // Input-type flags can change within one generation without creating a new editor binding.
+    // Mask changes keep the editor generation, but replace native history and plugin state.
     value = engine.action(1, value.revision, 18, 1, "");
-    CHECK(value.gate == Ready && f.noLearning && f.privateMode);
+    CHECK(value.gate == Ready && f.noLearning && f.privateMode && f.created == 2 && f.destroyed == 1);
     value = engine.action(1, value.revision, 8, 0, "private_mode");
     CHECK(f.privateMode); // A schema menu cannot override the editor's privacy policy.
     a.select_schema = [](RimeSessionId, const char*) -> Bool { f.privateMode = f.noLearning = false; return true; };
@@ -1479,13 +1501,13 @@ void testNoLearningMutationTaintsSessionReuse() {
     CHECK(!value.preedit.empty());
     value = engine.action(1, value.revision, 18, 0, "");
     CHECK(value.gate == Ready && !f.noLearning && !f.privateMode && value.preedit.empty());
-    // Restoring the flag does not make runtime used for sensitive input clean again.
+    CHECK(f.created == 3 && f.destroyed == 2 && f.clientApp == "editor.one");
+    // The replacement can be reused as an ordinary runtime, including across applications.
     CHECK(engine.begin(2, "editor.one", false, true).gate == Ready);
-    CHECK(f.created == 2 && f.destroyed == 1);
-    // The replacement is untainted and follows the ordinary opted-in reuse path.
+    CHECK(f.created == 3 && f.destroyed == 2);
     CHECK(engine.begin(3, "editor.two", false, true).gate == Ready);
-    CHECK(f.created == 2 && f.destroyed == 1);
-    CHECK(engine.sessionStats() == std::vector<int64_t>({2, 1, 0}));
+    CHECK(f.created == 3 && f.destroyed == 2);
+    CHECK(engine.sessionStats() == std::vector<int64_t>({3, 2, 0}));
     engine.stop();
 }
 void testGeneratedConfigInvalidation() {
@@ -1847,8 +1869,9 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc != 1) { std::cerr << "usage: engine-test [--statistics|--stroke]\n"; return 2; }
+        testSchemaPrivacySurvivesOrdinaryEditors();
         testStrokeContract();
-        testInputContract(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequenceKeys(); testCandidateSequence(); testCandidateDeleteKeys(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testSyncDirectoryIsReadFromRime(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSavedOptionsFlushUserYamlAtomically(); testSavedOptionsFlushFailsClosedForUnaddressableKeys(); testSavedOptionsFlushRetriesAfterWriteFailure(); testDirtyPrimeStillFlushesPendingSaveOption(); testDirtyPrimeFlushFailureKeepsBaselineUnknown(); testInternalSwitcherSaveOptionFlushesUserYaml(); testSessionReuseAndEditorIsolation(); testCrossApplicationSessionReuse(); testNoLearningMutationTaintsSessionReuse(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testEvoPrismResolution(); testInputTypeSelection(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
+        testInputContract(); testEngineLogLevel(); testMaintenanceAndAbi(); testFrontendExtensions(); testCandidateSequenceKeys(); testCandidateSequence(); testCandidateDeleteKeys(); testReadOnlyRefresh(); testOptionalInputStatistics(); testInputStatisticsUnicodeAndPresentationReuse(); testSyncCompletion(); testSyncDirectoryIsReadFromRime(); testPresentationReuse(); testUnicode(); testOptionInvalidation(); testStatusCache(); testCandidateIteratorFailureDoesNotReclosePartialApiState(); testFrontendWritesOnlySaveableOptions(); testAsciiToggleSharesSavedOptionRule(); testSavedOptionsFlushUserYamlAtomically(); testSavedOptionsFlushFailsClosedForUnaddressableKeys(); testSavedOptionsFlushRetriesAfterWriteFailure(); testDirtyPrimeStillFlushesPendingSaveOption(); testDirtyPrimeFlushFailureKeepsBaselineUnknown(); testInternalSwitcherSaveOptionFlushesUserYaml(); testSessionReuseAndEditorIsolation(); testCrossApplicationSessionReuse(); testLearningPolicyChangesReplaceNativeSession(); testGeneratedConfigInvalidation(); testUsableDeploymentWarning(); testEvoPrismResolution(); testInputTypeSelection(); testCurrentSchemaPreference(); std::cout << "engine contract: passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

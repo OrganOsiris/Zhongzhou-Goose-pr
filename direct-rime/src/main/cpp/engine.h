@@ -117,7 +117,7 @@ private:
     void readStatus(Snapshot& snapshot);
     int64_t captureInputStatistics(bool requested) const;
     void clearSession();
-    void applyLearningOptions(bool privateInput);
+    void bindSession(bool noLearning, bool reuse);
     void configureLog(bool enable);
     void initialize(bool fullCheck);
     void acceptUsableDeployment();
@@ -149,8 +149,6 @@ private:
     bool started_ = false, setup_ = false, active_ = false;
     // Current input-type learning policy; it may change within one editor generation.
     std::atomic<bool> sessionNoLearning_{false}; // Also read on librime log callback threads.
-    // One-way privacy taint: once a live editor used no-learning, never reuse that runtime.
-    bool sessionHadNoLearning_ = false;
     enum class SyncResult { Idle, Waiting, Succeeded, Failed };
     std::atomic<SyncResult> syncResult_{SyncResult::Idle};
     std::atomic<bool> deployFailed_{false};
