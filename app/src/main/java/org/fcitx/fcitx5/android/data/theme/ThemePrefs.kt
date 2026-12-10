@@ -51,6 +51,53 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
 
     val keyRippleMode = enumList(R.string.key_ripple_mode, "key_ripple_mode", KeyRippleMode.None)
 
+    // 柔性反馈：按键按下时的果冻形变，默认关闭。
+    val keyJellyEnabled = switch(R.string.key_jelly_enable, "key_jelly_enabled", false)
+
+    val keyJellyScale = int(
+        R.string.key_jelly_scale,
+        "key_jelly_scale",
+        50,
+        10,
+        80,
+        "%",
+        5,
+        enableUiOn = { keyJellyEnabled.getValue() }
+    )
+
+    val keyJellyDuration = int(
+        R.string.key_jelly_duration,
+        "key_jelly_duration",
+        500,
+        100,
+        1000,
+        "ms",
+        50,
+        enableUiOn = { keyJellyEnabled.getValue() }
+    )
+
+    val keyJellyTilt = int(
+        R.string.key_jelly_tilt,
+        "key_jelly_tilt",
+        0,
+        0,
+        90,
+        "°",
+        5,
+        enableUiOn = { keyJellyEnabled.getValue() }
+    )
+
+    val keyJellyBgSquash = int(
+        R.string.key_jelly_bg_squash,
+        "key_jelly_bg_squash",
+        75,
+        0,
+        100,
+        "%",
+        5,
+        enableUiOn = { keyJellyEnabled.getValue() }
+    )
+
     init {
         val legacyKey = "key_ripple_effect"
         if (sharedPreferences.contains(legacyKey)) {

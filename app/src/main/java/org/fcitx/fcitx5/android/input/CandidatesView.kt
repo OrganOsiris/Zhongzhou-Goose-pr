@@ -6,6 +6,7 @@
 package org.fcitx.fcitx5.android.input
 
 import android.annotation.SuppressLint
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Build
 import android.view.View
@@ -24,6 +25,7 @@ import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.candidates.applyFloatingCandidateWindowStyle
+import org.fcitx.fcitx5.android.input.candidates.floating.CandidateJellyEffect
 import org.fcitx.fcitx5.android.input.candidates.floating.CursorFollowingPosition
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesMode
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrientation
@@ -63,6 +65,18 @@ class CandidatesView(
     private val itemPaddingHorizontal by candidatesPrefs.itemPaddingHorizontal
     private val floatingMode by candidatesPrefs.mode
     private val highlightRadius by candidatesPrefs.candidateHighlightRadius
+
+    // 候选窗柔性形变偏好（默认：展开动效开启、位移动效关闭）
+    private val candidateJellyEnabled by candidatesPrefs.candidateJellyEnabled
+    private val candidateJellyMoveEnabled by candidatesPrefs.candidateJellyMoveEnabled
+    private val candidateJellyStrength by candidatesPrefs.candidateJellyStrength
+    private val candidateJellyDuration by candidatesPrefs.candidateJellyDuration
+
+    /** 柔性形变控制器：开关关闭时为 null。 */
+    private var jellyEffect: CandidateJellyEffect? =
+        if (candidateJellyEnabled) {
+            CandidateJellyEffect(this, candidateJellyStrength, candidateJellyDuration.toLong())
+        } else null
 
     private val floatingPosition: FloatingCandidatesPosition?
         get() = candidatesPrefs.windowPosition(floatingMode, isVirtualKeyboardVisible)
@@ -185,6 +199,15 @@ class CandidatesView(
         }
     }
 
+    /**
+     * 柔性形变：包裹完整绘制（含背景），形变期间由效果类临时关闭轮廓裁剪。
+     */
+    override fun draw(canvas: Canvas) {
+        val effect = jellyEffect
+        if (effect == null) super.draw(canvas)
+        else effect.transform(canvas) { super.draw(it) }
+    }
+
     private fun evaluateVisibility(): Boolean {
         // Includes display-only stroke feedback, even with no matching candidates
         // or when the original preedit is shown in the client editor instead.
@@ -204,6 +227,8 @@ class CandidatesView(
             visibility = INVISIBLE
         }
         if (wasVisible != (visibility == VISIBLE)) {
+            // 从隐藏变为显示时做一次展开回弹。
+            if (visibility == VISIBLE && candidateJellyEnabled) jellyEffect?.start()
             onPositionChanged?.invoke()
         }
     }
@@ -279,6 +304,8 @@ class CandidatesView(
         setCursorViewportSize(Int.MAX_VALUE, Int.MAX_VALUE)
         if (clipBounds != null) clipBounds = null
 
+        val oldX = translationX
+        val oldY = translationY
         val (tX, tY) = calculatePositionByCursorAnchor(
             position,
             parentWidth,
@@ -294,6 +321,9 @@ class CandidatesView(
         }
         translationX = tX
         translationY = tY
+        if (candidateJellyMoveEnabled && candidateJellyEnabled) {
+            jellyEffect?.startMove(tX - oldX, tY - oldY)
+        }
         // update touchEventReceiverWindow's position after CandidatesView's
         touchEventReceiverWindow.showAt(tX.roundToInt(), tY.roundToInt(), w, h)
         shouldUpdatePosition = false
@@ -330,8 +360,13 @@ class CandidatesView(
         )
         val x = placement.x.roundToInt()
         val y = placement.y.roundToInt()
+        val oldX = translationX
+        val oldY = translationY
         translationX = (x - left).toFloat()
         translationY = (y - this.top).toFloat()
+        if (candidateJellyMoveEnabled && candidateJellyEnabled) {
+            jellyEffect?.startMove(translationX - oldX, translationY - oldY)
+        }
         // Clamp drawing and touch together while the constrained layout is pending.
         if (placement.width < selfWidth || placement.height < selfHeight) {
             cursorViewportClip.set(0, 0, placement.width, placement.height)
@@ -725,6 +760,7 @@ class CandidatesView(
         viewTreeObserver.removeOnPreDrawListener(preDrawListener)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
         touchEventReceiverWindow.dismiss()
+        jellyEffect?.cancel()
         super.onDetachedFromWindow()
     }
 }
