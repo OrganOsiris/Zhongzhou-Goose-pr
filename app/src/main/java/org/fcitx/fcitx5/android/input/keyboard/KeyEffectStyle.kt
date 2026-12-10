@@ -33,7 +33,8 @@ enum class KeyEffectStyle(
 
     companion object {
         /** 随机时从真正会产生绘制效果的模式里挑，排除 OFF / RANDOM。 */
-        fun randomDrawable(): KeyEffectStyle =
-            entries.filter { it != OFF && it != RANDOM }.random()
+        private val drawableStyles = entries.filter { it != OFF && it != RANDOM }
+
+        fun randomDrawable(): KeyEffectStyle = drawableStyles.random()
     }
 }

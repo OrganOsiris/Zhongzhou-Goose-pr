@@ -566,6 +566,58 @@ object SettingsSearchIndex {
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(
+            R.string.key_effect_enable, P_THEME, listOf("打字特效", "按键特效"),
+            route = SettingsRoute.Theme, preferenceKey = "key_effect_enabled",
+        ),
+        SettingsSearchEntry(
+            R.string.key_effect_style, P_THEME, listOf("打字特效", "按键特效"),
+            route = SettingsRoute.Theme, preferenceKey = "key_effect_style",
+        ),
+        SettingsSearchEntry(
+            R.string.key_effect_speed, P_THEME, listOf("打字特效", "按键特效"),
+            route = SettingsRoute.Theme, preferenceKey = "key_effect_speed",
+        ),
+        SettingsSearchEntry(
+            R.string.key_effect_density, P_THEME, listOf("打字特效", "按键特效"),
+            route = SettingsRoute.Theme, preferenceKey = "key_effect_density",
+        ),
+        SettingsSearchEntry(
+            R.string.key_effect_custom_color_enabled, P_THEME, listOf("打字特效", "按键特效"),
+            route = SettingsRoute.Theme, preferenceKey = "key_effect_custom_color_enabled",
+        ),
+        SettingsSearchEntry(
+            R.string.key_effect_custom_color, P_THEME, listOf("打字特效", "按键特效"),
+            route = SettingsRoute.Theme, preferenceKey = "key_effect_custom_color",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_effect_enable, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_effect_enabled",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_effect_direction, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_effect_direction",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_effect_size, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_effect_size",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_effect_speed, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_effect_speed",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_allow_han, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_allow_han",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_allow_alpha, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_allow_alpha",
+        ),
+        SettingsSearchEntry(
+            R.string.landed_allow_symbol, P_THEME, listOf("落字", "上屏特效"),
+            route = SettingsRoute.Theme, preferenceKey = "landed_allow_symbol",
+        ),
+        SettingsSearchEntry(
             R.string.wide_key_face_icons, P_THEME,
             listOf("wide key icons", "svg", "iconSlot", "宽图标", "键面图标", "双字母"),
             route = SettingsRoute.Theme

@@ -95,7 +95,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val keyEffectCustomColor = string(
         R.string.key_effect_custom_color,
         "key_effect_custom_color",
-        // 默认留空：由键盘在每次重建时随机挑一个稍低饱和、高亮度的色相
+        // 默认留空：每次触发时随机挑一个稍低饱和、高亮度的色相。
         "",
         summary = R.string.key_effect_custom_color_summary,
         enableUiOn = { keyEffectCustomColorEnabled.getValue() }
@@ -123,7 +123,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         enableUiOn = { landedEffectEnabled.getValue() }
     )
 
-    // 落字速度：飘散快慢倍率。100% 为基准，越大飘得越远越快。
+    // 落字速度：100% 为基准，倍率越大，播放时间越短。
     val landedEffectSpeed = int(
         R.string.landed_effect_speed,
         "landed_effect_speed",
