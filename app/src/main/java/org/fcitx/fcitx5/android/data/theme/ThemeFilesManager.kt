@@ -2,6 +2,7 @@ package org.fcitx.fcitx5.android.data.theme
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.errorRuntime
@@ -50,13 +51,7 @@ object ThemeFilesManager {
      */
     private class ThemeArchiveRejectedException(message: String) : IllegalArgumentException(message)
 
-    private val themeRootDir: File by lazy {
-        File(appContext.getExternalFilesDir(null), "theme").also { it.mkdirs() }
-    }
-
-    private fun themeDir(): File {
-        return themeRootDir
-    }
+    private fun themeDir(): File = FcitxApplication.getInstance().themeFilesDirectory
 
     private fun themeFile(theme: Theme.Custom) = ThemeStoragePaths.json(themeDir(), theme.name)
 

@@ -71,6 +71,10 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
 
     val coroutineScope = MainScope() + CoroutineName("FcitxApplication")
 
+    internal val themeFilesDirectory by lazy {
+        java.io.File(getExternalFilesDir(null), "theme").also { it.mkdirs() }
+    }
+
     private val shutdownReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_SHUTDOWN) return
