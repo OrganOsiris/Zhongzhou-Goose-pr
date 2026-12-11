@@ -26,6 +26,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.IconTheme
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
+import org.fcitx.fcitx5.android.ui.main.settings.icon.IconSlotPreviewAdapter
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.input.keyboard.StickyModifier
 import splitties.dimensions.dp
@@ -264,7 +265,7 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
             setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             threshold = 1
-            setSimpleItems(slots.toTypedArray())
+            setAdapter(IconSlotPreviewAdapter(context, slots.toList()))
             setText(value, false)
         }
         field.addView(input, LinearLayout.LayoutParams(-1, -2))
