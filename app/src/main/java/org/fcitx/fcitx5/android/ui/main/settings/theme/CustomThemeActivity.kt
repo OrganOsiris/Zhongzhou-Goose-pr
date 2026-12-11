@@ -1183,6 +1183,10 @@ class CustomThemeActivity : SettingsUiActivity() {
             background.cropRect,
             background.cropRotation
         ).copy(
+            // 切换「深色按键」只换键面配色，不应改变主题的深浅极性，
+            // 也不能丢掉配对标记，否则成对皮肤保存后会被拆散
+            isDark = theme.isDark,
+            pairedFrom = theme.pairedFrom,
             surfaceImages = theme.surfaceImages,
             keySurfaceImages = theme.keySurfaceImages,
             candidateBarUsesNinePatch = theme.candidateBarUsesNinePatch,
