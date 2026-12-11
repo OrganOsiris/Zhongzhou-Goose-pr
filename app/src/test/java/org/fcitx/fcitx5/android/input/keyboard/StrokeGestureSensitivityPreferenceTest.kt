@@ -28,10 +28,10 @@ class StrokeGestureSensitivityPreferenceTest {
 
     @Before fun clearStorage() { assertTrue(storage.edit().clear().commit()) }
 
-    @Test fun freshInstallPreservesOptInAndUsesHighDefaultWithoutWritingIt() {
+    @Test fun freshInstallPreservesOptInAndUsesMiddleDefaultWithoutWritingIt() {
         val prefs = AppPrefs(storage).keyboard
         assertFalse(prefs.strokeGestureEnabled.getValue())
-        assertEquals(StrokeGestureSensitivityLevel.HIGH, prefs.strokeGestureSensitivity.getValue())
+        assertEquals(StrokeGestureSensitivityLevel.MEDIUM, prefs.strokeGestureSensitivity.getValue())
         assertFalse(storage.contains(key))
         assertEquals(50f, StrokeGestureSensitivity.thresholdPx(prefs.strokeGestureSensitivity.getValue(), 1f, 8f), 0f)
     }
@@ -43,7 +43,7 @@ class StrokeGestureSensitivityPreferenceTest {
         val sensitivity = ui[switchIndex + 1] as ManagedPreferenceUi.StringList<*>
         assertEquals(key, sensitivity.key)
         assertEquals(R.string.stroke_gesture_sensitivity, sensitivity.title)
-        assertEquals(StrokeGestureSensitivityLevel.HIGH, sensitivity.defaultValue)
+        assertEquals(StrokeGestureSensitivityLevel.MEDIUM, sensitivity.defaultValue)
         assertEquals(StrokeGestureSensitivityLevel.values().toList(), sensitivity.entryValues)
         assertEquals(listOf(R.string.stroke_gesture_sensitivity_low,
             R.string.stroke_gesture_sensitivity_medium, R.string.stroke_gesture_sensitivity_high), sensitivity.entryLabels)
@@ -71,12 +71,12 @@ class StrokeGestureSensitivityPreferenceTest {
         }
     }
 
-    @Test fun invalidStoredValueFallsBackToTheHighLevel() {
+    @Test fun invalidStoredValueFallsBackToTheMiddleLevel() {
         val prefs = AppPrefs(storage).keyboard
         assertTrue(storage.edit().putString(key, "invalid").commit())
-        assertEquals(StrokeGestureSensitivityLevel.HIGH, prefs.strokeGestureSensitivity.getValue())
+        assertEquals(StrokeGestureSensitivityLevel.MEDIUM, prefs.strokeGestureSensitivity.getValue())
         assertTrue(storage.edit().putBoolean(key, true).commit())
-        assertEquals(StrokeGestureSensitivityLevel.HIGH, prefs.strokeGestureSensitivity.getValue())
+        assertEquals(StrokeGestureSensitivityLevel.MEDIUM, prefs.strokeGestureSensitivity.getValue())
         assertEquals(50f, StrokeGestureSensitivity.thresholdPx(prefs.strokeGestureSensitivity.getValue(), 1f, 8f), 0f)
     }
 
@@ -122,7 +122,7 @@ class StrokeGestureSensitivityPreferenceTest {
         assertTrue(storage.edit().putInt("app_prefs_migration_version", 2).commit())
         AppPrefsMigration.apply(storage)
         assertFalse(storage.contains(key))
-        assertEquals(StrokeGestureSensitivityLevel.HIGH,
+        assertEquals(StrokeGestureSensitivityLevel.MEDIUM,
             AppPrefs(storage).keyboard.strokeGestureSensitivity.getValue())
         assertTrue(storage.edit().putString(key, "LOW").commit())
         AppPrefsMigration.apply(storage)
@@ -141,11 +141,11 @@ class StrokeGestureSensitivityPreferenceTest {
     @Test fun unsupportedValuesAreRepairedBeforeTheSettingsWidgetReadsAString() {
         assertTrue(storage.edit().putInt("app_prefs_migration_version", 2).putBoolean(key, true).commit())
         AppPrefsMigration.apply(storage)
-        assertEquals("HIGH", storage.getString(key, null))
+        assertEquals("MEDIUM", storage.getString(key, null))
 
         assertTrue(storage.edit().putString(key, "invalid").commit())
         AppPrefsMigration.apply(storage)
-        assertEquals("HIGH", storage.getString(key, null))
+        assertEquals("MEDIUM", storage.getString(key, null))
     }
 
     @Test fun searchEntryTargetsTheBehaviorPageAndExactPreference() {

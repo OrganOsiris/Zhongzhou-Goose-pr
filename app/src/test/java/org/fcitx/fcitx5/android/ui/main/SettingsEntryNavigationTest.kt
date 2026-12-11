@@ -114,21 +114,21 @@ class SettingsEntryNavigationTest {
             runCatching { group.find(title) }.getOrNull()
         } ?: error("Missing preference: $title")
 
-    @Test fun freshBehaviorPageDefaultsToHighAndDoesNotExposeDistances() = page { activity, current ->
+    @Test fun freshBehaviorPageDefaultsToMediumAndDoesNotExposeDistances() = page { activity, current ->
         val preferences = AppPrefs.getInstance().keyboard
         val key = preferences.strokeGestureSensitivity.key
         val storage = preferences.strokeGestureSensitivity.sharedPreferences
         val previous = storage.all[key]
         try {
             assertTrue(storage.edit().remove(key).commit())
-            assertEquals(StrokeGestureSensitivityLevel.HIGH, preferences.strokeGestureSensitivity.getValue())
+            assertEquals(StrokeGestureSensitivityLevel.MEDIUM, preferences.strokeGestureSensitivity.getValue())
             val host = activity.supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment
             host.navController.navigate(SettingsRoute.KeyboardGroup(KeyboardGroupFragment.GROUP_BEHAVIOR))
             val sensitivity = requireNotNull((current() as KeyboardGroupFragment)
                 .findPreference<ListPreference>(key))
-            assertEquals("HIGH", sensitivity.value)
+            assertEquals("MEDIUM", sensitivity.value)
             assertEquals(listOf("低", "中", "高"), sensitivity.entries.toList())
-            assertEquals("高", sensitivity.summary.toString())
+            assertEquals("中", sensitivity.summary.toString())
             assertFalse(sensitivity.summary.toString().contains("dp"))
             assertFalse(sensitivity.summary.toString().any(Char::isDigit))
             assertNull(sensitivity.dialogMessage)
