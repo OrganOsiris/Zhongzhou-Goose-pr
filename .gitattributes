@@ -2,6 +2,11 @@
 patches/*.patch -whitespace
 app/src/main/assets/clearurls/* text eol=lf
 
+# The stroke generator and APK verifier hash these exact bytes.
+tools/stroke-data/sources/stroke.dict.yaml text eol=lf
+tools/stroke-data/sources/stroke-order.tsv text eol=lf
+native/rime-data/stroke-filter.tsv text eol=lf
+
 # Keep bundled layout knowledge consistent with its canonical UTF-8/LF hashes.
 app/src/main/assets/assistants/layout/**/*.md text eol=lf
 app/src/main/assets/assistants/layout/**/*.json text eol=lf
