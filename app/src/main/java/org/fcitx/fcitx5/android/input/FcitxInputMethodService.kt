@@ -1796,13 +1796,15 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     /** Match AlphabetKey in ordinary text editors for an unmodified letter macro tap. */
-    internal fun useVirtualLetterForMacroTap(): Boolean {
+    internal fun useVirtualLetterForMacroTap(allowCaseLocks: Boolean = false): Boolean {
         if (!editorSession.isActive || jsAppInputConnection != null || currentInputConnection == null) return false
         val inputType = currentInputEditorInfo?.inputType ?: return false
         val textEditorMask = InputType.TYPE_MASK_CLASS or InputType.TYPE_MASK_VARIATION or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val meta = simulatedMetaState(KeyEvent.KEYCODE_A)
+        val modifiers = if (allowCaseLocks) meta and KeyEvent.META_CAPS_LOCK_ON.inv() else meta
         return inputType and textEditorMask == InputType.TYPE_CLASS_TEXT &&
             !macroInput.hasPressedKeys && !stickyModifiers.hasActiveModifiers &&
-            !virtualShiftLockOn && simulatedMetaState(KeyEvent.KEYCODE_A) == 0
+            (allowCaseLocks || !virtualShiftLockOn) && modifiers == 0
     }
 
     /** Match the built-in keypad for plain KP digit taps in number/phone editors. */
@@ -1823,6 +1825,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         action: Int,
         fromMacro: Boolean = false,
         virtualMacroKey: Boolean = false,
+        implicitLetterShift: Boolean = false,
     ) {
         val eventTime = SystemClock.uptimeMillis()
         if (action == KeyEvent.ACTION_DOWN) {
@@ -1837,7 +1840,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         } else if (action == KeyEvent.ACTION_UP) {
             updateSimulatedModifierCount(keyCode, action)
         }
-        val metaState = simulatedMetaState(keyCode)
+        val metaState = simulatedMetaState(keyCode) or (if (implicitLetterShift) KeyEvent.META_SHIFT_ON else 0)
         // Use InputDevice.SOURCE_KEYBOARD so the system uses the physical keyboard KeyCharacterMap
         // This makes function keys (F1-F12) return unicodeChar = 0 and follow the keyCodeToSym path
         val event = KeyEvent(
@@ -1891,6 +1894,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         editor: EditorSessionTracker.Token,
         cancelled: Boolean,
         virtualMacroKey: Boolean = false,
+        implicitLetterShift: Boolean = false,
     ) {
         val current = editor.isCurrent()
         if (cancelled || !current) {
@@ -1901,7 +1905,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             } else if (keyCode == KeyEvent.KEYCODE_NUM_LOCK) simulatedNumLockPressed = false
         }
         if (current) {
-            sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_UP, fromMacro = true, virtualMacroKey = virtualMacroKey)
+            sendSimulatedKeyEvent(keyCode, scanCode, KeyEvent.ACTION_UP, fromMacro = true,
+                virtualMacroKey = virtualMacroKey, implicitLetterShift = implicitLetterShift)
         } else {
             updateSimulatedModifierCount(keyCode, KeyEvent.ACTION_UP)
         }
