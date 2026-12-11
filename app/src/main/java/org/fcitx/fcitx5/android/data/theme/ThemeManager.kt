@@ -666,11 +666,95 @@ object ThemeManager {
         }
     }
 
-    /** Only the confirmed copies can be deleted, including when the same name was reused. */
-    suspend fun dissolveThemePair(family: ThemeFamily): Map<String, Throwable> {
+    /**
+     * 解散皮肤对：不删除副本，只清掉配对标记并把亮/暗两块改成独立名字，
+     * 让它们作为两张普通皮肤留在列表里。
+     *
+     * 新名字刻意用「基础名 浅色版 / 基础名 深色版」而不是「·浅色 / ·深色」：
+     * 后者会被 [ThemeFamily.group] 再次合并成一张双模卡，用户就看不到解散产物了。
+     */
+    suspend fun dissolveThemePair(family: ThemeFamily): Result<List<String>> {
         require(family.isPairGenerated)
-        val targets = family.deletableThemes.associateBy { it.name }
-        return deleteCustomThemes(targets.keys, targets)
+        val light = family.light as? Theme.Custom
+            ?: return Result.failure(IllegalStateException("浅色版已变更，请刷新后重试"))
+        val dark = family.dark as? Theme.Custom
+            ?: return Result.failure(IllegalStateException("深色版已变更，请刷新后重试"))
+        val base = ThemeFamily.parseBase(light).first.take(180)
+        val reserved = mutableSetOf<String>()
+        val lightName = uniqueThemeName("$base 浅色版", reserved)
+        val darkName = uniqueThemeName("$base 深色版", reserved)
+        return runCatching {
+            listOf(
+                renameTheme(light.copy(pairedFrom = null), lightName).getOrThrow(),
+                renameTheme(dark.copy(pairedFrom = null), darkName).getOrThrow(),
+            ).map { it.name }
+        }
+    }
+
+    /**
+     * 重命名一个自定义皮肤：定义文件、背景资源引用与明暗模式偏好一并迁移。
+     * 同名直接失败，绝不覆盖已有皮肤。
+     */
+    suspend fun renameTheme(theme: Theme.Custom, newName: String): Result<Theme.Custom> {
+        val target = try {
+            ThemeStoragePaths.requireName(newName.trim()).also {
+                require(it != RANDOM_THEME_NAME) { "不能占用随机主题名称" }
+            }
+        } catch (error: IllegalArgumentException) {
+            return Result.failure(error)
+        }
+        if (target == theme.name) return Result.success(theme)
+        if (getTheme(target) != null) {
+            return Result.failure(IllegalArgumentException("已存在同名皮肤：$target"))
+        }
+        return runCatching {
+            // oldName 传原名字，saveEditedTheme 会同步改掉 lightModeTheme / darkModeTheme /
+            // normalModeTheme 的引用，并清理旧定义文件
+            saveEditedTheme(theme.copy(name = target), theme.name, null, null)
+        }
+    }
+
+    /**
+     * 重命名整个皮肤家族：双模皮肤同时改亮/暗两块并保持合并关系；单模皮肤只改自己。
+     * 内置 / 莫奈皮肤不支持重命名。
+     */
+    suspend fun renameThemeFamily(family: ThemeFamily, newName: String): Result<List<String>> {
+        val base = try {
+            ThemeStoragePaths.requireName(newName.trim())
+        } catch (error: IllegalArgumentException) {
+            return Result.failure(error)
+        }
+        val light = family.light as? Theme.Custom
+        val dark = family.dark as? Theme.Custom
+        if (light == null && dark == null) {
+            return Result.failure(IllegalArgumentException("内置皮肤不能重命名"))
+        }
+        return runCatching {
+            if (light != null && dark != null) {
+                val reserved = mutableSetOf<String>()
+                val lightName = uniqueThemeName("$base·浅色", reserved)
+                val darkName = uniqueThemeName("$base·深色", reserved)
+                listOf(
+                    renameTheme(light, lightName).getOrThrow(),
+                    renameTheme(dark, darkName).getOrThrow(),
+                ).map { it.name }
+            } else {
+                listOf(renameTheme(light ?: dark!!, base).getOrThrow().name)
+            }
+        }
+    }
+
+    /** 生成不与现有皮肤撞车的名字；[reserved] 收集同一批次内已经分配的名字。 */
+    private fun uniqueThemeName(base: String, reserved: MutableSet<String>): String {
+        val root = ThemeStoragePaths.requireName(base.take(180))
+        var candidate = root
+        var index = 2
+        while (getTheme(candidate) != null || candidate in reserved) {
+            candidate = ThemeStoragePaths.requireName("$root ($index)")
+            index++
+        }
+        reserved += candidate
+        return candidate
     }
 
     fun nonActiveImportName(name: String, reservedNames: Set<String> = emptySet()): String {

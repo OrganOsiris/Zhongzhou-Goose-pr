@@ -759,8 +759,8 @@ class ThemeFragment : Fragment() {
                     if (family.isPairGenerated) {
                         options += ThemeActionSheetDialog.Option(
                             title = "解散皮肤对",
-                            subtitle = "删除这对亮/暗副本",
-                            iconRes = R.drawable.ic_baseline_delete_24,
+                            subtitle = "拆成两个独立皮肤，亮/暗两块都保留",
+                            iconRes = R.drawable.ic_baseline_content_copy_24,
                         ) { confirmDissolvePair(family) }
                     }
                 } else {
@@ -785,6 +785,11 @@ class ThemeFragment : Fragment() {
                         }
                     }
                 }
+                options += ThemeActionSheetDialog.Option(
+                    title = if (family.isDualMode) "重命名亮/暗两套主题" else "重命名主题",
+                    subtitle = "只改名称，配色内容不变",
+                    iconRes = R.drawable.ic_baseline_edit_24,
+                ) { askRenameFamily(family) }
                 options += ThemeActionSheetDialog.Option(
                     title = "导出主题",
                     subtitle = if (lightCustom != null && darkCustom != null) {
@@ -831,20 +836,79 @@ class ThemeFragment : Fragment() {
             .show()
     }
 
-    /** 把两个已导入的自定义皮肤配成一个新的亮/暗双模皮肤对（源皮肤保留，副本独立）。 */
+    /** 把配对的亮/暗副本拆成两个独立皮肤留在列表里，不再删除。 */
     private fun confirmDissolvePair(family: ThemeFamily) {
         val ctx = requireContext()
         MaterialAlertDialogBuilder(ctx)
             .setTitle("解散皮肤对")
-            .setMessage("确定解散「${family.displayName}」吗？只删除这对亮/暗副本，组成它的两个源皮肤不受影响。")
+            .setMessage("确定解散「${family.displayName}」吗？亮/暗两块会保留为两个独立皮肤，配色内容不变。")
             .setPositiveButton("解散") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.withLoadingDialog(ctx) {
-                    val failures = ThemeManager.dissolveThemePair(family)
-                    if (failures.isEmpty()) ctx.toast("已解散皮肤对") else showThemeDeleteFailures(failures)
+                    ThemeManager.dissolveThemePair(family)
+                        .onSuccess { names ->
+                            refreshFamilies()
+                            ctx.toast("已解散，生成独立皮肤：${names.joinToString(" / ")}")
+                        }
+                        .onFailure { error ->
+                            ctx.toast("解散皮肤对失败：${error.localizedMessage ?: error}")
+                        }
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /** 重命名皮肤：双模皮肤会把亮/暗两块一起改名，仍保持为一个双模皮肤。 */
+    private fun askRenameFamily(family: ThemeFamily) {
+        val ctx = requireContext()
+        val initial = if (family.isDualMode && family.light is Theme.Custom) {
+            ThemeFamily.parseBase(family.light).first
+        } else {
+            family.displayName
+        }
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = "输入新的皮肤名称"
+            setText(initial)
+            setSelection(text.length)
+        }
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle("重命名皮肤")
+            .setMessage(
+                if (family.isDualMode) "亮色和深色两块会一起改名，仍然合并为一个双模皮肤。"
+                else "只修改名称，配色内容不变。"
+            )
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        saveButton.setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty()) {
+                input.error = "名称不能为空"
+                return@setOnClickListener
+            }
+            input.error = null
+            saveButton.isEnabled = false
+            input.isEnabled = false
+            viewLifecycleOwner.lifecycleScope.withLoadingDialog(ctx) {
+                try {
+                    val names = ThemeManager.renameThemeFamily(family, name).getOrThrow()
+                    dialog.dismiss()
+                    refreshFamilies()
+                    ctx.toast("已重命名为「${names.joinToString(" / ")}」")
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    val message = "重命名失败：${error.localizedMessage ?: error}"
+                    if (dialog.isShowing) input.error = message else ctx.toast(message)
+                } finally {
+                    input.isEnabled = true
+                    saveButton.isEnabled = true
+                }
+            }
+        }
     }
 
     /**
