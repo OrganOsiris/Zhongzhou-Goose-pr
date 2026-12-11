@@ -139,6 +139,14 @@ data class ThemeFamily(
         internal fun fitsDefinitionFilename(name: String): Boolean =
             name.length <= 200 && "$name.json".toByteArray(Charsets.UTF_8).size <= 255
 
+        internal fun independentName(base: String, label: String, occupied: Set<String>): String {
+            val families = occupied.flatMap { listOf(parseBase(it, false).second, parseBase(it, true).second) }.toSet()
+            return generateSequence(1) { it + 1 }.map { index ->
+                val suffix = if (index == 1) "" else " ($index)"
+                "$base $label$suffix".takeIf(::fitsDefinitionFilename) ?: "$label$suffix"
+            }.first { normalizeKey(it) !in families }
+        }
+
         /**
          * 将扁平的主题列表按基础名合并为亮/暗统一家族，保持每个家族首次出现的顺序。
          */

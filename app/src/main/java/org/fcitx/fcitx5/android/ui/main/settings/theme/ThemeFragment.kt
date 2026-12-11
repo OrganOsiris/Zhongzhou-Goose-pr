@@ -785,11 +785,13 @@ class ThemeFragment : Fragment() {
                         }
                     }
                 }
-                options += ThemeActionSheetDialog.Option(
-                    title = if (family.isDualMode) "重命名亮/暗两套主题" else "重命名主题",
-                    subtitle = "只改名称，配色内容不变",
-                    iconRes = R.drawable.ic_baseline_edit_24,
-                ) { askRenameFamily(family) }
+                if (!family.isDualMode || (lightCustom != null && darkCustom != null)) {
+                    options += ThemeActionSheetDialog.Option(
+                        title = if (family.isDualMode) "重命名亮/暗两套主题" else "重命名主题",
+                        subtitle = "只改名称，配色内容不变",
+                        iconRes = R.drawable.ic_baseline_edit_24,
+                    ) { askRenameFamily(family) }
+                }
                 options += ThemeActionSheetDialog.Option(
                     title = "导出主题",
                     subtitle = if (lightCustom != null && darkCustom != null) {
@@ -846,7 +848,6 @@ class ThemeFragment : Fragment() {
                 viewLifecycleOwner.lifecycleScope.withLoadingDialog(ctx) {
                     ThemeManager.dissolveThemePair(family)
                         .onSuccess { names ->
-                            refreshFamilies()
                             ctx.toast("已解散，生成独立皮肤：${names.joinToString(" / ")}")
                         }
                         .onFailure { error ->
@@ -896,7 +897,6 @@ class ThemeFragment : Fragment() {
                 try {
                     val names = ThemeManager.renameThemeFamily(family, name).getOrThrow()
                     dialog.dismiss()
-                    refreshFamilies()
                     ctx.toast("已重命名为「${names.joinToString(" / ")}」")
                 } catch (cancel: CancellationException) {
                     throw cancel
