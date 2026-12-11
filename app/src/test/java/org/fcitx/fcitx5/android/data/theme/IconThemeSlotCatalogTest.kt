@@ -125,6 +125,20 @@ class IconThemeSlotCatalogTest {
         }
     }
 
+    @Test fun allThreeWatercolorShiftImagesMatchTheOriginalSet() {
+        val theme = Json.decodeFromString<IconTheme>(File("src/main/assets/bundled/icon_themes/水彩.json").readText())
+        // SHA-256 of the decoded SVGs in c1307b794, the parent of b73552da2.
+        val originals = mapOf(
+            "keys.capslock.none" to "4f46878b3408db9fd17aae9ae16c87e08cc0b503ddb080afa435b184961195ce",
+            "keys.capslock.once" to "dcdee90942a347592e99ac8a08c5ebc79ed22635ebeef7b4bac72ebdb119acf6",
+            "keys.capslock.lock" to "2b9c360616905b0f6d9afa782bed8c150e303e4c0b3651cff2ebb230c3d4355f",
+        )
+        for ((slot, expected) in originals) {
+            val bytes = theme.icons.getValue(slot).encodeToByteArray()
+            assertEquals(slot, expected, java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toHexString())
+        }
+    }
+
     private fun bundledIconSlots(themeName: String): Set<String> {
         val directory = File("src/main/assets/bundled/icon_themes")
             .takeIf { it.isDirectory } ?: File("app/src/main/assets/bundled/icon_themes")

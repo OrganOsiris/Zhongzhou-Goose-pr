@@ -155,9 +155,28 @@ class BundledPresetsUpgradeTest {
         assertArrayEquals(current, destination.readBytes())
     }
 
+    @Test fun watercolorKitUpgradesThePreviousShiftSetAndKeepsUserChanges() {
+        val old = requireNotNull(javaClass.getResourceAsStream("/bundled/watercolor-icons-before-shift-restore.json.gz"))
+            .use { stream -> java.util.zip.GZIPInputStream(stream).bufferedReader(Charsets.UTF_8).use { it.readText() } }
+        val expected = File("src/main/assets/bundled/icon_themes/水彩.json").readText().replace("\r\n", "\n").encodeToByteArray()
+        val file = File(appContext.getExternalFilesDir(null), "icon_themes/水彩.json")
+        file.parentFile!!.mkdirs()
+        for (released in listOf(old, old.replace("\n", "\r\n"))) {
+            file.writeText(released)
+            ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install")
+            assertArrayEquals(expected, file.readBytes())
+        }
+        val edited = old.replaceFirst("\"水彩\"", "\"自绘\"").encodeToByteArray()
+        assertEquals(old.encodeToByteArray().size, edited.size)
+        assertFalse(old.encodeToByteArray().contentEquals(edited))
+        file.writeBytes(edited)
+        ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install")
+        assertArrayEquals(edited, file.readBytes())
+    }
+
     @Test fun lengthAloneNeverAuthorizesReplacingReleasedAssets() {
         val released = mapOf(
-            "bundled/icon_themes/水彩.json" to listOf(183743, 188289, 262232, 264678, 269247, 266801),
+            "bundled/icon_themes/水彩.json" to listOf(183743, 188289, 262232, 264678, 269247, 266801, 272667, 272801, 273016),
             "bundled/icon_themes/普蓝.json" to listOf(62181, 83553, 105328),
             "bundled/keyboard_layouts/TextKeyboardLayout.水彩.json" to listOf(30782, 29432, 34547, 35444),
             "bundled/keyboard_layouts/TextKeyboardLayout.普蓝.json" to listOf(9436, 9902, 13424),
