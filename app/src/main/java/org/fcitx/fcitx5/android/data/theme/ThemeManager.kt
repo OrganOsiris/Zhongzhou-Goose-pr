@@ -563,6 +563,19 @@ object ThemeManager {
 
     fun getAllThemeFamilies(): List<ThemeFamily> = ThemeFamily.group(getAllThemes())
 
+    /**
+     * 随机选主题：从主题库的全部主题（不含正在使用中的那个）里随机挑一个，
+     * 走 [selectThemeFamily] 设为当前（双模皮肤对会自动带上亮暗跟随逻辑）。
+     * 由「随机选主题」开关在每次键盘升起时调用；库中只有一个主题时不切换。
+     */
+    fun pickRandomThemeFromLibrary(): Boolean {
+        val families = getAllThemeFamilies()
+        val candidates = families.filter { it.id != activeThemeFamily(families).id }
+        if (candidates.isEmpty()) return false
+        selectThemeFamily(candidates.random())
+        return true
+    }
+
     @JvmOverloads
     fun activeThemeFamily(families: List<ThemeFamily> = getAllThemeFamilies()): ThemeFamily =
         ThemeFamily.findForTheme(families, activeTheme)

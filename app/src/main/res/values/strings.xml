@@ -272,6 +272,8 @@
     <string name="config_protocol_not_supported_summary">此插件要求应用协议 v%1$d，而当前应用最高支持 v%2$d。请升级应用。</string>
     <string name="follow_system_day_night_theme">跟随系统夜间模式</string>
     <string name="follow_system_day_night_theme_summary">覆盖手动主题选择</string>
+    <string name="random_theme_on_show">随机选主题</string>
+    <string name="random_theme_on_show_summary">每次键盘升起时，从主题库随机挑一个主题设为当前主题</string>
     <string name="light_mode_theme">亮色模式主题</string>
     <string name="dark_mode_theme">暗色模式主题</string>
 

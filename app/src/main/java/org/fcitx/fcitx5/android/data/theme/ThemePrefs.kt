@@ -416,6 +416,17 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         summary = R.string.follow_system_day_night_theme_summary
     )
 
+    /**
+     * 每次键盘升起时从主题库随机挑一个主题设为当前主题。
+     * 与「随机主题」（随机生成配色）无关，这里只是在**已有**主题之间轮换。
+     */
+    val randomThemeOnShow = switch(
+        R.string.random_theme_on_show,
+        "random_theme_on_show",
+        false,
+        summary = R.string.random_theme_on_show_summary
+    )
+
     /** 关闭跟随系统夜间模式时保留的固定亮暗选择。 */
     val fixedDarkMode = ManagedPreference.PBool(
         sharedPreferences,
