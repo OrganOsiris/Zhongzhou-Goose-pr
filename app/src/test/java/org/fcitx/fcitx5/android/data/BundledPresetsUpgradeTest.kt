@@ -2,8 +2,14 @@
 package org.fcitx.fcitx5.android.data
 
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.theme.IconThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.data.theme.ThemePreset
+import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.utils.appContext
@@ -36,6 +42,74 @@ class BundledPresetsUpgradeTest {
     private fun install(file: File) = install(asset, file, current)
 
     @Before fun clearHandledVersions() { handled.clear() }
+
+    private fun oldSkin(fixture: String): String = requireNotNull(
+        javaClass.getResourceAsStream("/bundled/themes-before-skin-bundles/$fixture.json")
+    ).bufferedReader().use { it.readText().replace("\r\n", "\n") }
+
+    @Test fun caramelRetiresOriginalsMigratesSelectionsAndKeepsSameLengthEdits() {
+        val themes = File(appContext.getExternalFilesDir(null), "theme").apply { mkdirs() }
+        val dawn = File(themes, "Caramel Dawn.json").apply { writeText(oldSkin("dawn")) }
+        val ember = File(themes, "Caramel Ember.json")
+        val edited = oldSkin("ember").replaceFirst("-14213860", "-14213861")
+        ember.writeText(edited)
+        val prefs = ThemeManager.prefs
+        fun rescan() = ThemeManager.refreshThemes(ThemeFilesManager.listThemes())
+        rescan()
+        prefs.normalModeTheme.setValue(ThemeFilesManager.decodeDefinition(dawn.readText()).first)
+        prefs.lightModeTheme.setValue(prefs.normalModeTheme.getValue())
+        prefs.darkModeTheme.setValue(ThemeFilesManager.decodeDefinition(edited).first)
+        ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install")
+        rescan()
+        assertFalse(dawn.exists())
+        assertEquals(edited, ember.readText())
+        assertEquals("焦糖·浅色", prefs.normalModeTheme.storedName())
+        assertEquals("焦糖·浅色", prefs.lightModeTheme.storedName())
+        assertEquals("Caramel Ember", prefs.darkModeTheme.storedName())
+        assertTrue(ThemeManager.getAllThemeFamilies().single { it.displayName == "焦糖" }.isDualMode)
+
+        ember.writeText(oldSkin("ember").replace("\n", "\r\n"))
+        ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install")
+        rescan()
+        assertFalse(ember.exists())
+        assertEquals("焦糖·深色", prefs.darkModeTheme.storedName())
+    }
+
+    @Test fun caramelRetirementWaitsUntilBothReplacementsCanBeSelected() {
+        val themes = File(appContext.getExternalFilesDir(null), "theme").apply { mkdirs() }
+        val dawn = File(themes, "Caramel Dawn.json").apply { writeText(oldSkin("dawn")) }
+        val ember = File(themes, "Caramel Ember.json").apply { writeText(oldSkin("ember")) }
+        val dark = File(themes, "焦糖·深色.json").apply { writeText("{broken") }
+        ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install")
+        assertEquals(oldSkin("dawn"), dawn.readText())
+        assertEquals(oldSkin("ember"), ember.readText())
+        assertEquals("{broken", dark.readText())
+
+        ThemeFilesManager.saveThemeFiles(ThemePreset.PixelDark.deriveCustomNoBackground("焦糖·深色"))
+        ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install")
+        assertFalse(dawn.exists())
+        assertFalse(ember.exists())
+    }
+
+    @Test fun installedKitsUpgradeOldDefinitionsAndApplyTheirIconAndFontBindingsOnSelection() {
+        val ext = requireNotNull(appContext.getExternalFilesDir(null))
+        val themeDir = File(ext, "theme").apply { mkdirs() }
+        File(themeDir, "水彩.json").writeText(oldSkin("watercolor").replace("\n", "\r\n"))
+        File(themeDir, "普蓝.json").writeText(oldSkin("prussian"))
+        repeat(2) { ReflectionHelpers.callInstanceMethod<Unit>(BundledPresets, "install") }
+        ThemeManager.refreshThemes(ThemeFilesManager.listThemes())
+        runBlocking { IconThemeManager.reconcileScans() }
+        for (name in listOf("水彩", "普蓝")) {
+            val kit = ThemeManager.getAllThemeFamilies().single { it.displayName == name }
+            ThemeManager.selectThemeFamily(kit)
+            assertEquals(name, IconThemeManager.activeTheme.name)
+            assertTrue(IconThemeManager.activeTheme.icons.isNotEmpty())
+            val config = requireNotNull(UserConfigFiles.themeFontsetJson(name))
+            assertEquals(config, ConfigProviders.fontsetFile())
+            assertEquals(listOf("字体图标.otf"), ConfigProviders.readFontsetPathMapSnapshot().getOrThrow()!!.value["key_alt_font"])
+            assertArrayEquals(File("src/main/assets/bundled/fonts/字体图标.otf").readBytes(), File(config.parentFile, "字体图标.otf").readBytes())
+        }
+    }
 
     @Test fun upgradingTheActualPreviousThemeInstallsTheNewBundledIcons() {
         val old = previous()

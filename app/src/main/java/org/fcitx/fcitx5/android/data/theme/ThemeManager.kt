@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.fcitx.fcitx5.android.data.BundledPresets
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
@@ -108,7 +109,8 @@ object ThemeManager {
      * [ManagedThemePreference.getValue] 会静默回落到默认主题——用户会以为自己的主题被换掉了。
      * 主题列表刷新后把旧名迁到新名上，选择状态才不会失联。
      */
-    private val legacyThemeNames = mapOf("水彩（浅色）" to "水彩", "蓝狐狸" to "普蓝")
+    private val legacyThemeNames = mapOf("水彩（浅色）" to "水彩", "蓝狐狸" to "普蓝") +
+        BundledPresets.renamedCaramelThemes
 
     private fun migrateLegacyThemeNames() {
         legacyThemeNames.forEach { (oldName, newName) ->

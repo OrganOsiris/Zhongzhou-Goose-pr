@@ -18,7 +18,6 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.EditText
 import android.widget.ImageView
@@ -28,6 +27,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.Keep
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.updateLayoutParams
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.core.widget.NestedScrollView
@@ -50,6 +50,7 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeBundleArchive
 import org.fcitx.fcitx5.android.data.theme.ThemeFamily
 import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
+import org.fcitx.fcitx5.android.data.theme.ThemeKits
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.candidates.candidateSurface
 import org.fcitx.fcitx5.android.input.font.FontRole
@@ -409,20 +410,23 @@ class ThemeFragment : Fragment() {
             isFillViewport = true
             setBackgroundColor(settingsColor(com.google.android.material.R.attr.colorSurface))
             addView(contentColumn, FrameLayout.LayoutParams(matchParent, wrapContent))
-            addOnLayoutChangeListener { view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            var fittedWidth = 0
+            var fittedHeight = 0
+            addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
                 val width = right - left
-                val height = bottom - top
-                if (width <= 0 || height <= 0 || (width == oldRight - oldLeft && height == oldBottom - oldTop)) {
+                // The test sheet's IME resizes the scroll viewport, but the activity's window
+                // configuration still tracks real resizes such as rotation and split screen.
+                val config = resources.configuration
+                val windowHeight = if (config.screenHeightDp > 0) dp(config.screenHeightDp) else resources.displayMetrics.heightPixels
+                val fraction = if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.42f else 0.46f
+                val maxHeight = (windowHeight * fraction).toInt()
+                if (width <= 0 || maxHeight <= 0 || (fittedWidth == width && fittedHeight == maxHeight)) {
                     return@addOnLayoutChangeListener
                 }
+                fittedWidth = width
+                fittedHeight = maxHeight
                 view.post {
-                    if (!view.isAttachedToWindow) return@post
-                    val cardInnerWidth = (width - dp(56)).coerceAtLeast(dp(240))
-                    if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                        fitPreviewWithin(cardInnerWidth, (height * 0.42f).toInt())
-                    } else {
-                        fitPreviewWithin(cardInnerWidth, (height * 0.46f).toInt())
-                    }
+                    if (view.isAttachedToWindow) fitPreviewWithin((width - dp(56)).coerceAtLeast(1), maxHeight)
                 }
             }
         }.also { scrollView = it }
@@ -566,7 +570,7 @@ class ThemeFragment : Fragment() {
                 })
             }
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply {
-                setText(if (ids == null) R.string.theme_batch_delete else android.R.string.cancel)
+                setText(if (ids == null) R.string.theme_library_batch_delete else android.R.string.cancel)
                 isEnabled = ids != null || eligible.isNotEmpty()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
@@ -592,7 +596,7 @@ class ThemeFragment : Fragment() {
             allThemesGridAdapter = it
         }
 
-        val recycler = ThemeGridRecyclerView(ctx, themeGridMaxHeight(ctx)).apply {
+        val recycler = RecyclerView(ctx).apply {
             layoutManager = GridLayoutManager(ctx, 2)
             adapter = gridAdapter
             clipToPadding = false
@@ -609,19 +613,15 @@ class ThemeFragment : Fragment() {
             })
         }
 
-        var gridHeightListener: ViewTreeObserver.OnGlobalLayoutListener? = null
-
-        dialog = MaterialAlertDialogBuilder(ctx)
+        dialog = MaterialAlertDialogBuilder(ctx, R.style.ThemeOverlay_FcitxSettings_ThemeLibrary)
+            .setBackgroundInsetTop(ctx.dp(16))
+            .setBackgroundInsetBottom(ctx.dp(16))
             .setTitle(R.string.theme_all_skins)
             .setView(recycler)
             .setNeutralButton(R.string.new_theme, null)
-            .setNegativeButton(R.string.theme_batch_delete, null)
+            .setNegativeButton(R.string.theme_library_batch_delete, null)
             .setPositiveButton(android.R.string.ok, null)
             .setOnDismissListener {
-                gridHeightListener?.let { listener ->
-                    dialog.window?.decorView?.viewTreeObserver?.takeIf { it.isAlive }
-                        ?.removeOnGlobalLayoutListener(listener)
-                }
                 if (allThemesDialog === dialog) {
                     allThemesDialog = null
                     allThemesGridAdapter = null
@@ -629,38 +629,11 @@ class ThemeFragment : Fragment() {
             }
             .show()
         allThemesDialog = dialog
-        dialog.window?.decorView?.let { decor ->
-            var initialGridHeightPx: Int? = null
-            var initialVisibleActionPanelHeightPx: Int? = null
-            val listener = ViewTreeObserver.OnGlobalLayoutListener {
-                val titlePanel = decor.findViewById<View>(androidx.appcompat.R.id.topPanel)
-                    ?: return@OnGlobalLayoutListener
-                val buttonPanel = decor.findViewById<View>(androidx.appcompat.R.id.buttonPanel)
-                    ?: return@OnGlobalLayoutListener
-                val gridHeight = recycler.height
-                val visibleActionPanelHeight = buttonPanel.height
-                if (gridHeight <= 0 || titlePanel.height <= 0 || visibleActionPanelHeight <= 0 || buttonPanel.width <= 0) {
-                    return@OnGlobalLayoutListener
-                }
-                if (initialGridHeightPx == null) initialGridHeightPx = gridHeight
-                if (initialVisibleActionPanelHeightPx == null) {
-                    initialVisibleActionPanelHeightPx = visibleActionPanelHeight
-                }
-
-                buttonPanel.measure(
-                    View.MeasureSpec.makeMeasureSpec(buttonPanel.width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                )
-                recycler.updateMaxHeight(
-                    themeGridHeightAfterActionPanelExpansion(
-                        maxGridHeightPx = checkNotNull(initialGridHeightPx),
-                        visibleActionPanelHeightPx = checkNotNull(initialVisibleActionPanelHeightPx),
-                        desiredActionPanelHeightPx = buttonPanel.measuredHeight,
-                    )
-                )
+        for (action in listOf(AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE)) {
+            dialog.getButton(action).updateLayoutParams<LinearLayout.LayoutParams> {
+                width = 0
+                weight = 1f
             }
-            gridHeightListener = listener
-            decor.viewTreeObserver.addOnGlobalLayoutListener(listener)
         }
         updateSelection(null)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
@@ -730,6 +703,16 @@ class ThemeFragment : Fragment() {
         val lightMonet = family.light as? Theme.Monet
         val darkMonet = family.dark as? Theme.Monet
 
+        ThemeKits.kitOf(family.primaryTheme)?.let { kit ->
+            options += ThemeActionSheetDialog.Option(
+                title = "使用配套布局",
+                subtitle = "应用「${kit.layoutProfile}」的键盘布局和操作键形状",
+                iconRes = R.drawable.ic_baseline_keyboard_24,
+            ) {
+                ThemeKits.applyLayout(kit)
+                onFamilySelected(family)
+            }
+        }
         when {
             family.isRandom -> {
                 options += ThemeActionSheetDialog.Option(

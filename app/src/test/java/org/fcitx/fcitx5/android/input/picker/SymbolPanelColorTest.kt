@@ -13,7 +13,7 @@ import androidx.core.view.descendants
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.io.File
-import kotlinx.serialization.decodeFromString
+import java.util.zip.ZipFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -23,6 +23,7 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeFilesManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePreset
 import org.fcitx.fcitx5.android.input.keyboard.KeyActionListener
@@ -114,13 +115,15 @@ class SymbolPanelColorTest {
     }
 
     @Test fun watercolorPanelColorsMatchMainNumericSwitchAndReturnKeys() {
-        fun asset(path: String): String {
+        fun asset(path: String): File {
             val relative = "src/main/assets/bundled/$path"
-            return (File(relative).takeIf { it.isFile } ?: File("app/$relative")).readText()
+            return File(relative).takeIf { it.isFile } ?: File("app/$relative")
         }
-        val json = Json { ignoreUnknownKeys = true }
-        val theme = json.decodeFromString<Theme.Custom>(asset("themes/水彩.json"))
-        val layout = json.parseToJsonElement(asset("keyboard_layouts/TextKeyboardLayout.水彩.json"))
+        val theme = ZipFile(asset("skins/watercolor.tgskin")).use { bundle ->
+            val entry = requireNotNull(bundle.getEntry("theme/theme.json"))
+            bundle.getInputStream(entry).bufferedReader().use { ThemeFilesManager.decodeDefinition(it.readText()).first }
+        }
+        val layout = Json.parseToJsonElement(asset("keyboard_layouts/TextKeyboardLayout.水彩.json").readText())
             .jsonObject["rime"]!!.jsonObject["default"]!!.jsonArray
             .flatMap { it.jsonArray }.map { it.jsonObject }
         val numeric = layout.single { it["iconSlot"]?.jsonPrimitive?.content == "keys.numpad" }

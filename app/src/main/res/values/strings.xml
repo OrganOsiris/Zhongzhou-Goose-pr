@@ -352,6 +352,7 @@
     <string name="theme_fixed_light_summary">当前固定为亮色皮肤，点按可切换为暗色</string>
     <string name="theme_fixed_dark_summary">当前固定为暗色皮肤，点按可切换为亮色</string>
     <string name="theme_batch_delete">批量删除皮肤…</string>
+    <string name="theme_library_batch_delete">批量删除</string>
     <string name="theme_batch_delete_title">批量删除皮肤</string>
     <string name="theme_batch_delete_message">浅色和深色变体按套显示。选择后还会再次确认。</string>
     <string name="theme_batch_family_item">%1$s（%2$s）</string>
