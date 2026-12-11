@@ -65,7 +65,7 @@ import org.fcitx.fcitx5.android.utils.toast
 import splitties.dimensions.dp
 import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.wrapContent
-import java.util.UUID
+import org.fcitx.fcitx5.android.ui.main.settings.theme.CustomThemeActivity.EditorInput
 
 class ThemeFragment : Fragment() {
 
@@ -84,7 +84,7 @@ class ThemeFragment : Fragment() {
     private var beingExportedDark: Theme.Custom? = null
     private var exportAsFullBundle: Boolean = false
 
-    private lateinit var customEditorLauncher: ActivityResultLauncher<Theme.Custom?>
+    private lateinit var customEditorLauncher: ActivityResultLauncher<EditorInput?>
     private lateinit var monetEditorLauncher: ActivityResultLauncher<Theme.Monet>
     private lateinit var importLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var exportLauncher: ActivityResultLauncher<String>
@@ -725,7 +725,7 @@ class ThemeFragment : Fragment() {
                         title = "编辑当前随机主题",
                         subtitle = "微调颜色、背景与外观绑定",
                         iconRes = R.drawable.ic_baseline_edit_24,
-                    ) { customEditorLauncher.launch(custom) }
+                    ) { customEditorLauncher.launch(EditorInput.Existing(custom)) }
                 }
             }
             lightMonet != null || darkMonet != null -> {
@@ -750,12 +750,12 @@ class ThemeFragment : Fragment() {
                         title = "编辑浅色版",
                         subtitle = lightCustom.name,
                         iconRes = R.drawable.ic_baseline_light_mode_24,
-                    ) { customEditorLauncher.launch(lightCustom) }
+                    ) { customEditorLauncher.launch(EditorInput.Existing(lightCustom)) }
                     options += ThemeActionSheetDialog.Option(
                         title = "编辑深色版",
                         subtitle = darkCustom.name,
                         iconRes = R.drawable.ic_baseline_dark_mode_24,
-                    ) { customEditorLauncher.launch(darkCustom) }
+                    ) { customEditorLauncher.launch(EditorInput.Existing(darkCustom)) }
                     if (family.isPairGenerated) {
                         options += ThemeActionSheetDialog.Option(
                             title = "解散皮肤对",
@@ -769,15 +769,20 @@ class ThemeFragment : Fragment() {
                         title = "编辑主题",
                         subtitle = only.name,
                         iconRes = R.drawable.ic_baseline_edit_24,
-                    ) { customEditorLauncher.launch(only) }
+                    ) { customEditorLauncher.launch(EditorInput.Existing(only)) }
                     val addTitle = if (only.isDark) "添加浅色版" else "添加深色版"
                     options += ThemeActionSheetDialog.Option(
                         title = addTitle,
                         subtitle = "基于当前主题生成配对模式，合并为亮/暗双模主题",
                         iconRes = if (only.isDark) R.drawable.ic_baseline_light_mode_24 else R.drawable.ic_baseline_dark_mode_24,
                     ) {
-                        val draft = ThemeManager.createCounterpartDraft(only)
-                        customEditorLauncher.launch(draft)
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            try {
+                                customEditorLauncher.launch(EditorInput.Draft(ThemeManager.createCounterpartDraft(only)))
+                            } catch (error: IllegalArgumentException) {
+                                ctx.toast(error)
+                            }
+                        }
                     }
                 }
                 options += ThemeActionSheetDialog.Option(
@@ -802,8 +807,7 @@ class ThemeFragment : Fragment() {
                     iconRes = R.drawable.ic_baseline_content_copy_24,
                 ) {
                     val base = family.themeFor(previewDarkMode)
-                    val derived = deriveCustomFrom(base, UUID.randomUUID().toString())
-                    customEditorLauncher.launch(derived)
+                    openCopyDraft(base)
                 }
             }
         }
@@ -994,8 +998,7 @@ class ThemeFragment : Fragment() {
                         .setTitle(R.string.duplicate_builtin_theme)
                         .setItems(names) { _, which ->
                             val base = all[which]
-                            val derived = deriveCustomFrom(base, UUID.randomUUID().toString())
-                            customEditorLauncher.launch(derived)
+                            openCopyDraft(base)
                         }
                         .setNegativeButton(android.R.string.cancel, null)
                         .show()
@@ -1058,6 +1061,12 @@ class ThemeFragment : Fragment() {
             } catch (e: Exception) {
                 ctx.toast("导出失败：${e.message ?: "未知错误"}")
             }
+        }
+    }
+
+    private fun openCopyDraft(base: Theme) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            customEditorLauncher.launch(EditorInput.Draft(deriveCustomFrom(base, ThemeManager.newCopyName(base))))
         }
     }
 

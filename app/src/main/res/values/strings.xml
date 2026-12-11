@@ -380,6 +380,9 @@
     <string name="theme_batch_failed_item">失败：%1$s</string>
     <string name="theme_batch_more_items">其余 %1$d 项未展开。</string>
     <string name="theme_name">主题名称</string>
+    <string name="theme_copy_name">%1$s 副本</string>
+    <string name="theme_copy_short_name">主题副本</string>
+    <string name="theme_name_in_use">已有名为“%1$s”的主题</string>
     <string name="theme_name_empty">主题名称不能为空</string>
     <string name="random_theme_name_reserved">此名称保留给随机主题使用</string>
     <string name="monet_editor_select_color_resource">选择颜色资源</string>

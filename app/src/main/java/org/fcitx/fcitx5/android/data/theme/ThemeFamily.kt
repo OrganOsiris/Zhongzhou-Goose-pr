@@ -132,9 +132,12 @@ data class ThemeFamily(
         private fun pairNames(base: String): Pair<String, String> {
             val light = ThemeStoragePaths.requireName("$base·浅色")
             val dark = ThemeStoragePaths.requireName("$base·深色")
-            require("$light.json".toByteArray(Charsets.UTF_8).size <= 255) { "Pair name is too long" }
+            require(fitsDefinitionFilename(light)) { "Pair name is too long" }
             return light to dark
         }
+
+        internal fun fitsDefinitionFilename(name: String): Boolean =
+            name.length <= 200 && "$name.json".toByteArray(Charsets.UTF_8).size <= 255
 
         /**
          * 将扁平的主题列表按基础名合并为亮/暗统一家族，保持每个家族首次出现的顺序。
@@ -219,10 +222,13 @@ data class ThemeFamily(
         /**
          * 为已有单色主题生成配对变体的默认名称，保证能自动归入同一个 ThemeFamily。
          */
-        fun counterpartName(source: Theme): String {
+        fun counterpartName(source: Theme, occupied: Set<String> = emptySet()): String {
             val (base, _) = parseBase(source)
-            val targetSuffix = if (source.isDark) "·浅色" else "·深色"
-            return "$base$targetSuffix"
+            val suffixes = if (source.isDark) LIGHT_SUFFIXES else DARK_SUFFIXES
+            val name = suffixes.asSequence().map { base + it }.firstOrNull { candidate ->
+                occupied.none { it.equals(candidate, ignoreCase = true) } && fitsDefinitionFilename(candidate)
+            }
+            return ThemeStoragePaths.requireName(requireNotNull(name) { "无法分配配对主题名称" })
         }
     }
 }

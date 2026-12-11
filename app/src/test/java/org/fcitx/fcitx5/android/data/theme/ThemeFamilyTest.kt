@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeFamilyTest {
+    @Test fun counterpartNamesFollowTheSourceFamilyInBothDirectionsAndSkipOccupiedNames() {
+        val light = ThemePreset.PixelLight.deriveCustomNoBackground("Industrial Orange Light")
+        val dark = ThemePreset.PixelDark.deriveCustomNoBackground("Industrial Orange Dark")
+        assertEquals("Industrial Orange·浅色", ThemeFamily.counterpartName(dark))
+        val preferred = ThemeFamily.counterpartName(light)
+        assertEquals("Industrial Orange·深色", preferred)
+        val alternative = ThemeFamily.counterpartName(light, setOf(preferred))
+        assertTrue(alternative != preferred)
+        val family = ThemeFamily.group(listOf(light, dark.copy(name = alternative))).single()
+        assertEquals("Industrial Orange", family.displayName)
+        assertTrue(family.isDualMode)
+    }
+
     @Test
     fun lightAndDarkCustomThemesAreOneDeletionFamily() {
         val light = ThemePreset.PixelLight.deriveCustomNoBackground("风吹荷·浅色")

@@ -130,10 +130,19 @@ class CustomThemeActivity : SettingsUiActivity() {
         data class Deleted(val name: String) : BackgroundResult
     }
 
-    class Contract : ActivityResultContract<Theme.Custom?, BackgroundResult?>() {
-        override fun createIntent(context: Context, input: Theme.Custom?): Intent =
+    sealed class EditorInput(val theme: Theme.Custom) {
+        class Existing(theme: Theme.Custom) : EditorInput(theme)
+        class Draft(theme: Theme.Custom) : EditorInput(theme)
+    }
+
+    class Contract : ActivityResultContract<EditorInput?, BackgroundResult?>() {
+        override fun createIntent(context: Context, input: EditorInput?): Intent =
             Intent(context, CustomThemeActivity::class.java).apply {
-                putExtra(ORIGIN_THEME, input)
+                when (input) {
+                    is EditorInput.Existing -> putExtra(ORIGIN_THEME, input.theme)
+                    is EditorInput.Draft -> putExtra(DRAFT_THEME, input.theme)
+                    null -> Unit // Create an image theme with the crop picker.
+                }
             }
 
         override fun parseResult(resultCode: Int, intent: Intent?): BackgroundResult? =
@@ -1251,7 +1260,7 @@ class CustomThemeActivity : SettingsUiActivity() {
             waitingForCrop = false
             when (result) {
                 CropResult.Fail -> {
-                    if (newCreated) cancel()
+                    if (newCreated && !intent.hasExtra(DRAFT_THEME)) cancel()
                 }
                 is CropResult.Success -> {
                     ensureBackgroundStorageFiles()
@@ -1385,8 +1394,9 @@ class CustomThemeActivity : SettingsUiActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val origin = intent?.parcelable<Theme.Custom>(ORIGIN_THEME)
+        val seed = intent?.parcelable<Theme.Custom>(DRAFT_THEME)
         val restored = savedInstanceState?.let { BundleCompat.getParcelable(it, STATE_THEME, Theme.Custom::class.java) }
-        theme = restored ?: origin ?: run {
+        theme = restored ?: origin ?: seed ?: run {
             val (name, cropped, source) = ThemeFilesManager.newCustomBackgroundImages()
             ThemePreset.TransparentDark.deriveCustomBackground(name, cropped.path, source.path)
         }
@@ -1424,7 +1434,7 @@ class CustomThemeActivity : SettingsUiActivity() {
         initialThemeSnapshot = savedInstanceState?.let {
             BundleCompat.getParcelable(it, STATE_INITIAL, Theme.Custom::class.java)
         } ?: effectiveThemeForDirtyCheck()
-        if (newCreated && savedInstanceState == null) {
+        if (newCreated && seed == null && savedInstanceState == null) {
             cropLabel.visibility = View.GONE
             previewUi.onSizeMeasured = { w, h ->
                 previewUi.onSizeMeasured = null
@@ -1700,6 +1710,7 @@ class CustomThemeActivity : SettingsUiActivity() {
         private const val INLINE_COLOR_EDITOR_TAG = "inline_color_editor"
         const val RESULT = "result"
         const val ORIGIN_THEME = "origin_theme"
+        private const val DRAFT_THEME = "draft_theme"
 
         /**
          * 默认展开的颜色分组数（其余收起，点组头展开）。

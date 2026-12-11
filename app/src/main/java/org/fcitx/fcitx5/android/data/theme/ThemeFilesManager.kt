@@ -163,8 +163,9 @@ object ThemeFilesManager {
     }
 
     @Synchronized
-    internal fun saveEditedTheme(theme: Theme.Custom, cropped: File?, source: File?): Theme.Custom {
+    internal fun saveEditedTheme(theme: Theme.Custom, cropped: File?, source: File?, requireNewName: Boolean = false): Theme.Custom {
         ThemeStoragePaths.requireName(theme.name)
+        require(!requireNewName || !themeFile(theme).exists()) { appContext.getString(R.string.theme_name_in_use, theme.name) }
         if (cropped == null || theme.backgroundImage == null) {
             saveThemeFiles(theme)
             return theme
