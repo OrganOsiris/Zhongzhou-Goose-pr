@@ -4245,7 +4245,14 @@ abstract class BaseKeyboard(
         val key = resolveMacroKey(code)
         val service = macro.service
         val editor = macro.editor
-        if (service != null && editor != null && key.keyCode >= 0) {
+        // 大写字母宏（如自定义布局里的 fcitx:"A" 单键 tap）的 shift 只是「大小写」语义，
+        // 用 Virtual|Shift state 就能完整表达，与字母键走同一条 Virtual keysym 路径。
+        // 若走下面的物理模拟分支，会额外发一个独立的 Shift_L 单敲：Rime 的 ascii_composer /
+        // tiger_sentence_ascii 在 Shift_L 松开时翻转 ascii_mode，于是 CapsLock 锁定后打
+        // A/X/C/V 这类宏键会随击键时序随机切成英文。因此字母 shift 一律走 Virtual 分支，
+        // 绝不产生独立的 Shift 物理键。
+        val letterShift = key.shift && code.length == 1 && code[0].isLetter()
+        if (service != null && editor != null && key.keyCode >= 0 && !letterShift) {
             // Capture the mode once for both halves; modifiers or focus can change before UP.
             val virtualDigit = allowVirtualDigit && !key.shift && service.useVirtualNumpadDigitForMacroTap(key.keyCode)
             fun send(keyCode: Int, scanCode: Int, virtualMacroKey: Boolean = false) {
@@ -4256,6 +4263,16 @@ abstract class BaseKeyboard(
             }
             if (key.shift) send(shiftKeyCode, shiftScanCode)
             send(key.keyCode, key.scanCode, virtualDigit)
+        } else if (letterShift) {
+            // 大写字母宏走 Virtual keysym：发送大写字母 + Virtual|Shift state，交给 Rime 组成候选。
+            press.send(
+                down = { onAction(KeyAction.FcitxKeyAction(code.uppercase(), key.scanCode, key.states, up = false)) },
+                up = {
+                    if (macro.execution.isCurrent) {
+                        onAction(KeyAction.FcitxKeyAction(code.uppercase(), key.scanCode, key.states, up = true))
+                    }
+                }
+            )
         } else {
             press.send(
                 down = { onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = false)) },
@@ -4274,9 +4291,13 @@ abstract class BaseKeyboard(
             // Explicit Up can also release a key held by another input source.
             val key = resolveMacroKey(code)
             val service = macro.service
-            if (service != null && key.keyCode >= 0) {
+            // 与 sendFcitxKeyDown 对称：大写字母宏的 shift 走 Virtual keysym，不发独立的 Shift 物理键。
+            val letterShift = key.shift && code.length == 1 && code[0].isLetter()
+            if (service != null && key.keyCode >= 0 && !letterShift) {
                 service.sendSimulatedKeyEvent(key.keyCode, key.scanCode, KeyEvent.ACTION_UP, fromMacro = true)
                 if (key.shift) service.sendSimulatedKeyEvent(shiftKeyCode, shiftScanCode, KeyEvent.ACTION_UP, fromMacro = true)
+            } else if (letterShift) {
+                onAction(KeyAction.FcitxKeyAction(code.uppercase(), key.scanCode, key.states, up = true))
             } else onAction(KeyAction.FcitxKeyAction(key.action, key.scanCode, key.states, up = true))
         }
     }
