@@ -9,6 +9,7 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import androidx.appcompat.view.ContextThemeWrapper
 import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -22,6 +23,8 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.theme.IconTheme
+import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorUi
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.input.keyboard.StickyModifier
@@ -244,6 +247,29 @@ class KeyboardEditorUiBuilder(private val activity: android.content.Context) {
         field.addView(editText)
         container.addView(field)
         return container to editText
+    }
+
+    fun createIconSlotField(parent: LinearLayout, type: String, value: String): EditText {
+        val field = TextInputLayout(ContextThemeWrapper(activity, R.style.ThemeOverlay_Fcitx_KeyboardEditor)).apply {
+            hint = activity.getString(R.string.layout_editor_icon_slot)
+            helperText = activity.getString(R.string.layout_editor_icon_slot_hint)
+            endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
+        }
+        val slots = buildSet {
+            if (type == "SpaceKey" || type == "MiniSpaceKey") add("keys.space")
+            addAll(IconThemeManager.activeTheme.icons.keys.sorted())
+            addAll(IconTheme.ALL_SLOTS)
+        }
+        val input = MaterialAutoCompleteTextView(field.context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            threshold = 1
+            setSimpleItems(slots.toTypedArray())
+            setText(value, false)
+        }
+        field.addView(input, LinearLayout.LayoutParams(-1, -2))
+        parent.addView(field, LinearLayout.LayoutParams(-1, -2))
+        return input
     }
 
     /**

@@ -1344,6 +1344,10 @@ class TextKeyboard private constructor(
         val returnKeys = mutableListOf<ImageView>()
 
         allViews.forEach { view ->
+            // The key view draws a valid explicit slot itself. Only the remaining Shift/Enter
+            // images follow CapsState and the editor action (also when a skin lacks the slot).
+            if (view is KeyView && view.displaysExplicitImage &&
+                (view.tag == R.id.button_caps || view.tag == R.id.button_return)) return@forEach
             when (view.tag) {
                 R.id.button_caps -> iconViewOf(view)?.let(caps::add)
                 R.id.button_backspace -> iconViewOf(view)?.let(backspace::add)
@@ -2124,12 +2128,14 @@ class TextKeyboard private constructor(
     }
 
     override fun onIconThemeRefreshed() {
+        specialKeyViews = findAllSpecialKeyViews()
         // Shift 图标按 CapsState 选槽位（keys.capslock.none/once/lock），而通用刷新只认构造期
         // 固定的 none；这里按当前状态再校正一次，切图标主题时不会把已按下的 Shift 画回未按下。
         updateCapsButtonIcon()
     }
 
     private fun updateCapsButtonIcon() {
+        if (specialKeyViews.caps.isEmpty()) return
         val displayLock = isDisplayCapsOn()
         val slots = when (capsState) {
             CapsState.None -> if (displayLock) listOf("keys.capslock.lock") else listOf("keys.capslock.none")

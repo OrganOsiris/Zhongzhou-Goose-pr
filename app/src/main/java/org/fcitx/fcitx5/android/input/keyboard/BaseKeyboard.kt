@@ -2165,10 +2165,11 @@ abstract class BaseKeyboard(
                 activeDef.effectiveIconSlot,
                 // 语言键在 ASCII 态换另一枚图标（与工具栏语言切换按钮同款逻辑），
                 // 其余图标键没有 ASCII 变体。
-                if (def is LanguageKey) LanguageKey.ICON_SLOT_ASCII else null,
-                if (def is LanguageKey) LanguageKey.ICON_ASCII else null
+                if (activeDef is LanguageKey) LanguageKey.ICON_SLOT_ASCII else null,
+                if (activeDef is LanguageKey) LanguageKey.ICON_ASCII else null
             )
         }.apply {
+            hasExplicitIconSlot = activeDef.iconSlotOverride != null
             statisticsKeyLabel = KeyboardStatisticsLayout.label(def)
             if (statisticsKeyLabel != null) {
                 statisticsKeys[this] = Unit
@@ -2496,8 +2497,7 @@ abstract class BaseKeyboard(
         // 槽位不同就必须重建，否则键面继续显示普通态的主题图标。
         val iconSlotChanged = currentView.themedIconSlot != newDef.effectiveIconSlot ||
             currentView.themedLetterIconSlots != newDef.effectiveLetterIconSlots ||
-            ((currentView is AltTextKeyView || currentView is IconTextKeyView) &&
-                currentView.canWidenIconSlot != (newDef.iconSlotOverride != null))
+            currentView.hasExplicitIconSlot != (newDef.iconSlotOverride != null)
 
         return iconSlotChanged ||
             oldAppearance.variant != newAppearance.variant ||
