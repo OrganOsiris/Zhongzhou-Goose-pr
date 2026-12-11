@@ -1465,10 +1465,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         lastKnownConfig = uiConfig
     }
 
-    // 「随机选主题」触发状态：只在真正的新输入会话（键盘升起）换肤。
-    // 聊天里按回车发送消息属于同一输入框 restartInput，不能算新会话。
-    private var lastRandomThemeEditorKey: String? = null
-    private var lastRandomThemeAtMs = 0L
+    private var randomThemeSession: EditorSessionTracker.Token? = null
 
     override fun onWindowShown() {
         super.onWindowShown()
@@ -2106,11 +2103,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         Logx.i(LogTag.ColdStart, "service.onStartInputView restarting=$restarting")
         isInInputLifecycleCriticalPhase = true
-        // 只在真正的新输入会话随机换肤；聊天回车发送时 restarting=true，直接跳过
-        maybeRandomizeThemeOnShow(info, restarting)
         // Android may show a retained keyboard window for a non-editor too.
         // TYPE_NULL terminals are promoted by their first actual key/action.
         try {
+            maybeRandomizeThemeOnShow(restarting)
             val inputSessionGeneration = this.inputSessionGeneration
             Timber.d("onStartInputView: restarting=$restarting")
             MainService.startSyncService(this, "ime-start-input-view", imeSyncActive = true)
@@ -2153,30 +2149,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
-    /**
-     * 「随机选主题」只在键盘为新输入会话升起时触发一次。
-     *
-     * 判定依据：
-     * 1. [restarting] 为 true 表示同一个输入框重启（聊天回车发送、编辑器重建），不算升起；
-     * 2. 少数 App 会用 restarting=false 重新绑定同一个输入框，再用「输入目标键 + 最小间隔」去抖；
-     * 3. 主题库只有一个主题时，[ThemeManager.pickRandomThemeFromLibrary] 直接返回 false，无副作用。
-     */
-    private fun maybeRandomizeThemeOnShow(info: EditorInfo, restarting: Boolean) {
-        if (!ThemeManager.prefs.randomThemeOnShow.getValue()) return
-        if (restarting) return
-
-        val editorKey = buildString {
-            append(info.packageName.orEmpty()).append('|')
-            append(info.fieldId).append('|').append(info.inputType)
-        }
-        val now = SystemClock.uptimeMillis()
-        if (editorKey == lastRandomThemeEditorKey &&
-            now - lastRandomThemeAtMs < RANDOM_THEME_MIN_INTERVAL_MS
-        ) {
-            return
-        }
-        lastRandomThemeEditorKey = editorKey
-        lastRandomThemeAtMs = now
+    private fun maybeRandomizeThemeOnShow(restarting: Boolean) {
+        if (restarting || !ThemeManager.prefs.randomThemeOnShow.getValue() || randomThemeSession?.isCurrent() == true) return
+        randomThemeSession = editorSession.capture() ?: return
         ThemeManager.pickRandomThemeFromLibrary()
     }
 
@@ -2655,7 +2630,5 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     companion object {
         const val DefaultHighlightColor = 0x66008577 // material_deep_teal_500 with alpha 0.4
         const val DeleteSurroundingFlag = "org.fcitx.fcitx5.android.DELETE_SURROUNDING"
-        /** 同一输入框在 1.5 秒内重复绑定时不重复随机换肤。 */
-        private const val RANDOM_THEME_MIN_INTERVAL_MS = 1500L
     }
 }

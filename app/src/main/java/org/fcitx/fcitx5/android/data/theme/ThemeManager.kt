@@ -570,7 +570,8 @@ object ThemeManager {
      */
     fun pickRandomThemeFromLibrary(): Boolean {
         val families = getAllThemeFamilies()
-        val candidates = families.filter { it.id != activeThemeFamily(families).id }
+        val activeId = activeThemeFamily(families).id
+        val candidates = families.filter { it.id != activeId }
         if (candidates.isEmpty()) return false
         selectThemeFamily(candidates.random())
         return true

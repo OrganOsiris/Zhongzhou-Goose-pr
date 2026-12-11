@@ -280,6 +280,7 @@ object SettingsSearchIndex {
         R.string.punctuation_position to "punctuation_position",
         R.string.navbar_background to "navbar_background",
         R.string.follow_system_day_night_theme to "follow_system_dark_mode",
+        R.string.random_theme_on_show to "random_theme_on_show",
         R.string.light_mode_theme to "light_mode_theme",
         R.string.dark_mode_theme to "dark_mode_theme"
     )
@@ -674,6 +675,11 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.navbar_background, P_THEME,
             listOf("navbar", "导航栏", "daohanglan"),
+            route = SettingsRoute.Theme
+        ),
+        SettingsSearchEntry(
+            R.string.random_theme_on_show, P_THEME,
+            listOf("随机选主题", "随机换肤", "皮肤库", "random theme on show"),
             route = SettingsRoute.Theme
         ),
         SettingsSearchEntry(
