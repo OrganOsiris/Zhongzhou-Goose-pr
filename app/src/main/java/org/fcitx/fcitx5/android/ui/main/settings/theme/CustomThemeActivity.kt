@@ -1175,16 +1175,8 @@ class CustomThemeActivity : SettingsUiActivity() {
         darkKeys: Boolean
     ) {
         val template = if (darkKeys) ThemePreset.TransparentLight else ThemePreset.TransparentDark
-        theme = template.deriveCustomBackground(
-            theme.name,
-            background.croppedFilePath,
-            background.srcFilePath,
-            brightnessSeekBar.progress,
-            background.cropRect,
-            background.cropRotation
-        ).copy(
-            // 切换「深色按键」只换键面配色，不应改变主题的深浅极性，
-            // 也不能丢掉配对标记，否则成对皮肤保存后会被拆散
+        theme = template.deriveCustomNoBackground(theme.name).copy(
+            backgroundImage = background.copy(brightness = brightnessSeekBar.progress, darkKeys = darkKeys),
             isDark = theme.isDark,
             pairedFrom = theme.pairedFrom,
             surfaceImages = theme.surfaceImages,
@@ -1297,7 +1289,7 @@ class CustomThemeActivity : SettingsUiActivity() {
                         brightnessSeekBar.progress = 70
                         blurRadiusSeekBar.progress = 10
                         suppressVariantSwitchCallback = true
-                        variantSwitch.isChecked = !theme.isDark
+                        variantSwitch.isChecked = theme.backgroundImage?.darkKeys ?: !theme.isDark
                         suppressVariantSwitchCallback = false
                     }
                     updateBackgroundEditorVisibility()
@@ -1430,7 +1422,7 @@ class CustomThemeActivity : SettingsUiActivity() {
             brightnessSeekBar.progress = background.brightness
             blurRadiusSeekBar.progress = background.blurRadius.toInt()
             suppressVariantSwitchCallback = true
-            variantSwitch.isChecked = !theme.isDark
+            variantSwitch.isChecked = background.darkKeys ?: !theme.isDark
             suppressVariantSwitchCallback = false
             updateBlurRadiusLabel(blurRadiusSeekBar.progress)
         }

@@ -163,7 +163,8 @@ sealed class Theme : Parcelable {
             val brightness: Int = 70,
             val cropRect: @Serializable(RectSerializer::class) Rect?,
             val cropRotation: Int = 0,
-            val blurRadius: Float = 0f // 0 = no blur, 1-25 = blur radius
+            val blurRadius: Float = 0f, // 0 = no blur, 1-25 = blur radius
+            val darkKeys: Boolean? = null, // Older backgrounds used the theme's light/dark polarity.
         ) : Parcelable {
             fun toDrawable(): Drawable? {
                 return loadBitmapForRendering()?.let { bitmap ->
