@@ -176,8 +176,8 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
 
         Timber.d("isDirectBootMode=$isDirectBootMode")
 
-        AppPrefs.init(sharedPrefs)
         AppPrefsMigration.apply(sharedPrefs)
+        AppPrefs.init(sharedPrefs)
         SplitKeyboardStateManager.init(this)
         val appPrefs = AppPrefs.getInstance()
         SettingsUiPreferences.initialize(

@@ -3345,12 +3345,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                     getString(R.string.text_keyboard_layout_candidate_filter_stroke)))
             setSelection(filterModes.indexOf(currentFilterMode))
         }
-        val strokeCountHint = TextView(this).apply {
-            text = getString(R.string.text_keyboard_layout_candidate_filter_stroke_count)
-            setTextColor(settingsColor(android.R.attr.textColorSecondary))
-            setPadding(0, dp(4), 0, 0)
-        }
-
         val sizeLabel = TextView(this).apply {
             text = getString(R.string.text_keyboard_layout_aux_bar_size_percent)
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -3420,7 +3414,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
                 it.visibility = if (pinyin && vertical) View.VISIBLE else View.GONE
                 it.isEnabled = pinyin && vertical
             }
-            strokeCountHint.visibility = if (pinyin) View.GONE else View.VISIBLE
             // pinLastKey keeps its existing vertical-only product semantics in both modes.
             pinLastKeySwitch.isEnabled = vertical
             pinLastKeySwitch.alpha = a
@@ -3449,7 +3442,6 @@ class TextKeyboardLayoutEditorActivity : SettingsUiActivity() {
         container.addView(positionSpinner)
         container.addView(filterModeLabel)
         container.addView(filterModeSpinner)
-        container.addView(strokeCountHint)
         container.addView(sizeLabel)
         container.addView(sizeSeek)
         container.addView(sizeValue)

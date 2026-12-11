@@ -165,6 +165,7 @@ object SettingsSearchIndex {
         R.string.keyboard_long_press_delay to "keyboard_long_press_delay",
         R.string.swipe_symbol_behavior to "swipe_symbol_behavior",
         R.string.stroke_gesture_enabled to "stroke_gesture_enabled",
+        R.string.stroke_gesture_sensitivity to "stroke_gesture_sensitivity",
         R.string.keep_keyboard_letters_uppercase to "keep_keyboard_letters_uppercase",
         R.string.reset_keyboard_on_focus_change to "reset_keyboard_on_focus_change",
         R.string.space_long_press_behavior to "space_long_press_behavior",
@@ -774,6 +775,11 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.stroke_gesture_enabled, P_KEYBOARD,
             listOf("stroke", "gesture", "笔画", "划动", "横竖撇捺折", "轨迹"),
+            route = keyboard(BEHAVIOR)
+        ),
+        SettingsSearchEntry(
+            R.string.stroke_gesture_sensitivity, P_KEYBOARD,
+            listOf("stroke", "gesture", "sensitivity", "笔画", "划动", "灵敏度", "误触", "起笔距离"),
             route = keyboard(BEHAVIOR)
         ),
         SettingsSearchEntry(
