@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package org.fcitx.fcitx5.android.input.config
 
+import org.fcitx.fcitx5.android.input.popup.PopupProfiles
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -92,5 +93,25 @@ class DirectBootLayoutStoreTest {
         assertEquals("a b", UserConfigFiles.normalizeTextKeyboardLayoutProfile("../a\t b/"))
         assertNull(UserConfigFiles.normalizeTextKeyboardLayoutProfile("../"))
         assertEquals("TextKeyboardLayout.custom.json", UserConfigFiles.textKeyboardLayoutFileName("custom"))
+    }
+
+    @Test fun validatorAcceptsCommentedPopupPresetAndRemovesInvalidPopupObjects() {
+        val popupDestination = File(temp.root, "de/PopupPreset.json")
+        val store = DirectBootLayoutStore(popupDestination) { json ->
+            runCatching { PopupProfiles.validate(json) }.isSuccess
+        }
+        val valid = "// custom popup\n{\"a\":[\"@\",\"#\"],\"b\":[{\"type\":\"text\",\"text\":\"ok\"}]}\n"
+        val source = temp.newFile("PopupPreset.json").apply { writeText(valid) }
+        store.syncFrom(source)
+        assertEquals(valid, popupDestination.readText())
+
+        for (invalid in listOf("""{"a":123}""", """{"a":[{"type":"text","text":""}]}""", """{"selected":"missing","profiles":{}}""")) {
+            source.writeText(valid)
+            store.syncFrom(source)
+            assertTrue(popupDestination.isFile)
+            source.writeText(invalid)
+            store.syncFrom(source)
+            assertFalse("Invalid popup preset: $invalid", popupDestination.exists())
+        }
     }
 }

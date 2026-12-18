@@ -212,7 +212,12 @@ class FcitxApplication : Application(), androidx.work.Configuration.Provider {
         // 安装内置键盘布局/主题/图标主题（幂等，后台执行，开箱即用）
         if (!isDirectBootMode) {
             UserConfigFiles.directBootTextKeyboardLayoutJson()?.let { destination ->
-                directBootLayoutSync = DirectBootLayoutSync(this, appPrefs.keyboard.textKeyboardLayoutProfile, destination)
+                directBootLayoutSync = DirectBootLayoutSync(
+                    this,
+                    appPrefs.keyboard.textKeyboardLayoutProfile,
+                    destination,
+                    popupDestination = UserConfigFiles.directBootPopupPresetJson()
+                )
             }
             BundledPresets.installAsync {
                 IconThemeManager.refreshAsync()

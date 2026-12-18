@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
+import org.fcitx.fcitx5.android.input.popup.PopupProfiles
 import timber.log.Timber
 import java.io.Closeable
 import java.io.File
@@ -23,6 +24,7 @@ internal class DirectBootLayoutSync(
     private val context: Context,
     private val profile: ManagedPreference.PString,
     destination: File,
+    popupDestination: File? = null,
     private val initialRetryMillis: Long = 1_000L
 ) : Closeable {
     init {
@@ -30,6 +32,9 @@ internal class DirectBootLayoutSync(
     }
 
     private val store = DirectBootLayoutStore(destination)
+    private val popupStore = popupDestination?.let {
+        DirectBootLayoutStore(it) { json -> runCatching { PopupProfiles.validate(json) }.isSuccess }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val rewatch = AtomicBoolean(false)
@@ -55,7 +60,7 @@ internal class DirectBootLayoutSync(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Timber.w(e, "Failed to sync Direct Boot keyboard layout")
+                    Timber.w(e, "Failed to sync Direct Boot snapshots")
                     false
                 }
                 retryMillis = if (synced) null
@@ -119,7 +124,8 @@ internal class DirectBootLayoutSync(
                 if (event and SELF_EVENTS != 0) {
                     rewatch.set(true)
                     requestSync()
-                } else if (event == 0 || path == selectedFileName) {
+                } else if (event == 0 || path == selectedFileName ||
+                    (popupStore != null && path == UserConfigFiles.POPUP_PRESET_FILE_NAME)) {
                     requestSync()
                 }
             }
@@ -128,8 +134,23 @@ internal class DirectBootLayoutSync(
         }
         selectedFileName = resolveSelectedFileName()
         val name = selectedFileName
-        if (name == null) store.clear()
-        else store.syncFrom(File(config, name))
+        var failure: Exception? = null
+        try {
+            if (name == null) store.clear()
+            else store.syncFrom(File(config, name))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failure = e
+        }
+        try {
+            popupStore?.syncFrom(File(config, UserConfigFiles.POPUP_PRESET_FILE_NAME))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (failure == null) failure = e else failure.addSuppressed(e)
+        }
+        if (failure != null) throw failure
         // The parent watch handles creation; do not mkdir and race a directory restore.
         return !config.isDirectory || configWatcher?.isWatching == true
     }

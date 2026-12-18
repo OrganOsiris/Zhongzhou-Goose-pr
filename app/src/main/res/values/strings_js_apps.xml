@@ -7,6 +7,7 @@
     <string name="js_app_shortcut_missing">无法确定要打开的 JS 应用，请在“JS 工具”中重新选择。</string>
     <string name="js_app_select_all_failed">当前输入框无法全选，请手动选择文字后打开工具。</string>
     <string name="js_app_shortcut_password">密码输入框中不可使用 JS 应用。</string>
+    <string name="js_app_direct_boot">设备解锁前不可使用 JS 应用。</string>
     <string name="youdao_free_translate">有道翻译（网页版）</string>
     <string name="bilibili_translate">哔哩哔哩翻译</string>
     <string name="js_app_none">请先导入 JS 应用插件。</string>

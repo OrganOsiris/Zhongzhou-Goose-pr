@@ -19,6 +19,7 @@ import android.util.Xml
 import android.util.AttributeSet
 import androidx.vectordrawable.graphics.drawable.VectorDrawableCompat
 import androidx.core.graphics.PathParser
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.utils.appContext
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -158,6 +159,7 @@ object ButtonIconFile {
      */
     fun resolvePath(icon: String): String? {
         if (!isFileIcon(icon)) return null
+        if (runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)) return null
         val raw = icon.removePrefix(PREFIX)
         if (raw.isEmpty()) return null
         val direct = File(raw)

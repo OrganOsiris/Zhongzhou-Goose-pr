@@ -2,6 +2,7 @@
 package org.fcitx.fcitx5.android.input.voice.js
 
 import okhttp3.OkHttpClient
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderRegistry
@@ -51,7 +52,9 @@ internal object JsVoiceProviders {
     private val lock = Any()
     private var cached: List<Spec>? = null
     private var cachedById: Map<String, Spec> = emptyMap()
+    private var cachedDirectBoot: Boolean? = null
     private var installedRevision = -1L
+    private var installedDirectBoot: Boolean? = null
 
     /** 本对象注册进注册表的 id。删除插件时只回收自己注册的那些，不动别的进程内 provider。 */
     private val registeredIds = LinkedHashSet<String>()
@@ -175,15 +178,29 @@ internal object JsVoiceProviders {
         )
     }
 
-    private fun buildSpecs(): List<Spec> {
+    private fun isDirectBootMode(): Boolean =
+        runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)
+
+    private fun buildSpecs(directBoot: Boolean): List<Spec> {
         val bundled = builtInSpecs() + builtInAppSpecs()
+        if (directBoot) return bundled
         val imported = importedSpecs()
         val replacements = imported.filter { it.overridesBuiltIn }.associateBy(Spec::id)
         val bundledIds = bundled.map(Spec::id).toSet()
         return bundled.map { replacements[it.id] ?: it } + imported.filter { it.id !in bundledIds }
     }
 
-    fun all(): List<Spec> = synchronized(lock) { cached ?: buildSpecs().also { cached = it; cachedById = it.associateBy(Spec::id) } }
+    fun all(): List<Spec> = synchronized(lock) { allLocked(isDirectBootMode()) }
+
+    private fun allLocked(directBoot: Boolean): List<Spec> {
+        val existing = cached
+        if (existing != null && cachedDirectBoot == directBoot) return existing
+        return buildSpecs(directBoot).also {
+            cached = it
+            cachedById = it.associateBy(Spec::id)
+            cachedDirectBoot = directBoot
+        }
+    }
 
     fun builtInIds(): Set<String> = (builtInSpecs() + builtInAppSpecs()).map { it.id }.toSet()
 
@@ -215,8 +232,10 @@ internal object JsVoiceProviders {
      */
     @Synchronized
     fun install() {
-        if (installedRevision == VoiceInputProviderRegistry.revision) return
-        val specs = all()
+        val directBoot = isDirectBootMode()
+        if (installedRevision == VoiceInputProviderRegistry.revision &&
+            installedDirectBoot == directBoot) return
+        val specs = synchronized(lock) { allLocked(directBoot) }
         val ids = specs.filter { it.hasVoice }.map { it.id }.toSet()
         if (registeredIds.any { it !in ids }) {
             (registeredIds - ids).forEach { VoiceInputProviderRegistry.unregister(it) }
@@ -241,6 +260,7 @@ internal object JsVoiceProviders {
             registeredIds += spec.id
         }
         installedRevision = VoiceInputProviderRegistry.revision
+        installedDirectBoot = directBoot
     }
 
     /**
@@ -254,7 +274,11 @@ internal object JsVoiceProviders {
         registeredIds.forEach { VoiceInputProviderRegistry.unregister(it) }
         registeredIds.clear()
         installedRevision = -1L
-        synchronized(lock) { cached = null }
+        installedDirectBoot = null
+        synchronized(lock) {
+            cached = null
+            cachedDirectBoot = null
+        }
         // 服务目录是从同一批脚本里求值出来的，插件换源后必须一起失效。
         JsVoiceServices.invalidate()
         install()

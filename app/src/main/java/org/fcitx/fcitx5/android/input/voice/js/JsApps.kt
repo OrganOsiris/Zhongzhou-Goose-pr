@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardSearchController
@@ -67,11 +68,13 @@ internal object JsApps {
     }
 
     fun configure(context: Context) {
+        if (isDirectBootMode()) { context.toast(R.string.js_app_direct_boot); return }
         val spec = preferred()?.first ?: return
         configure(context, spec.id)
     }
 
     fun configure(context: Context, pluginId: String) {
+        if (isDirectBootMode()) { context.toast(R.string.js_app_direct_boot); return }
         val intent = if (JsVoiceProviders.specOf(pluginId) != null) {
             JsVoicePluginSettingsActivity.intent(context, pluginId)
         } else {
@@ -81,7 +84,11 @@ internal object JsApps {
         context.startActivity(intent.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
     }
 
+    private fun isDirectBootMode(): Boolean =
+        runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)
+
     fun toggle(service: FcitxInputMethodService) {
+        if (isDirectBootMode()) { service.toast(R.string.js_app_direct_boot); return }
         val (spec, app) = preferred() ?: run { service.toast(R.string.js_app_none); return }
         toggleTarget(service, spec.id, app.id, R.string.js_app_password)
     }
@@ -106,6 +113,10 @@ internal object JsApps {
     }
 
     fun openFromMacro(service: FcitxInputMethodService, id: String, selectAll: Boolean) {
+        if (isDirectBootMode()) {
+            service.toast(R.string.js_app_direct_boot)
+            return
+        }
         val exact = JsAppButtonBinding.decode(id)
         if (exact != null) {
             openTarget(service, exact.pluginId, exact.appId, R.string.js_app_shortcut_password, selectAll, fromMacro = true)
@@ -118,6 +129,10 @@ internal object JsApps {
 
     private fun openTarget(service: FcitxInputMethodService, pluginId: String, appId: String,
         passwordMessage: Int, selectAll: Boolean = false, fromMacro: Boolean = false) {
+        if (isDirectBootMode()) {
+            service.toast(R.string.js_app_direct_boot)
+            return
+        }
         val spec = JsVoiceProviders.specOf(pluginId)
         val app = spec?.apps?.firstOrNull { it.id == appId }
         if (spec == null || app == null) {
@@ -129,6 +144,9 @@ internal object JsApps {
     }
 
     private fun prepare(service: FcitxInputMethodService, passwordMessage: Int): Boolean {
+        if (isDirectBootMode()) {
+            service.toast(R.string.js_app_direct_boot); return false
+        }
         // No plugin editor access from password fields, even after a previous grant.
         val type = service.currentInputEditorInfo?.inputType ?: return false
         val variation = type and InputType.TYPE_MASK_VARIATION

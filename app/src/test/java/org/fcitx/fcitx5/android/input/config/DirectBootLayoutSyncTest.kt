@@ -35,8 +35,11 @@ class DirectBootLayoutSyncTest {
     private val root get() = context.getExternalFilesDir(null)!!
     private val config get() = File(root, "config")
     private val destination get() = File(context.createDeviceProtectedStorageContext().filesDir, "layout.json")
+    private val popupDestination get() = File(context.createDeviceProtectedStorageContext().filesDir, "PopupPreset.json")
     private val first = """{"default":[[{"type":"AlphabetKey","main":"a"}]]}"""
     private val second = """{"default":[[{"type":"AlphabetKey","main":"b"}]]}"""
+    private val firstPopup = """{"a":["@","#"]}"""
+    private val secondPopup = """{"a":["$","%"]}"""
 
     private open class TestProvider(private val directory: File?) : ConfigProvider {
         override fun textKeyboardLayoutFile() = directory?.let { File(it, "TextKeyboardLayout.json") }
@@ -88,11 +91,15 @@ class DirectBootLayoutSyncTest {
     private fun write(name: String = "TextKeyboardLayout.json", content: String = first): File =
         File(config.apply { mkdirs() }, name).apply { writeText(content) }
 
-    private fun start(profileName: String = "default", syncContext: Context = context): ManagedPreference.PString {
+    private fun start(
+        profileName: String = "default",
+        syncContext: Context = context,
+        popupTarget: File? = null
+    ): ManagedPreference.PString {
         val prefs = context.getSharedPreferences("layout-sync", 0)
         val profile = ManagedPreference.PString(prefs, "profile", "default")
         profile.setValue(profileName)
-        sync = DirectBootLayoutSync(syncContext, profile, destination, initialRetryMillis = 25L)
+        sync = DirectBootLayoutSync(syncContext, profile, destination, popupTarget, initialRetryMillis = 25L)
         return profile
     }
 
@@ -104,9 +111,9 @@ class DirectBootLayoutSyncTest {
         }
     }
 
-    private fun awaitContent(expected: String) = awaitCondition {
+    private fun awaitContent(expected: String, target: File = destination) = awaitCondition {
         try {
-            Files.newBufferedReader(destination.toPath()).use { it.readText() } == expected
+            Files.newBufferedReader(target.toPath()).use { it.readText() } == expected
         } catch (_: FileSystemException) {
             // The sync worker may be replacing this path while the test opens it.
             false
@@ -364,5 +371,64 @@ class DirectBootLayoutSyncTest {
         assertEquals(first, destination.readText())
         DirectoryFileObserverShadow.emit(config, FileObserver.CLOSE_WRITE, source.name)
         awaitContent(second)
+    }
+
+    @Test fun popupPresetSyncsUpdatesAtomicMovesInvalidationAndDeletion() {
+        val popup = write(UserConfigFiles.POPUP_PRESET_FILE_NAME, firstPopup)
+        start(popupTarget = popupDestination)
+        awaitContent(firstPopup, popupDestination)
+        assertFalse(destination.exists())
+
+        val staged = write("PopupPreset.json.tmp", secondPopup)
+        DirectoryFileObserverShadow.emit(config, FileObserver.CLOSE_WRITE, staged.name)
+        // Negative assertion: a temp-file event must not publish the staged content.
+        Thread.sleep(100)
+        assertEquals(firstPopup, popupDestination.readText())
+
+        Files.move(staged.toPath(), popup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        DirectoryFileObserverShadow.emit(config, FileObserver.MOVED_TO, popup.name)
+        awaitContent(secondPopup, popupDestination)
+
+        popup.writeText("""{"a":123}""")
+        DirectoryFileObserverShadow.emit(config, FileObserver.CLOSE_WRITE, popup.name)
+        awaitCondition { !popupDestination.exists() }
+
+        popup.writeText(firstPopup)
+        DirectoryFileObserverShadow.emit(config, FileObserver.CLOSE_WRITE, popup.name)
+        awaitContent(firstPopup, popupDestination)
+
+        assertTrue(popup.delete())
+        DirectoryFileObserverShadow.emit(config, FileObserver.DELETE, popup.name)
+        awaitCondition { !popupDestination.exists() }
+    }
+
+    @Test fun layoutSyncFailureStillPublishesPopupPresetAndRetriesLayout() {
+        write()
+        write(UserConfigFiles.POPUP_PRESET_FILE_NAME, firstPopup)
+        val layoutStaging = File(destination.parentFile!!.apply { mkdirs() }, "${destination.name}.tmp")
+        assertTrue(layoutStaging.mkdir())
+        try {
+            start(popupTarget = popupDestination)
+            awaitContent(firstPopup, popupDestination)
+            assertFalse(destination.exists())
+        } finally {
+            assertTrue(layoutStaging.delete())
+        }
+        awaitContent(first)
+    }
+
+    @Test fun storageRecoveryPreservesAndRefreshesPopupPresetSnapshot() {
+        val popup = write(UserConfigFiles.POPUP_PRESET_FILE_NAME, secondPopup)
+        popupDestination.parentFile?.mkdirs()
+        popupDestination.writeText(firstPopup)
+        val mount = MountContext(context)
+        start(syncContext = mount, popupTarget = popupDestination)
+        assertTrue(mount.firstLookup.await(5, TimeUnit.SECONDS))
+        assertEquals(firstPopup, popupDestination.readText())
+        mount.mounted.set(true)
+        awaitContent(secondPopup, popupDestination)
+        popup.writeText(firstPopup)
+        DirectoryFileObserverShadow.emit(config, FileObserver.CLOSE_WRITE, popup.name)
+        awaitContent(firstPopup, popupDestination)
     }
 }

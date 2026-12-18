@@ -7,12 +7,15 @@ import org.fcitx.fcitx5.android.utils.FileUtil
 import java.io.File
 import java.io.IOException
 
-/** Only the selected layout is mirrored. All calls run on the sync worker, never in a getter. */
-internal class DirectBootLayoutStore(private val destination: File) {
+/** Mirrors the active keyboard layout and popup preset snapshots. All calls run on the sync worker, never in a getter. */
+internal class DirectBootLayoutStore(
+    private val destination: File,
+    private val validator: (JsonObject) -> Boolean = { true }
+) {
     private var validatedContent: String? = null
 
     fun syncFrom(source: File?) {
-        // An unavailable external volume is different from an explicitly deleted layout.
+        // An unavailable external volume is different from an explicitly deleted file.
         if (source == null) return
         if (!source.isFile) {
             clear()
@@ -21,9 +24,10 @@ internal class DirectBootLayoutStore(private val destination: File) {
         val content = source.readText()
         if (content != validatedContent) {
             val valid = try {
-                UserJsonConfigStore.parser.parseToJsonElement(
+                val parsed = UserJsonConfigStore.parser.parseToJsonElement(
                     UserJsonConfigStore.stripLineComments(content)
-                ) is JsonObject
+                )
+                parsed is JsonObject && validator(parsed)
             } catch (_: SerializationException) {
                 false
             }
@@ -42,7 +46,7 @@ internal class DirectBootLayoutStore(private val destination: File) {
     fun clear() {
         validatedContent = null
         if (destination.exists() && !destination.delete()) {
-            throw IOException("Cannot remove Direct Boot keyboard layout")
+            throw IOException("Cannot remove Direct Boot snapshot: ${destination.name}")
         }
     }
 }

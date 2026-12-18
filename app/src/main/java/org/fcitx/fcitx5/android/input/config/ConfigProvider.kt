@@ -32,7 +32,12 @@ object DefaultConfigProvider : ConfigProvider {
         val profile = AppPrefs.getInstance().keyboard.textKeyboardLayoutProfile.getValue()
         return UserConfigFiles.textKeyboardLayoutJson(profile)
     }
-    override fun popupPresetFile(): File? = UserConfigFiles.popupPresetJson()
+    override fun popupPresetFile(): File? {
+        if (FcitxApplication.getInstance().isDirectBootMode) {
+            return UserConfigFiles.directBootPopupPresetJson()?.takeIf { it.isFile }
+        }
+        return UserConfigFiles.popupPresetJson()
+    }
     override fun fontsetFile(): File? = UserConfigFiles.fontsetJson()
     override fun buttonsLayoutConfigFile(): File? = UserConfigFiles.buttonsLayoutConfig()
     override fun writeFontsetPathMap(pathMap: Map<String, List<String>>): Result<File> =
@@ -153,6 +158,11 @@ object ConfigProviders {
     fun addPopupPresetListener(listener: () -> Unit) {
         popupPresetListeners.add(listener)
         ensureWatching()
+    }
+
+    @Synchronized
+    fun removePopupPresetListener(listener: () -> Unit) {
+        popupPresetListeners.remove(listener)
     }
 
     @Synchronized
