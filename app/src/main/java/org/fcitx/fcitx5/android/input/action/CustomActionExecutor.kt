@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
 import android.widget.Toast
+import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
 import org.fcitx.fcitx5.android.input.action.ButtonAction
@@ -75,6 +76,9 @@ private val EDIT_ACTION_MAP = mapOf(
 private val ROUTE_MAP = mapOf(
     "addon_list" to SettingsRoute.AddonList
 )
+
+private fun isDirectBootMode(): Boolean =
+    runCatching { FcitxApplication.getInstance().isDirectBootMode }.getOrDefault(false)
 
 fun resolveKeyCode(fcitxKey: String): Int {
     FCITX_KEY_TO_ANDROID[fcitxKey]?.let { return it }
@@ -144,6 +148,16 @@ fun executeMacroSteps(steps: List<MacroStep>, service: FcitxInputMethodService, 
                 } else if (ButtonAction.fromId(step.id) != null || step.id.startsWith(org.fcitx.fcitx5.android.input.popup.FOLDER_PREFIX)) {
                     service.inputView?.executeButtonAction(step.id)
                 } else {
+                    val isCredentialAction = ROUTE_MAP.containsKey(step.id) ||
+                        step.id == "edit_buttons" ||
+                        step.id == "split_keyboard_calibration" ||
+                        step.id == "web_editor_bridge"
+                    if (isCredentialAction && isDirectBootMode()) {
+                        (context ?: service).let {
+                            Toast.makeText(it, R.string.direct_boot_action_unavailable, Toast.LENGTH_SHORT).show()
+                        }
+                        continue
+                    }
                     val route = ROUTE_MAP[step.id]
                     if (route != null && context != null) {
                         AppUtil.launchMainToRoute(context, route)

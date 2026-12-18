@@ -574,6 +574,7 @@
     <string name="edit_button_id_reserved">标识是保留的</string>
     <string name="edit_button_id_duplicate">标识已存在</string>
     <string name="edit_button_unknown_action">未知动作: %s</string>
+    <string name="direct_boot_action_unavailable">设备解锁前不可打开此功能。</string>
     <string name="delete_button_title">删除按钮</string>
     <string name="delete_button_confirm">删除此按钮？</string>
     <string name="popup_editor_add_mapping">添加菜单</string>

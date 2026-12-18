@@ -35,7 +35,10 @@ import org.fcitx.fcitx5.android.input.config.UserConfigFiles
 import org.fcitx.fcitx5.android.input.config.DefaultConfigProvider
 import org.fcitx.fcitx5.android.input.clipboard.ClipboardContent
 import org.fcitx.fcitx5.android.input.font.DefaultFontProvider
+import org.fcitx.fcitx5.android.input.FcitxInputMethodService
+import org.fcitx.fcitx5.android.input.action.executeMacroSteps
 import org.fcitx.fcitx5.android.input.keyboard.AlphabetKey
+import org.fcitx.fcitx5.android.input.keyboard.MacroStep
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboardLayoutState
 import org.fcitx.fcitx5.android.input.popup.PopupButtonCatalog
@@ -49,6 +52,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -271,6 +275,24 @@ class DirectBootStartupTest {
                 .filterIsInstance<AlphabetKey>().joinToString("") { it.character.lowercase() }
             assertEquals(letters, actual)
         } finally { TextKeyboard.setPasswordDefaultLayout(false) }
+        assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
+        assertEquals(0, access.externalReads)
+    }
+
+    @Test fun directBootBlocksCredentialMacroAppActionsWithoutStartingActivitiesOrBridge() {
+        val base = RuntimeEnvironment.getApplication()
+        shadowOf(base.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        val access = StorageAccess()
+        val app = startApplication(StorageContext(base, access))
+        assertTrue(app.isDirectBootMode)
+        val service = Robolectric.buildService(FcitxInputMethodService::class.java).get()
+        for (actionId in listOf("addon_list", "edit_buttons", "split_keyboard_calibration", "web_editor_bridge")) {
+            ShadowToast.reset()
+            executeMacroSteps(listOf(MacroStep.AppAction(actionId)), service, app)
+            assertNull("Action $actionId must not start an Activity in Direct Boot", shadowOf(app).nextStartedActivity)
+            assertEquals(app.getString(R.string.direct_boot_action_unavailable), ShadowToast.getTextOfLatestToast())
+        }
+        assertNull(org.fcitx.fcitx5.android.ui.main.settings.behavior.webeditor.ImeWebEditorBridgeServer.currentSession())
         assertTrue("CE reads: ${access.credentialReads}", access.credentialReads.isEmpty())
         assertEquals(0, access.externalReads)
     }
