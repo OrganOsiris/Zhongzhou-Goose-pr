@@ -686,7 +686,7 @@ class KeyboardPreviewUi(override val ctx: Context, val theme: Theme) : Ui {
             R.drawable.ic_baseline_arrow_drop_down_24,
             "system.hide_keyboard"
         )
-        val buttonsUi = ButtonsBarUi(ctx, theme, config.displayedKawaiiBarButtons(keyboardPrefs.showVoiceInputButton.getValue()))
+        val buttonsUi = ButtonsBarUi(ctx, theme, config.displayedKawaiiBarButtons())
         buttonsUi.root.buttonPosition = config.kawaiiBarPosition
         for (index in 0 until buttonsUi.root.childCount) {
             buttonsUi.root.getChildAt(index).isEnabled = false

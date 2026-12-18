@@ -112,7 +112,7 @@ class StrokeGestureSensitivityPreferenceTest {
                 .putInt(key, legacyValue)
                 .commit())
             AppPrefsMigration.apply(storage)
-            assertEquals(3, storage.getInt("app_prefs_migration_version", 0))
+            assertEquals(4, storage.getInt("app_prefs_migration_version", 0))
             assertEquals(level.name, storage.getString(key, null))
             assertEquals(level, AppPrefs(storage).keyboard.strokeGestureSensitivity.getValue())
         }
@@ -130,7 +130,7 @@ class StrokeGestureSensitivityPreferenceTest {
     }
 
     @Test fun restoredSliderValueIsRepairedRegardlessOfMigrationVersion() {
-        for (version in listOf(3, 4)) {
+        for (version in listOf(4, 5)) {
             assertTrue(storage.edit().putInt("app_prefs_migration_version", version).putInt(key, 0).commit())
             AppPrefsMigration.apply(storage)
             assertEquals("LOW", storage.getString(key, null))

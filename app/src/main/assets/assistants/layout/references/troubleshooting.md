@@ -11,7 +11,7 @@
 | 某 Rime 方案未命中 | 子布局应在 rime 内；实际 schema ID 优先显示名；若 ID 与旧名都存在，先看 ID 项 |
 | 分体时用通用键盘而非方案普通键盘 | 按[分体优先顺序](<format.md#selection>)，base split 先于方案普通项；需要方案自己的 split |
 | 横屏专用 Rows 不出现 | 当前没有 landscape/split_landscape 形态；用既有行与横屏高度/边距设置 |
-| 按键消失 | type 缺失、MacroKey 缺 tap、StickyModifierKey.modifier 非法、LanguageKey 被设置隐藏 |
+| 按键消失 | type 缺失、MacroKey 缺 tap、StickyModifierKey.modifier 非法 |
 | 拼错键型却出现空格 | 普通 createKeyDef 未知 type 回退 SpaceKey，逐字核对[14 键型](<keys.md>) |
 | 键面显示问号但点击仍句点 | SymbolKey.label 仅外观；若要发送 question，用 MacroKey 的 Fcitx tap 或字面 text，明确两者语义 |
 | displayText 不随 Shift | 显式非空覆盖按原样显示；删除覆盖恢复固有大小写 |

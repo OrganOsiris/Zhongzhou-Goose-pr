@@ -6,7 +6,12 @@ package org.fcitx.fcitx5.android.input.config
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.fcitx.fcitx5.android.input.keyboard.MacroStep
+import org.fcitx.fcitx5.android.utils.FileUtil
+import java.io.File
 
 /**
  * Represents a configurable button on Kawaii Bar or Status Area.
@@ -169,14 +174,37 @@ data class ButtonsLayoutConfig(
  * Respect the saved list: removing a default button must not add it back on the next load.
  */
 fun ButtonsLayoutConfig.displayedKawaiiBarButtons(
-    showVoice: Boolean = false,
     password: Boolean = false
-): List<ConfigurableButton> {
-    val buttons = kawaiiBarButtons.visibleButtons(password)
-    if (showVoice && !password && (buttons + statusAreaButtons).includingMembers().none { it.id == "voice_input" }) {
-        return buttons + ConfigurableButton("voice_input")
+): List<ConfigurableButton> = kawaiiBarButtons.visibleButtons(password)
+
+/** Whether either the toolbar or status area already exposes the voice input action. */
+fun ButtonsLayoutConfig.hasVoiceInputButton(): Boolean =
+    (kawaiiBarButtons + statusAreaButtons).includingMembers().any { it.id == "voice_input" }
+
+private val migrationJson = Json { prettyPrint = true }
+
+/**
+ * One-time migration for the retired `show_voice_input_button` preference.
+ *
+ * The old switch appended a voice button to the toolbar at runtime. Now that the toolbar is
+ * fully configurable, persist that button once so existing users keep seeing it in the same
+ * position and can edit or remove it in the button customizer.
+ */
+internal fun migrateLegacyVoiceInputButton(file: File): Boolean {
+    val config = if (file.exists()) {
+        runCatching { UserJsonConfigStore.parser.decodeFromString<ButtonsLayoutConfig>(file.readText()) }
+            .getOrNull() ?: return false
+    } else {
+        ButtonsLayoutConfig.default()
     }
-    return buttons
+    if (config.hasVoiceInputButton()) return true
+    val migrated = config.copy(
+        kawaiiBarButtons = config.kawaiiBarButtons + ConfigurableButton("voice_input")
+    )
+    return runCatching {
+        FileUtil.writeAtomically(file, migrationJson.encodeToString(migrated) + "\n")
+        true
+    }.getOrDefault(false)
 }
 
 /**

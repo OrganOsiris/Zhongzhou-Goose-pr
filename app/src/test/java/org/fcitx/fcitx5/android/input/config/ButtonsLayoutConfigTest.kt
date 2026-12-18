@@ -23,11 +23,11 @@ class ButtonsLayoutConfigTest {
         val saved = ButtonsLayoutConfig(listOf(folder), emptyList(), kawaiiBarPosition = 27)
         val restored = Json.decodeFromString<ButtonsLayoutConfig>(Json.encodeToString(saved))
         assertEquals(saved, restored)
-        assertEquals(listOf(folder), restored.displayedKawaiiBarButtons(showVoice = true))
-        val visible = restored.displayedKawaiiBarButtons(showVoice = true, password = true).single()
+        assertEquals(listOf(folder), restored.displayedKawaiiBarButtons())
+        val visible = restored.displayedKawaiiBarButtons(password = true).single()
         assertEquals(listOf(app), visible.members)
         assertFalse(visible.tapFirst)
-        assertTrue(ButtonsLayoutConfig(emptyList(), listOf(folder)).displayedKawaiiBarButtons(showVoice = true).isEmpty())
+        assertTrue(ButtonsLayoutConfig(emptyList(), listOf(folder)).displayedKawaiiBarButtons().isEmpty())
     }
 
     @Test fun invalidMembersNeverExposeFixedControlsOrNestedFolders() {
@@ -65,5 +65,44 @@ class ButtonsLayoutConfigTest {
         val config = ButtonsLayoutConfig(configured + ConfigurableButton("more"), emptyList())
         assertEquals(configured, config.displayedKawaiiBarButtons())
         assertTrue(config.copy(kawaiiBarButtons = emptyList()).displayedKawaiiBarButtons().isEmpty())
+    }
+
+    @Test fun retiredVoiceSwitchMigrationPersistsTheButtonOnce() {
+        val file = java.io.File.createTempFile("buttons-layout-", ".json").apply { delete() }
+        try {
+            assertTrue(migrateLegacyVoiceInputButton(file))
+            val migrated = Json.decodeFromString<ButtonsLayoutConfig>(file.readText())
+            assertEquals(ButtonsLayoutConfig.default().kawaiiBarButtons + ConfigurableButton("voice_input"),
+                migrated.kawaiiBarButtons)
+            assertTrue(migrated.hasVoiceInputButton())
+            val written = file.readText()
+            assertTrue(migrateLegacyVoiceInputButton(file))
+            assertEquals(written, file.readText())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun retiredVoiceSwitchMigrationPreservesConfiguredVoiceButtonAndMalformedFiles() {
+        val configured = ButtonsLayoutConfig.default().let {
+            it.copy(statusAreaButtons = it.statusAreaButtons + ConfigurableButton("voice_input", text = "语"))
+        }
+        val file = java.io.File.createTempFile("buttons-layout-", ".json").apply {
+            writeText(Json.encodeToString(configured))
+        }
+        try {
+            assertTrue(migrateLegacyVoiceInputButton(file))
+            assertEquals(configured, Json.decodeFromString<ButtonsLayoutConfig>(file.readText()))
+        } finally {
+            file.delete()
+        }
+
+        val malformed = java.io.File.createTempFile("buttons-layout-", ".json").apply { writeText("{") }
+        try {
+            assertFalse(migrateLegacyVoiceInputButton(malformed))
+            assertEquals("{", malformed.readText())
+        } finally {
+            malformed.delete()
+        }
     }
 }

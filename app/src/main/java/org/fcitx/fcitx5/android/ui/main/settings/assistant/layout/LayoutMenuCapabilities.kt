@@ -5,6 +5,7 @@ import kotlinx.serialization.json.*
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.config.ConfigurableButton
+import org.fcitx.fcitx5.android.input.config.includingMembers
 import org.fcitx.fcitx5.android.input.font.FontProviders
 import org.fcitx.fcitx5.android.input.popup.FOLDER_PREFIX
 import org.fcitx.fcitx5.android.input.popup.PopupProfiles
@@ -17,6 +18,7 @@ internal class LayoutMenuCapabilities(
 ) {
     private val folders = buttons.filter { it.isFolder }.groupBy { it.id }
         .mapNotNull { (id, matches) -> matches.singleOrNull()?.let { id to it } }.toMap()
+    private val hasVoiceInputButton = buttons.includingMembers().any { it.id == "voice_input" }
     val targets = LayoutMenuTargets(popups.names.toSet(), folders.keys.mapTo(mutableSetOf()) { FOLDER_PREFIX + it })
     private val definitions get() = popups.definitions
 
@@ -95,7 +97,7 @@ internal class LayoutMenuCapabilities(
                 put("customSizes", FontProviders.hasCustomFontSizes())
                 put("popupKeySp", FontProviders.getFontSize("popup_key_font", 23f))
             }
-            "voice" -> put("showVoiceInputButton", keyboard.showVoiceInputButton.getValue())
+            "voice" -> put("voiceInputButtonConfigured", hasVoiceInputButton)
         }
     }
 

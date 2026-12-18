@@ -171,7 +171,6 @@ object SettingsSearchIndex {
         R.string.space_long_press_behavior to "space_long_press_behavior",
         R.string.space_key_label_mode to "space_key_label_mode",
         R.string.space_swipe_move_cursor to "space_swipe_move_cursor",
-        R.string.show_lang_switch_key to "show_lang_switch_key",
         R.string.use_single_rime_session to "use_single_rime_session",
         R.string.start_in_chinese_mode to "start_in_chinese_mode",
         R.string.allow_ime_in_password_fields to "allow_ime_in_password_fields",
@@ -203,7 +202,6 @@ object SettingsSearchIndex {
         R.string.expanded_candidate_style to "expanded_candidate_style",
 
         /* 键盘 · 语音 */
-        R.string.show_voice_input_button to "show_voice_input_button",
         R.string.preferred_voice_input to "preferred_voice_input",
 
         /* 键盘形态（原先无入口的两个功能） */
@@ -832,11 +830,6 @@ object SettingsSearchIndex {
             listOf("cursor", "光标", "guangbiao", "划动空格"),
             route = keyboard(BEHAVIOR)
         ),
-        SettingsSearchEntry(
-            R.string.show_lang_switch_key, P_KEYBOARD,
-            listOf("language", "语言", "yuyan", "中英", "切换键"),
-            route = keyboard(BEHAVIOR)
-        ),
 
         SettingsSearchEntry(
             R.string.keyboard_category_feedback, P_KEYBOARD,
@@ -967,11 +960,6 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.keyboard_category_voice, P_KEYBOARD,
             listOf("voice", "语音", "yuyin", "话筒"),
-            route = keyboard(VOICE)
-        ),
-        SettingsSearchEntry(
-            R.string.show_voice_input_button, P_KEYBOARD,
-            listOf("voice button", "显示语音按钮", "话筒"),
             route = keyboard(VOICE)
         ),
         SettingsSearchEntry(
@@ -1295,7 +1283,7 @@ object SettingsSearchIndex {
         ),
         SettingsSearchEntry(
             R.string.vivo_keypress_workaround, P_ADVANCED,
-            listOf("vivo", "origin", "按键检测", "兼容"),
+            listOf("vivo", "origin", "xiaomi", "miui", "小米", "按键检测", "重复触发", "兼容"),
             route = SettingsRoute.Advanced
         ),
         SettingsSearchEntry(

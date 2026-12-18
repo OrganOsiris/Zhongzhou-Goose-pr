@@ -105,7 +105,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.vivo_keypress_workaround,
             "vivo_keypress_workaround",
             // Some vivo and Xiaomi input windows can dispatch a key gesture more than once.
-            DeviceUtil.isVivoOriginOS || DeviceUtil.isMIUI
+            DeviceUtil.isVivoOriginOS || DeviceUtil.isMIUI,
+            R.string.vivo_keypress_workaround_summary
         )
         val ignoreSystemWindowInsets = switch(
             R.string.ignore_system_window_insets, "ignore_system_window_insets", false
@@ -237,9 +238,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             false
         )
 
-        val showVoiceInputButton =
-            switch(R.string.show_voice_input_button, "show_voice_input_button", false)
-        // 长按空格也会使用首选语音输入，不依赖工具栏按钮是否显示。
+        // 长按空格也会使用首选语音输入，不依赖工具栏是否配置语音按钮。
         val preferredVoiceInput = voiceInputPreference(
             R.string.preferred_voice_input, "preferred_voice_input", ""
         )
@@ -289,8 +288,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         )
         val spaceSwipeMoveCursor =
             switch(R.string.space_swipe_move_cursor, "space_swipe_move_cursor", true)
-        val showLangSwitchKey =
-            switch(R.string.show_lang_switch_key, "show_lang_switch_key", true)
         val textKeyboardLayoutProfile = ManagedPreference.PString(
             sharedPreferences,
             "text_keyboard_layout_profile",

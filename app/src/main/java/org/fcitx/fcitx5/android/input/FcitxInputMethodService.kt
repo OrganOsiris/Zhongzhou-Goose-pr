@@ -5,6 +5,9 @@
 
 package org.fcitx.fcitx5.android.input
 
+import org.fcitx.fcitx5.android.input.config.ButtonsLayoutConfig
+import org.fcitx.fcitx5.android.input.config.ConfigProviders
+import org.fcitx.fcitx5.android.input.config.hasVoiceInputButton
 import org.fcitx.fcitx5.android.input.config.timeP4ConfigWork
 import org.fcitx.fcitx5.android.utils.P4ViewTiming
 
@@ -2343,11 +2346,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private fun ensurePreferredVoiceInputProviderAvailable() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !userManager.isUserUnlocked) return
         val keyboardPrefs = AppPrefs.getInstance().keyboard
-        val voiceInputReachable =
-            keyboardPrefs.showVoiceInputButton.getValue() ||
-                keyboardPrefs.spaceKeyLongPressBehavior.getValue() == SpaceLongPressBehavior.VoiceInput ||
-                keyboardPrefs.spaceKeyLongPressBehavior.getValue() == SpaceLongPressBehavior.VoiceInputHold
-        if (!voiceInputReachable) return
+        val spaceUsesVoice = keyboardPrefs.spaceKeyLongPressBehavior.getValue() == SpaceLongPressBehavior.VoiceInput ||
+            keyboardPrefs.spaceKeyLongPressBehavior.getValue() == SpaceLongPressBehavior.VoiceInputHold
+        if (!spaceUsesVoice) {
+            val buttonsConfig = ConfigProviders.readButtonsLayoutConfig<ButtonsLayoutConfig>()?.value
+                ?: ButtonsLayoutConfig.default()
+            if (!buttonsConfig.hasVoiceInputButton()) return
+        }
         val preferredVoiceInput = keyboardPrefs.preferredVoiceInput.getValue()
         VoiceInputProviderManager.ensureProviderAvailable(this, preferredVoiceInput)
     }

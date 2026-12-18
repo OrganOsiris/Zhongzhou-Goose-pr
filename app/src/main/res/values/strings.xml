@@ -452,7 +452,8 @@
     <string name="layout_editor_layer_submode" tools:ignore="MissingTranslation">层：%1$s</string>
     <string name="saving">保存中</string>
     <string name="delete_all_pinned_items">要删除所有置顶条目吗？</string>
-    <string name="vivo_keypress_workaround">解决 vivo Origin OS 按键检测问题</string>
+    <string name="vivo_keypress_workaround">修复部分机型按键重复触发</string>
+    <string name="vivo_keypress_workaround_summary">针对 vivo OriginOS、小米 MIUI 等会重复派发按键的机型；其他机型一般无需开启。</string>
     <string name="invalid_im">无效的输入法配置文件：\n%1$s</string>
     <string name="invalid_table_dict">无效的词典：\n%1$s</string>
     <string name="exception_table_im">未找到码表输入法配置文件（ .conf 或 .conf.in ）</string>
@@ -491,7 +492,6 @@
     <string name="space_key_label_mode_compact_when_submode">子模式激活时紧凑显示</string>
     <string name="space_key_label_mode_submode_only">仅显示子模式</string>
     <string name="space_bar_password_hint">（密码输入）</string>
-    <string name="show_lang_switch_key">显示语言切换键</string>
     <string name="horizontal_candidate_style">横向候选词样式</string>
     <string name="horizontal_candidate_never_fill">从不填充宽度</string>
     <string name="horizontal_candidate_auto_fill">按需填充宽度</string>
@@ -514,7 +514,6 @@
     <string name="main_program">主程序</string>
     <string name="edit_theme">编辑主题</string>
     <string name="reset_theme_colors" translatable="false">重置主题颜色</string>
-    <string name="show_voice_input_button">显示语音输入按钮</string>
     <string name="edit_fontset">字体设定</string>
     <string name="edit_popup_preset">长按弹出菜单</string>
     <string name="edit_buttons">编辑按钮</string>

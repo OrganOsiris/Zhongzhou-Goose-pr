@@ -400,7 +400,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "keep_keyboard_letters_uppercase",
                 "reset_keyboard_on_focus_change",
                 "space_long_press_behavior", "space_key_label_mode",
-                "space_swipe_move_cursor", "show_lang_switch_key",
+                "space_swipe_move_cursor",
             ),
             GROUP_FEEDBACK to setOf(
                 "haptic_on_keypress", "haptic_on_keyup", "haptic_on_repeat",
@@ -421,7 +421,7 @@ class KeyboardGroupFragment : ManagedPreferenceFragment(AppPrefs.getInstance().k
                 "expanded_candidate_grid_span_count_portrait",
             ),
             GROUP_VOICE to setOf(
-                "show_voice_input_button", "preferred_voice_input",
+                "preferred_voice_input",
             ),
             GROUP_EDITORS to emptySet(),
         )

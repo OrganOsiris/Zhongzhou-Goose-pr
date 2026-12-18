@@ -714,10 +714,9 @@ object LayoutJsonUtils {
      * 解析一行按键数据。
      *
      * @param rowArray 包含按键的 JSON 数组
-     * @param showLangSwitch 是否显示语言切换键（用于过滤 LanguageKey）
      * @return 解析后的 KeyJson 列表
      */
-    fun parseKeyJsonArray(rowArray: JsonArray, showLangSwitch: Boolean = true): List<KeyJson> {
+    fun parseKeyJsonArray(rowArray: JsonArray): List<KeyJson> {
         val splitRowDisabled = (rowArray.firstOrNull() as? JsonObject)
             ?.get("splitRowDisabled")?.jsonPrimitive?.booleanOrNull == true
         val keys = rowArray.mapNotNull { element ->
@@ -728,15 +727,10 @@ object LayoutJsonUtils {
                 Log.w(TAG, "Skipping non-object key element: " + element::class.simpleName)
                 return@mapNotNull null
             }
-            val type = obj["type"]?.jsonPrimitive?.content ?: ""
-            // 如果 showLangSwitch 为 false，跳过 LanguageKey
-            if (type == "LanguageKey" && !showLangSwitch) {
-                return@mapNotNull null
-            }
             parseKeyJson(obj)
         }
-        // A hidden LanguageKey can be the first serialized key. Promote its row marker to the
-        // first visible key so filtering the key does not re-enable splitting for the row.
+        // A malformed first serialized key can be skipped. Promote its row marker to the first
+        // parsed key so dropping that entry does not re-enable splitting for the row.
         return if (splitRowDisabled && keys.isNotEmpty()) {
             keys.toMutableList().apply { this[0] = this[0].copy(splitRowDisabled = true) }
         } else {

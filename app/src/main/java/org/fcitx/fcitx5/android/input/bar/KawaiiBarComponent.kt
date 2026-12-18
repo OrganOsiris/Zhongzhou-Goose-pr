@@ -170,7 +170,6 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private val clipboardMaskSensitive by prefs.clipboard.clipboardMaskSensitive
     private val expandedCandidateStyle by prefs.keyboard.expandedCandidateStyle
     private val toolbarNumRowOnPassword by prefs.keyboard.toolbarNumRowOnPassword
-    private val showVoiceInputButton by prefs.keyboard.showVoiceInputButton
     private val preferredVoiceInput by prefs.keyboard.preferredVoiceInput
 
     private var clipboardTimeoutJob: Job? = null
@@ -482,7 +481,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             cachedButtonsConfig = loaded
             loaded
         }
-        return config.copy(kawaiiBarButtons = config.displayedKawaiiBarButtons(showVoiceInputButton, isPasswordField))
+        return config.copy(kawaiiBarButtons = config.displayedKawaiiBarButtons(isPasswordField))
     }
 
     private var _idleUi: IdleUi? = null

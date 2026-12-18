@@ -12,7 +12,6 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.slider.Slider
 import com.google.android.material.slider.TickVisibilityMode
 import org.fcitx.fcitx5.android.R
-import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.barBackgroundDrawable
@@ -111,7 +110,7 @@ internal class ToolbarPositionEditor(
             applySystemButtonPreview(context, hideButton, config.hideKeyboardButton,
                 R.drawable.ic_baseline_arrow_drop_down_24, "system.hide_keyboard")
         }
-        buttons.updateConfig(config.displayedKawaiiBarButtons(AppPrefs.getInstance().keyboard.showVoiceInputButton.getValue()))
+        buttons.updateConfig(config.displayedKawaiiBarButtons())
         for (index in 0 until buttons.root.childCount) buttons.root.getChildAt(index).isEnabled = false
         previous = config
     }

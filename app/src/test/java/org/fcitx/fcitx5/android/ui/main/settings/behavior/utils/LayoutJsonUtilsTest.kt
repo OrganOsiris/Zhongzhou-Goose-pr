@@ -77,12 +77,11 @@ class LayoutJsonUtilsTest {
         assertTrue(parsed.isEmpty())
     }
 
-    /** LanguageKey filtering must still work while skipping malformed entries. */
+    /** LanguageKey is an ordinary layout key now that the global hide switch is retired. */
     @Test
-    fun languageKeyIsFilteredWhenDisabled() {
+    fun languageKeyIsParsedLikeAnyOtherKey() {
         val json = """[{"type": "LanguageKey"}, {"type": "AlphabetKey", "main": "q", "alt": "1"}]"""
-        assertEquals(2, LayoutJsonUtils.parseKeyJsonArray(row(json), showLangSwitch = true).size)
-        assertEquals(1, LayoutJsonUtils.parseKeyJsonArray(row(json), showLangSwitch = false).size)
+        assertEquals(2, LayoutJsonUtils.parseKeyJsonArray(row(json)).size)
     }
 
     /** A2: a MacroKey without a tap action is skipped instead of throwing. */
@@ -561,11 +560,9 @@ class LayoutJsonUtilsTest {
     }
 
     @Test
-    fun hiddenLanguageKeyDoesNotLoseTheSplitRowSetting() {
+    fun skippedFirstKeyDoesNotLoseTheSplitRowSetting() {
         val parsed = LayoutJsonUtils.parseKeyJsonArray(
-            row(
-                """[{"type":"LanguageKey","splitRowDisabled":true},{"type":"AlphabetKey","main":"a","alt":"1"}]"""),
-            showLangSwitch = false
+            row("""[{"splitRowDisabled":true},{"type":"AlphabetKey","main":"a","alt":"1"}]""")
         )
         assertEquals(1, parsed.size)
         assertTrue(parsed.single().splitRowDisabled == true)
