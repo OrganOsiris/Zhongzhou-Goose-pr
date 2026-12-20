@@ -115,6 +115,7 @@ import org.fcitx.fcitx5.android.input.keyboard.SpaceLongPressBehavior
 import org.fcitx.fcitx5.android.input.keyboard.StickyModifierController
 import org.fcitx.fcitx5.android.input.keyboard.TextKeyboard
 import org.fcitx.fcitx5.android.input.picker.SymbolCatalogs
+import org.fcitx.fcitx5.android.input.voice.SpeechRecognizerVoiceController
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager
 import org.fcitx.fcitx5.android.utils.InputMethodUtil
 import org.fcitx.fcitx5.android.utils.ClipboardSharedContent
@@ -196,6 +197,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var inputBindingGeneration = 0
     private var inputSessionGeneration = 0
     internal val editorSession = EditorSessionTracker()
+    internal val speechVoice = SpeechRecognizerVoiceController(this)
     internal val textProcessing = JsTextProcessingController(this)
     private val textProcessingEvents = MutableStateFlow(0L)
     private var statisticsStore: InputStats? = null
@@ -216,6 +218,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         jsAppDismiss?.invoke()
         stickyModifiers.cancelAll()
         macroInput.cancelAll()
+        speechVoice.cancel()
         if (VoiceInputProviderManager.isActive()) VoiceInputProviderManager.stop(this)
     }
     private var pendingCandidatePagingMode: Int? = null
@@ -418,9 +421,18 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private val composing = CursorRange()
     private var composingText = FormattedText.Empty
 
+    /**
+     * Set while the composing region belongs to an active SpeechRecognizer session
+     * (partial-result preview). Keyboard commits must then accept the preview as permanent
+     * text instead of silently replacing (deleting) it, and an empty Rime preedit update
+     * must not erase it.
+     */
+    private var speechPreviewComposing = false
+
     private fun resetComposingState() {
         composing.clear()
         composingText = FormattedText.Empty
+        speechPreviewComposing = false
     }
 
     private fun updateStatusIcon(entry: InputMethodEntry = fcitx.runImmediately { inputMethodEntryCached }) {
@@ -1183,6 +1195,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 updateComposingText(event.data)
             }
             is FcitxEvent.InputPanelEvent -> {
+                // Typing (Rime preedit) during a speech session accepts the preview and
+                // stops the session; the preedit must not fight the speech preview.
+                if (event.data.preedit.isNotEmpty()) onSpeechTypingInterrupt()
                 backspaceGuardPanelPreeditNotEmpty = event.data.preedit.isNotEmpty()
                 feedBackspaceGuardComposingState()
             }
@@ -1241,6 +1256,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     fun handleBackspaceDirectly() {
+        // A backspace during dictation edits the composing region the preview lives in. Turn
+        // the preview permanent first, so the deletion hits real text and the session's
+        // committed prefix stays in step with the editor.
+        acceptSpeechPreview()
         if (textProcessing.directBackspace()) return
         if (jsAppInputConnection != null) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); return }
         val ic = currentInputConnection ?: return
@@ -1276,6 +1295,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun handleReturnKey() {
+        // An enter/action gesture sends the message: accept any speech preview first, or
+        // the editor replaces it with the action and the dictated text is lost.
+        acceptSpeechPreview()
         if (jsAppInputConnection != null) { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); return }
         val ic = currentInputConnection ?: run {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
@@ -1358,6 +1380,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             !prefs.advanced.disableAnimation.getValue()
 
     private fun dispatchCommitText(text: String, cursor: Int): CommitRequestResult {
+        // A keyboard/Rime commit while a speech preview is composing accepts the preview;
+        // otherwise the commit would replace the composing region and delete the preview.
+        acceptSpeechPreview()
         textProcessing.capture(text, cursor)?.let { accepted ->
             return if (accepted) CommitRequestResult.REQUEST_ACCEPTED else CommitRequestResult.REQUEST_REJECTED
         }
@@ -1424,7 +1449,12 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (textProcessing.voice("", final = false)) return
         val ic = currentInputConnection ?: return
         if (composing.isEmpty()) return
+        // Predict the cursor back to the start of the preview before clearing: the editor's
+        // setComposingText("", 1) moves the cursor there, and a stale prediction makes the
+        // next commit miscalculate the selection by the preview length.
+        val start = composing.start
         resetComposingState()
+        selection.predict(start)
         ic.setComposingText("", 1)
     }
 
@@ -1441,6 +1471,107 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             clearVoiceComposingText()
             commitText(text)
         }
+    }
+
+    /**
+     * Show [text] as the underlined composing preview of an active SpeechRecognizer session.
+     * Mirrors [setVoiceComposingText], but marks the composing region as a speech preview so
+     * keyboard input accepts it instead of replacing it.
+     */
+    fun setSpeechComposingText(text: String) {
+        if (textProcessing.voice(text, final = false)) return
+        val ic = currentInputConnection ?: return
+        if (text.isBlank()) return
+        val start = if (composing.isEmpty()) selection.latest.start else composing.start
+        val formatted = FormattedText(
+            arrayOf(text),
+            intArrayOf(TextFormatFlag.Underline.flag),
+            text.length,
+        )
+        composing.update(start, start + text.length)
+        composingText = formatted
+        speechPreviewComposing = true
+        selection.predict(composing.end)
+        ic.setComposingText(formatted.toSpannedString(highlightColor), 1)
+        Logx.i(LogTag.Voice, "speech composing set len=${text.length} range=$composing")
+    }
+
+    /**
+     * Make the speech preview permanent in place: the composing region is finished where it
+     * stands (no delete-and-reinsert round trip, which flickered and desynchronized the
+     * selection tracker over long dictations with many phrase boundaries) and the cursor
+     * lands after it.
+     */
+    fun finishSpeechComposing() {
+        val ic = currentInputConnection ?: return
+        if (composing.isEmpty()) {
+            speechPreviewComposing = false
+            return
+        }
+        val length = composing.end - composing.start
+        val end = composing.end
+        resetComposingState()
+        ic.withBatchEdit {
+            if (selection.current.start != end) {
+                selection.predict(end)
+                ic.setSelection(end, end)
+            }
+            ic.finishComposingText()
+        }
+        Logx.i(LogTag.Voice, "speech composing finished len=$length")
+    }
+
+    /**
+     * Offset where [setSpeechComposingText] would place the next preview. Exposed so the
+     * session can tell whether the preview it composed is still sitting at the caret: a user
+     * tap elsewhere leaves the composing region behind, and the next preview would then
+     * overwrite text the user did not ask to replace.
+     */
+    fun speechComposingStart(): Int =
+        if (composing.isEmpty()) selection.latest.start else composing.start
+
+    /** Drop the speech preview without committing it and move the cursor back to its start. */
+    fun discardSpeechComposing() {
+        speechPreviewComposing = false
+        val ic = currentInputConnection ?: return
+        if (composing.isEmpty()) return
+        val start = composing.start
+        resetComposingState()
+        selection.predict(start)
+        ic.setComposingText("", 1)
+    }
+
+    /**
+     * Commit the final result of a SpeechRecognizer session. Any composing preview is
+     * replaced by [text] through [commitText]'s normal composing-replacement path.
+     */
+    fun commitSpeechText(text: String) {
+        speechPreviewComposing = false
+        if (text.isBlank()) return
+        if (textProcessing.needsOrderedKeys) { commitLiteralTextOrdered(text); return }
+        commitText(text)
+    }
+
+    /**
+     * Called before keyboard text replaces the composing region: when the region holds a
+     * speech preview, turn it into permanent text and advance the session's committed
+     * prefix so later partials/finals do not duplicate it. No-op otherwise.
+     */
+    fun acceptSpeechPreview() {
+        if (!speechPreviewComposing || composing.isEmpty()) return
+        finishSpeechComposing()
+        speechVoice.onPreviewAccepted()
+    }
+
+    /**
+     * The user started typing (Rime preedit appeared): accept any speech preview and stop
+     * the session, or the preedit and later speech partials would keep replacing (deleting)
+     * each other in the composing region.
+     */
+    private fun onSpeechTypingInterrupt() {
+        if (!speechVoice.isActive()) return
+        acceptSpeechPreview()
+        speechVoice.cancel()
     }
 
     /**
@@ -2298,7 +2429,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             val inputSessionGeneration = this.inputSessionGeneration
             Timber.d("onStartInputView: restarting=$restarting")
             MainService.startSyncService(this, "ime-start-input-view", imeSyncActive = true)
-            ensurePreferredVoiceInputProviderAvailable()
+            ensurePreferredVoiceInputProviderAvailable(info)
             postFcitxSessionJob(inputSessionGeneration) {
                 focus(true)
                 // Keep paged candidate mode enabled so candidate cursor/highlight is available.
@@ -2343,7 +2474,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         ThemeManager.pickRandomThemeFromLibrary()
     }
 
-    private fun ensurePreferredVoiceInputProviderAvailable() {
+    private fun ensurePreferredVoiceInputProviderAvailable(info: EditorInfo) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !userManager.isUserUnlocked) return
         val keyboardPrefs = AppPrefs.getInstance().keyboard
         val spaceUsesVoice = keyboardPrefs.spaceKeyLongPressBehavior.getValue() == SpaceLongPressBehavior.VoiceInput ||
@@ -2354,7 +2485,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             if (!buttonsConfig.hasVoiceInputButton()) return
         }
         val preferredVoiceInput = keyboardPrefs.preferredVoiceInput.getValue()
-        VoiceInputProviderManager.ensureProviderAvailable(this, preferredVoiceInput)
+        if (SpeechRecognizerVoiceController.isSpeechId(preferredVoiceInput)) {
+            // Password fields never offer voice input; do not load a recognition model for them.
+            if (!CapabilityFlags.fromEditorInfo(info).has(CapabilityFlag.Password)) {
+                speechVoice.warmUp()
+            }
+        } else {
+            VoiceInputProviderManager.ensureProviderAvailable(this, preferredVoiceInput)
+        }
     }
 
     override fun onUpdateSelection(
@@ -2519,8 +2657,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (connection == null || currentInputConnection !== connection || editor?.isCurrent() == false) return
         val expectedSession = FcitxDaemon.currentInputSession
         Timber.d("handleCursorUpdate: focus out/in")
+        val speechAccepted = speechPreviewComposing
         resetComposingState()
         connection.finishComposingText()
+        // Moving the cursor out of a speech preview leaves it permanent at its position.
+        if (speechAccepted) speechVoice.onPreviewAccepted()
         // reset() can commit old preedit at the new cursor. Focus cleanup revokes that composition.
         // Ordinary selection/composing ACKs cannot revoke an already queued FIFO cleanup.
         postFcitxJob {
@@ -2539,6 +2680,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     // it's not possible to set cursor inside composing text
     private fun updateComposingText(text: FormattedText) {
         if (textProcessing.preedit(text)) return
+        if (speechPreviewComposing) {
+            // An empty client preedit update must not erase a live speech preview; real
+            // preedit text means the user is typing, which accepts the preview and ends
+            // the speech session so the two composing regions stop overwriting each other.
+            if (text.isEmpty()) return
+            onSpeechTypingInterrupt()
+        }
         jsAppInputConnection?.let {
             (it as? JsAppInputConnection)?.updateComposition(text.toSpannedString(highlightColor), text.cursor)
             return
@@ -2601,10 +2749,15 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      */
     fun finishComposing() {
         textProcessing.detach()
+        val speechAccepted = speechPreviewComposing
         finishComposingEditorText()
+        // The preview became permanent in place; let the session advance its committed
+        // prefix so the next partial/final does not duplicate it.
+        if (speechAccepted) speechVoice.onPreviewAccepted()
     }
 
     private fun finishComposingEditorText() {
+        speechPreviewComposing = false
         jsAppInputConnection?.let { it.finishComposingText(); return }
         val ic = currentInputConnection ?: return
         if (composing.isEmpty()) return
@@ -2692,6 +2845,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (VoiceInputProviderManager.isActive()) {
             VoiceInputProviderManager.stop(this)
         }
+        // The keyboard is going away and the user loses the stop affordance: the speech
+        // session and its microphone must not outlive the view.
+        speechVoice.onFinishInputView()
         decorLocationUpdated = false
         anchorPosition.fill(0f)
         inputDeviceManager.onFinishInputView()
@@ -2750,6 +2906,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         jsAppDismiss?.invoke()
         editorSession.end()
         endEditorWork()
+        speechVoice.onDestroy()
         showingDialog?.dismiss()
         FcitxDaemon.invalidateInputSession()
         MainService.stopSyncService(this)

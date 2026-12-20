@@ -392,7 +392,8 @@ data object VoiceInputAction : ButtonAction() {
     override val iconSlotActive = "toolbar.voice_input_active"
     override val hasLongPress = true
 
-    override fun isActive(service: FcitxInputMethodService): Boolean = VoiceInputProviderManager.isActive()
+    override fun isActive(service: FcitxInputMethodService): Boolean =
+        VoiceInputProviderManager.isActive() || service.speechVoice.isActive()
 
     override fun execute(
         context: Context,

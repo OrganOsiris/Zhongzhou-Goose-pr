@@ -158,6 +158,7 @@ internal object JsApps {
         }
         JsTextProcessing.close(service)
         if (VoiceInputProviderManager.isActive()) VoiceInputProviderManager.stop(service)
+        if (service.speechVoice.isActive()) service.speechVoice.cancel()
         ClipboardSearchController.stop()
         service.jsAppDismiss?.invoke()
         return true

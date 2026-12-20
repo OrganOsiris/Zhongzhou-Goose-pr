@@ -41,6 +41,9 @@
             <action android:name="android.view.InputMethod" />
         </intent>
         <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
             <action android:name="org.rime.plugin.MANIFEST" />
             <category android:name="android.intent.category.DEFAULT" />
         </intent>
@@ -73,6 +76,11 @@
         android:usesCleartextTraffic="true"
         tools:replace="android:supportsRtl"
         tools:targetApi="33">
+        <activity
+            android:name=".input.voice.VoicePermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".ui.main.settings.behavior.UserDataRestoreActivity"
             android:exported="false"

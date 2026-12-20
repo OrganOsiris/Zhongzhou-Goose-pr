@@ -28,7 +28,14 @@ internal object VoiceInputPickerDialog {
         val themed = SettingsUiPreferences.themedContext(context, SettingsUiPreferences.read(context))
         val builder = MaterialAlertDialogBuilder(themed)
         val choiceTint = AppCompatResources.getColorStateList(builder.context, R.color.voice_input_choice_tint)
-        val labels = entries.map { it.label + "\n" + it.source }
+        // Entries that cannot be bound right now stay selectable (the user may want to fix
+        // the permission instead), but say so instead of failing on the next dictation.
+        val unavailableMark = builder.context.getString(R.string._not_available_)
+        val labels = entries.map {
+            val suffix = if (it.available) "" else unavailableMark
+            it.label + suffix + "\n" + it.source
+        }
+        val labelLengths = entries.indices.map { labels[it].indexOf('\n') + 1 }
         val adapter = object : ArrayAdapter<String>(builder.context, android.R.layout.simple_list_item_single_choice, labels) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 (super.getView(position, convertView, parent) as CheckedTextView).apply {
@@ -38,7 +45,7 @@ internal object VoiceInputPickerDialog {
                     isSingleLine = false
                     maxLines = 4
                     text = SpannableString(labels[position]).apply {
-                        val start = entries[position].label.length + 1
+                        val start = labelLengths[position]
                         setSpan(RelativeSizeSpan(0.8f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         setSpan(ForegroundColorSpan(MaterialColors.getColor(builder.context,
                             com.google.android.material.R.attr.colorOnSurfaceVariant, 0)),

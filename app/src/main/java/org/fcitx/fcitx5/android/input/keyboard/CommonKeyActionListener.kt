@@ -41,6 +41,7 @@ import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SpaceLongPressAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.SymAction
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction.VoiceInputHoldEnd
 import org.fcitx.fcitx5.android.input.picker.PickerWindow
+import org.fcitx.fcitx5.android.input.voice.SpeechRecognizerVoiceController
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager
 import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.manager.SubModeManager
@@ -177,11 +178,15 @@ class CommonKeyActionListener :
         if (targetIndex != currentIndex) activateAction(entries[targetIndex].second)
     }
 
+    private fun isPasswordField(): Boolean = service.currentInputEditorInfo?.let {
+        CapabilityFlags.fromEditorInfo(it).has(CapabilityFlag.Password)
+    } ?: false
+
     private fun switchToVoiceInput(): Boolean {
-        val isPasswordField = service.currentInputEditorInfo?.let {
-            CapabilityFlags.fromEditorInfo(it).has(CapabilityFlag.Password)
-        } ?: false
-        if (isPasswordField) return false
+        if (isPasswordField()) return false
+        if (SpeechRecognizerVoiceController.isSpeechId(preferredVoiceInput)) {
+            return service.speechVoice.toggle()
+        }
         if (VoiceInputProviderManager.isProviderId(preferredVoiceInput)) {
             return VoiceInputProviderManager.toggle(
                 service = service,
@@ -313,9 +318,15 @@ class CommonKeyActionListener :
                         SpaceLongPressBehavior.ShowInputMethodPicker -> InputMethodUtil.showPicker()
                         SpaceLongPressBehavior.VoiceInput -> { switchToVoiceInput() }
                         SpaceLongPressBehavior.VoiceInputHold -> {
-                            val started = switchToVoiceInput()
-                            if (VoiceInputProviderManager.isProviderId(preferredVoiceInput)) {
-                                voiceHoldActive = started
+                            if (SpeechRecognizerVoiceController.isSpeechId(preferredVoiceInput)) {
+                                if (!isPasswordField()) {
+                                    voiceHoldActive = service.speechVoice.start(hold = true)
+                                }
+                            } else {
+                                val started = switchToVoiceInput()
+                                if (VoiceInputProviderManager.isProviderId(preferredVoiceInput)) {
+                                    voiceHoldActive = started
+                                }
                             }
                         }
                     }
@@ -330,7 +341,9 @@ class CommonKeyActionListener :
                     // microphone stayed on until the process was killed.
                     if (voiceHoldActive) {
                         voiceHoldActive = false
-                        if (VoiceInputProviderManager.isActive()) {
+                        if (service.speechVoice.isActive()) {
+                            service.speechVoice.stop()
+                        } else if (VoiceInputProviderManager.isActive()) {
                             switchToVoiceInput()
                         }
                     }

@@ -22,6 +22,7 @@ internal object ClipboardEditor {
     fun open(service: FcitxInputMethodService, id: Int) {
         if (id < 0 || service.editorSession.capture()?.isCurrent() != true) return
         if (VoiceInputProviderManager.isActive()) VoiceInputProviderManager.stop(service)
+        if (service.speechVoice.isActive()) service.speechVoice.cancel()
         ClipboardSearchController.stop()
         service.jsAppDismiss?.invoke()
         var session: Session? = null

@@ -1283,6 +1283,28 @@
     <string name="voice_error_audio_construct">AudioRecord 构造被拒绝：%s</string>
     <string name="voice_error_audio_not_init">AudioRecord 未初始化</string>
     <string name="voice_error_audio_start_failed">开始录音失败：%s</string>
+    <string name="voice_error_text_processing">请先结束文本处理再使用语音输入</string>
+    <string name="voice_error_direct_boot">解锁设备后再使用语音输入</string>
+
+    <!-- SpeechRecognizer 语音识别 -->
+    <string name="voice_engine_speech">系统语音识别</string>
+    <string name="voice_engine_speech_default">系统默认识别服务</string>
+    <string name="voice_engine_speech_default_format">系统默认识别服务 · 本次将使用 %s</string>
+    <string name="voice_speech_unavailable_not_installed">不可用：服务未安装或被停用</string>
+    <string name="voice_speech_unavailable_not_exported">不可用：该服务未对外开放</string>
+    <string name="voice_speech_unavailable_permission">不可用：该服务要求本应用未持有的权限</string>
+    <string name="voice_speech_unavailable_not_configured">不可用：系统未设置默认识别服务</string>
+    <string name="voice_speech_unavailable_not_service">不可用：系统默认项不是一个语音识别服务</string>
+    <string name="voice_state_permission_required">需要麦克风权限</string>
+    <string name="speech_error_no_speech">未检测到语音</string>
+    <string name="speech_error_no_match">没有识别到匹配内容</string>
+    <string name="speech_error_audio">录音出错</string>
+    <string name="speech_error_busy">识别服务繁忙</string>
+    <string name="speech_error_network">识别时网络出错</string>
+    <string name="speech_error_server">识别服务出错</string>
+    <string name="speech_error_language">当前语言暂不支持识别</string>
+    <string name="speech_error_generic">语音输入失败</string>
+    <string name="speech_error_unresponsive">语音服务无响应</string>
 
     <!-- 设置搜索 -->
     <string name="settings_search_hint">搜索设置项</string>

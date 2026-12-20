@@ -112,6 +112,7 @@ internal class PickerSearch(
         }
         try {
             if (VoiceInputProviderManager.isActive()) VoiceInputProviderManager.stop(service)
+            if (service.speechVoice.isActive()) service.speechVoice.cancel()
             service.jsAppDismiss?.invoke()
             service.finishComposing()
             service.jsAppInputConnection = JsAppInputConnection.blocked(service)

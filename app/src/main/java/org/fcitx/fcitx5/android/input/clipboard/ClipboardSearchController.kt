@@ -40,6 +40,7 @@ internal object ClipboardSearchController {
              returnToKeyboard: () -> Unit, splitText: (String) -> Unit) {
         if (service.editorSession.capture()?.isCurrent() != true || service.applicationInputConnection == null) return
         if (VoiceInputProviderManager.isActive()) VoiceInputProviderManager.stop(service)
+        if (service.speechVoice.isActive()) service.speechVoice.cancel()
         service.jsAppDismiss?.invoke()
         var created: Session? = null
         try {

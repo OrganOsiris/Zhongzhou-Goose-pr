@@ -63,6 +63,7 @@ import org.fcitx.fcitx5.android.input.bar.KawaiiBarStateMachine.TransitionEvent.
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.bar.ui.IdleUi
 import org.fcitx.fcitx5.android.input.bar.ui.TitleUi
+import org.fcitx.fcitx5.android.input.voice.SpeechRecognizerVoiceController
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager
 import org.fcitx.fcitx5.android.input.dialog.VoiceInputPickerDialog
 import org.fcitx.fcitx5.android.input.config.ButtonIconFile
@@ -407,9 +408,14 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private val switchToVoiceInputCallback = View.OnClickListener {
         Logx.i(LogTag.Voice,
             "toolbar voice click preferred=$preferredVoiceInput " +
+                "isSpeech=${SpeechRecognizerVoiceController.isSpeechId(preferredVoiceInput)} " +
                 "isProvider=${VoiceInputProviderManager.isProviderId(preferredVoiceInput)} " +
                 "subtype=${voiceInputSubtype != null}"
         )
+        if (SpeechRecognizerVoiceController.isSpeechId(preferredVoiceInput)) {
+            if (!isPasswordField) service.speechVoice.toggle()
+            return@OnClickListener
+        }
         if (VoiceInputProviderManager.isProviderId(preferredVoiceInput)) {
             if (VoiceInputProviderManager.isActive()) {
                 idleUi.showVoiceStatus(service.getString(R.string.voice_status_recognizing))
@@ -442,6 +448,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             if (VoiceInputProviderManager.isActive()) {
                 VoiceInputProviderManager.stop(service)
                 service.clearVoiceComposingText()
+                idleUi.hideVoiceStatus()
+            }
+            if (service.speechVoice.isActive()) {
+                service.speechVoice.cancel()
                 idleUi.hideVoiceStatus()
             }
             // The picker may have changed the enabled input methods or the preference, so drop
@@ -568,6 +578,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             if (VoiceInputProviderManager.isActive()) {
                 ui.showVoiceStatus(service.getString(R.string.voice_status_recognizing))
                 VoiceInputProviderManager.finish(service)
+            } else if (service.speechVoice.isActive()) {
+                ui.showVoiceStatus(service.getString(R.string.voice_status_recognizing))
+                service.speechVoice.stop()
             } else {
                 ui.hideVoiceStatus()
             }
@@ -1014,6 +1027,34 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         // callbacks (see VoiceInputProviderManager.releaseUiCallbacks). They capture idleUi
         // and the service, so leaving them installed after detach pinned the whole InputView
         // tree and made the *new* keyboard show no voice feedback at all.
+        val voiceStatus: (String) -> Unit = { s ->
+            idleUi.showVoiceStatus(s)
+            updateButtonsState()
+        }
+        // Shared callbacks for both kawaii bar button and space long-press.
+        val voiceReady: () -> Unit = {
+            idleUi.showVoiceStatus(service.getString(R.string.voice_status_listening))
+            updateButtonsState()
+        }
+        val voiceLevel: (Int) -> Unit = { rms -> idleUi.updateVoiceLevel(rms) }
+        val voiceFinished: () -> Unit = {
+            idleUi.hideVoiceStatus()
+            updateButtonsState()
+        }
+        val voiceError: (String) -> Unit = { msg ->
+            idleUi.hideVoiceStatus()
+            android.widget.Toast.makeText(service, msg, android.widget.Toast.LENGTH_SHORT).show()
+            updateButtonsState()
+        }
+        // Keep the keyboard on the layout the user was looking at across a voice session.
+        val voiceSessionStarted: () -> Unit = {
+            service.inputView?.onVoiceInputStarted()
+            updateButtonsState()
+        }
+        val voiceSessionEnded: () -> Unit = {
+            service.inputView?.onVoiceInputFinished()
+            updateButtonsState()
+        }
         VoiceInputProviderManager.setUiCallbacks(
             owner = this,
             floatingCommit = { text ->
@@ -1021,34 +1062,24 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 idleUi.showVoiceStatus(service.getString(R.string.voice_status_committed))
                 idleUi.hideVoiceStatus()
             },
-            // Shared callbacks for both kawaii bar button and space long-press.
-            status = { s ->
-                idleUi.showVoiceStatus(s)
-                updateButtonsState()
-            },
-            ready = {
-                idleUi.showVoiceStatus(service.getString(R.string.voice_status_listening))
-                updateButtonsState()
-            },
-            level = { rms -> idleUi.updateVoiceLevel(rms) },
-            finished = {
-                idleUi.hideVoiceStatus()
-                updateButtonsState()
-            },
-            error = { msg ->
-                idleUi.hideVoiceStatus()
-                android.widget.Toast.makeText(service, msg, android.widget.Toast.LENGTH_SHORT).show()
-                updateButtonsState()
-            },
-            // Keep the keyboard on the layout the user was looking at across a voice session.
-            sessionStarted = {
-                service.inputView?.onVoiceInputStarted()
-                updateButtonsState()
-            },
-            sessionEnded = {
-                service.inputView?.onVoiceInputFinished()
-                updateButtonsState()
-            }
+            status = voiceStatus,
+            ready = voiceReady,
+            level = voiceLevel,
+            finished = voiceFinished,
+            error = voiceError,
+            sessionStarted = voiceSessionStarted,
+            sessionEnded = voiceSessionEnded
+        )
+        // The SpeechRecognizer pipeline shares the same bar feedback and layout preservation.
+        service.speechVoice.setUiCallbacks(
+            owner = this,
+            status = voiceStatus,
+            ready = voiceReady,
+            level = voiceLevel,
+            finished = voiceFinished,
+            error = voiceError,
+            sessionStarted = voiceSessionStarted,
+            sessionEnded = voiceSessionEnded
         )
         IconThemeManager.addOnChangedListener(onIconThemeChangeListener)
         textProcessingJob?.cancel()
@@ -1078,6 +1109,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         isInlineSuggestionPresent = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) _idleUi?.inlineSuggestionsBar?.clear()
         VoiceInputProviderManager.releaseUiCallbacks(this)
+        service.speechVoice.releaseUiCallbacks(this)
         ClipboardManager.removeOnUpdateListener(onClipboardUpdateListener)
         clipboardSuggestion.unregisterOnChangeListener(onClipboardSuggestionUpdateListener)
         clipboardItemTimeout.unregisterOnChangeListener(onClipboardTimeoutUpdateListener)
@@ -1115,7 +1147,13 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         // which are covered by onStartInput. Re-resolving on every Shift tap was wasted IPC.
         val preferred = preferredVoiceInput
         if (reloadFromFile || !voiceSubtypeResolved || voiceSubtypeResolvedFor != preferred) {
-            voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferred)
+            // SpeechRecognizer-based choices never switch the input method; no voice IME
+            // subtype needs to be resolved for them.
+            voiceInputSubtype = if (SpeechRecognizerVoiceController.isSpeechId(preferred)) {
+                null
+            } else {
+                InputMethodUtil.findVoiceSubtype(preferred)
+            }
             voiceSubtypeResolved = true
             voiceSubtypeResolvedFor = preferred
         }
