@@ -102,6 +102,44 @@ abstract class ClipboardAdapter(
                 }
             }
         }
+
+        /**
+         * Label for a URI entry in the clipboard list.
+         *
+         * Entries may point at another app's URI (staging failed and the original URI was kept,
+         * or clipboard sync imported it). Its provider can be unexported, have a revoked grant,
+         * or be dead; querying it throws `SecurityException` instead of returning null. This runs
+         * on the main thread in [onBindViewHolder], so degrade to the URI's last path segment.
+         */
+        internal fun compactUriLabel(context: Context, entry: ClipboardEntry): String {
+            if (entry.type.startsWith("image/")) return ""
+            val uri = runCatching { Uri.parse(entry.text) }.getOrNull()
+            val fileName = uri?.let { resolveUriFileName(context, it) }
+            return if (fileName.isNullOrBlank()) {
+                context.getString(R.string.clipboard_entry_file)
+            } else {
+                context.getString(R.string.clipboard_entry_file_named, fileName)
+            }
+        }
+
+        internal fun resolveUriFileName(context: Context, uri: Uri): String? {
+            return when (uri.scheme) {
+                "content" -> safeQueryFileName(context, uri) ?: uri.lastPathSegment ?: uri.path
+                "file" -> uri.lastPathSegment ?: uri.path
+                else -> uri.lastPathSegment ?: uri.path
+            }?.let { Uri.decode(it).substringAfterLast('/').substringAfterLast(':') }
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun safeQueryFileName(context: Context, uri: Uri): String? =
+            try {
+                context.contentResolver.queryFileName(uri)
+            } catch (e: Exception) {
+                // Provider not exported / grant revoked / process dead: never let this escape
+                // the RecyclerView binding path.
+                null
+            }
     }
 
     private var popupMenu: PopupMenu? = null
@@ -133,7 +171,7 @@ abstract class ClipboardAdapter(
         val entry = getItem(pagingPosition(position)) ?: return
         with(holder.entryUi) {
             val displayText = if (entry.isUriEntry()) {
-                compactUriLabel(ctx, entry)
+                ClipboardAdapter.compactUriLabel(ctx, entry)
             } else {
                 excerptText(entry.text, entry.sensitive && maskSensitive)
             }
@@ -391,33 +429,6 @@ abstract class ClipboardAdapter(
     abstract fun onViewImage(uri: Uri)
 
     abstract fun onDelete(id: Int)
-
-    private fun compactUriLabel(context: Context, entry: ClipboardEntry): String {
-        val uri = runCatching { Uri.parse(entry.text) }.getOrNull()
-        val fileName = uri?.let { resolveUriFileName(context, it) }
-        return if (entry.type.startsWith("image/")) {
-            ""
-        } else {
-            if (fileName.isNullOrBlank()) {
-                context.getString(R.string.clipboard_entry_file)
-            } else {
-                context.getString(R.string.clipboard_entry_file_named, fileName)
-            }
-        }
-    }
-
-    private fun resolveUriFileName(context: Context, uri: Uri): String? {
-        return when (uri.scheme) {
-            "content" -> context.contentResolver.queryFileName(uri)
-                ?: uri.lastPathSegment
-                ?: uri.path
-
-            "file" -> uri.lastPathSegment ?: uri.path
-            else -> uri.lastPathSegment ?: uri.path
-        }?.let { Uri.decode(it).substringAfterLast('/').substringAfterLast(':') }
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    }
 
     private fun ClipboardEntry.openableLinkUri(): Uri? {
         if (isUriEntry()) return null
