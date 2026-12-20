@@ -16,8 +16,8 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.ImageButton
+import android.widget.ListPopupWindow
 import android.widget.PopupWindow
-import android.widget.PopupMenu
 import android.graphics.drawable.GradientDrawable
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
@@ -39,6 +39,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.SettingsUiPreferences
 import org.fcitx.fcitx5.android.input.EditorSessionTracker
 import org.fcitx.fcitx5.android.input.FcitxInputMethodService
+import org.fcitx.fcitx5.android.input.popup.ThemedPopupMenu
 import org.fcitx.fcitx5.android.testing.hostDatabaseContext
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.editor.EditorApplicationShadow
 import org.fcitx.fcitx5.android.utils.appContext
@@ -139,7 +140,7 @@ class ClipboardSearchPanelTest {
         val recycler = session.content.ui.recyclerView
         val adapter = session.content.adapter
         val mainLooper = shadowOf(Looper.getMainLooper())
-        fun popup(): PopupMenu? = ReflectionHelpers.getField(adapter, "popupMenu")
+        fun popup(): ThemedPopupMenu? = ReflectionHelpers.getField(adapter, "popupMenu")
         fun gesture(finish: Int, drag: Boolean) {
             await { recycler.findViewHolderForAdapterPosition(1) != null }
             val source = recycler.findViewHolderForAdapterPosition(0)!!.itemView
@@ -175,6 +176,11 @@ class ClipboardSearchPanelTest {
 
         gesture(MotionEvent.ACTION_UP, drag = false)
         assertNotNull(popup())
+        val list = ReflectionHelpers.getField<ListPopupWindow>(popup(), "popup")
+        val window = ReflectionHelpers.getField<PopupWindow>(list, "mPopup")
+        assertFalse(list.isModal)
+        assertFalse(window.isFocusable)
+        assertEquals(PopupWindow.INPUT_METHOD_NOT_NEEDED, window.inputMethodMode)
         popup()?.dismiss()
         idle()
 
@@ -358,18 +364,47 @@ class ClipboardSearchPanelTest {
         }
     }
 
-    @Test fun nativeMenusUseTheMaterialMenuSurfaceInThePanelContext() {
+    @Test fun clipboardEntryMenuUsesThePanelThemeWithoutTakingEditorFocus() {
         val previous = SettingsUiPreferences.read(appContext)
         try {
             SettingsUiPreferences.save(appContext, previous.copy(mode = SettingsUiPreferences.MODE_DARK,
                 palette = SettingsUiPreferences.PALETTE_AMBER, followKeyboardTheme = false))
             val session = open()
-            // Android's PopupMenu forwards this same platform style attribute to its PopupWindow.
-            val popup = PopupWindow(session.query.context, null, android.R.attr.popupMenuStyle, 0)
-            assertEquals(session.query.context.settingsColor(com.google.android.material.R.attr.colorSurfaceContainer),
+            val position = session.content.adapter.snapshot().items.indexOfFirst { it.id == 1 }
+            await { session.content.ui.recyclerView.findViewHolderForAdapterPosition(position) != null }
+            val card = session.content.ui.recyclerView.findViewHolderForAdapterPosition(position)!!.itemView
+            assertTrue(card.performLongClick())
+            idle()
+            val menu = ReflectionHelpers.getField<ThemedPopupMenu?>(session.content.adapter, "popupMenu")
+            assertNotNull(menu)
+            val list = ReflectionHelpers.getField<ListPopupWindow>(menu, "popup")
+            val popup = ReflectionHelpers.getField<PopupWindow>(list, "mPopup")
+            assertFalse(list.isModal)
+            assertFalse(popup.isFocusable)
+            assertEquals(PopupWindow.INPUT_METHOD_NOT_NEEDED, popup.inputMethodMode)
+            val panelContext = session.query.context
+            assertEquals(panelContext.settingsColor(com.google.android.material.R.attr.colorSurfaceContainer),
                 (popup.background as GradientDrawable).color!!.defaultColor)
+            menu!!.dismiss()
+            idle()
+            assertNull(ReflectionHelpers.getField<ThemedPopupMenu?>(session.content.adapter, "popupMenu"))
         } finally {
             SettingsUiPreferences.save(appContext, previous)
         }
+    }
+
+    @Test fun deleteAllPromptUsesANonFocusableThemedMenu() {
+        val session = open()
+        session.content.ui.deleteAllButton.performClick()
+        await { ReflectionHelpers.getField<ThemedPopupMenu?>(session.content, "promptMenu") != null }
+        val menu = ReflectionHelpers.getField<ThemedPopupMenu?>(session.content, "promptMenu")!!
+        val list = ReflectionHelpers.getField<ListPopupWindow>(menu, "popup")
+        val popup = ReflectionHelpers.getField<PopupWindow>(list, "mPopup")
+        assertFalse(list.isModal)
+        assertFalse(popup.isFocusable)
+        assertEquals(PopupWindow.INPUT_METHOD_NOT_NEEDED, popup.inputMethodMode)
+        menu.dismiss()
+        idle()
+        assertNull(ReflectionHelpers.getField<ThemedPopupMenu?>(session.content, "promptMenu"))
     }
 }

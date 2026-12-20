@@ -5,11 +5,13 @@
 package org.fcitx.fcitx5.android.input.popup
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,8 +28,19 @@ class ThemedPopupMenu(
     private val context: Context,
     private val theme: Theme,
     private val preserveEditorFocus: Boolean = false,
-    private val onDismiss: () -> Unit = {}
+    private val colors: Colors = Colors(
+        background = theme.backgroundColor,
+        text = theme.keyTextColor,
+        highlight = theme.keyPressHighlightColor,
+    ),
+    private val onDismiss: () -> Unit = {},
 ) {
+
+    data class Colors(
+        val background: Int,
+        val text: Int,
+        val highlight: Int,
+    )
 
     sealed interface Item {
         data class Action(
@@ -35,6 +48,8 @@ class ThemedPopupMenu(
             val onClick: () -> Unit,
             val enabled: Boolean = true,
             val bold: Boolean = false,
+            val iconRes: Int? = null,
+            val color: Int? = null,
         ) : Item
 
         data object Divider : Item
@@ -47,7 +62,7 @@ class ThemedPopupMenu(
         if (items.isEmpty()) return
 
         val listPopup = ListPopupWindow(context).apply {
-            setAdapter(Adapter(context, theme, items))
+            setAdapter(Adapter(context, colors, items))
             anchorView = anchor
             // Candidate actions belong to the current IME editor; taking focus away can
             // finish/rebind that editor while its asynchronous action is still pending.
@@ -58,7 +73,7 @@ class ThemedPopupMenu(
             )
             setBackgroundDrawable(GradientDrawable().apply {
                 cornerRadius = context.dp(4f)
-                setColor(theme.backgroundColor)
+                setColor(this@ThemedPopupMenu.colors.background)
             })
             setOnItemClickListener { _, _, position, _ ->
                 val item = items[position] as? Item.Action ?: return@setOnItemClickListener
@@ -83,18 +98,19 @@ class ThemedPopupMenu(
 
     private class Adapter(
         private val context: Context,
-        private val theme: Theme,
+        private val colors: Colors,
         private val items: List<Item>,
     ) : BaseAdapter() {
         private val rowHeight = context.dp(48)
         private val horizontalPadding = context.dp(20)
+        private val iconPadding = context.dp(12)
         private val dividerColor = ColorUtils.setAlphaComponent(
-            theme.keyTextColor,
-            (Color.alpha(theme.keyTextColor) * 0.24f).toInt().coerceIn(0, 255)
+            colors.text,
+            (Color.alpha(colors.text) * 0.24f).toInt().coerceIn(0, 255)
         )
         private val disabledTextColor = ColorUtils.setAlphaComponent(
-            theme.keyTextColor,
-            (Color.alpha(theme.keyTextColor) * 0.55f).toInt().coerceIn(0, 255)
+            colors.text,
+            (Color.alpha(colors.text) * 0.55f).toInt().coerceIn(0, 255)
         )
 
         override fun getCount() = items.size
@@ -123,14 +139,19 @@ class ThemedPopupMenu(
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(horizontalPadding, 0, horizontalPadding, 0)
                     minHeight = rowHeight
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
-                    setTextColor(if (item.enabled) theme.keyTextColor else disabledTextColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setTextColor(item.color ?: if (item.enabled) colors.text else disabledTextColor)
                     setTypeface(null, if (item.bold) Typeface.BOLD else Typeface.NORMAL)
+                    item.iconRes?.let { iconRes ->
+                        setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0)
+                        compoundDrawablePadding = iconPadding
+                        setCompoundDrawableTintList(ColorStateList.valueOf(colors.text))
+                    }
                     background = if (item.enabled) {
                         StateListDrawable().apply {
                             addState(
                                 intArrayOf(android.R.attr.state_pressed),
-                                ColorDrawable(theme.keyPressHighlightColor)
+                                ColorDrawable(colors.highlight)
                             )
                             addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
                         }
@@ -139,7 +160,7 @@ class ThemedPopupMenu(
                     }
                     layoutParams = AbsListView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        rowHeight
+                        ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                 }
             }
