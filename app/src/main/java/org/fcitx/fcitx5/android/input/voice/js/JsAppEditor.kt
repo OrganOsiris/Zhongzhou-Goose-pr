@@ -9,6 +9,7 @@ internal class JsAppEditor(
     private val connection: InputConnection,
     private val isCurrent: () -> Boolean,
     private val requirePermission: (String) -> Unit,
+    private val canRestorePreview: () -> Boolean = isCurrent,
 ) {
     private var preview = false
     private var originalSelection = ""
@@ -55,9 +56,13 @@ internal class JsAppEditor(
         return null
     }
 
-    fun clearPreview() {
+    fun clearPreview() = clearPreviewIf(isCurrent())
+
+    fun restorePreviewOnClose() = clearPreviewIf(canRestorePreview())
+
+    private fun clearPreviewIf(restore: Boolean) {
         if (!preview) return
-        if (isCurrent()) {
+        if (restore) {
             connection.setComposingText(originalSelection, 1)
             connection.finishComposingText()
             if (originalStart >= 0 && originalEnd >= 0) connection.setSelection(originalStart, originalEnd)

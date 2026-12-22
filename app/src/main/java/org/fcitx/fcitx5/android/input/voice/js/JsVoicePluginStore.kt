@@ -236,10 +236,35 @@ internal object JsVoicePluginStore {
             } else {
                 // Logical removal is complete. A transient Windows/AV lock can leave this harmless
                 // unreferenced private file; future directory access retries tombstone cleanup.
+                val storageRemoved = runCatching {
+                    JsPluginStorage.delete(JsVoicePluginMeta.PROVIDER_ID_PREFIX + id)
+                }.getOrDefault(false)
+                if (!storageRemoved) {
+                    val metadataRestored = runCatching { publishMetadata(id, previous, null) }.getOrDefault(false)
+                    val sourceRestored = tombstone?.let { it.renameTo(file) } ?: true
+                    check(metadataRestored && sourceRestored) { "Cannot restore plugin after storage cleanup failed" }
+                    return@runCatching false
+                }
                 tombstone?.delete()
                 true
             }
         }.getOrDefault(false)
+    }
+
+    /** Upgrade pre-defaults imports only when the user opens their normal settings page. */
+    @Synchronized
+    fun fillSyncDefaults(pluginId: String, script: String, fields: List<JsVoiceField>) {
+        val id = pluginId.removePrefix(JsVoicePluginMeta.PROVIDER_ID_PREFIX)
+        val previous = prefs().getString(KEY_PREFIX + id, null) ?: return
+        val record = JsVoicePluginRecord.decode(previous) ?: return
+        val meta = record.meta
+        if (meta.clipboardSyncDefaults != null || meta.clipboardSync.isEmpty() ||
+            fields.size != meta.clipboardSyncSettings.size || fields.map { it.key }.toSet() != meta.clipboardSyncSettings ||
+            record.scriptDigest != digest(script.toByteArray())) return
+        val defaults = JsVoiceFields.syncDefaults(fields)
+        if (defaults.toString().toByteArray().size > JsVoiceFields.MAX_WRITABLE_VALUES_BYTES) return
+        val updated = record.copy(meta = meta.copy(clipboardSyncDefaults = defaults))
+        check(publishMetadata(id, updated.encode(), previous)) { "Cannot save clipboard sync defaults" }
     }
 
     private fun revokePermissions(id: String) {
@@ -248,6 +273,11 @@ internal object JsVoicePluginStore {
         JsApps.onPluginSourceChanging(pluginId)
         JsVoiceHostPermissions.revoke(pluginId)
         JsAppPermissions.revoke(pluginId)
+        JsClipboardSyncSourceLifetime.invalidatePlugin(pluginId)
+        check(JsClipboardSyncSelection.current.invalidate(pluginId)) { "Cannot clear clipboard sync selection" }
+        check(JsClipboardSyncPermissions.current.revokePlugin(pluginId)) {
+            "Cannot revoke clipboard sync permissions"
+        }
     }
 
     private fun publishMetadata(id: String, value: String?, previous: String?): Boolean {

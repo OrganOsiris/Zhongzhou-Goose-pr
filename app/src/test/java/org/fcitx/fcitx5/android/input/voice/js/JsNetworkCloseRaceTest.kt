@@ -157,7 +157,7 @@ class JsNetworkCloseRaceTest {
         val map = PausedRegistrationMap()
         replaceMap(transport, "connections", map)
         assertRegistrationIsDrained(map, {
-            invoke(transport, "connect", "wss://example.test/socket", "", "", "", "{}")
+            invoke(transport, "connect", "wss://example.test/socket", "", "", "", "{}", "")
         }, transport::closeAll)
     }
 

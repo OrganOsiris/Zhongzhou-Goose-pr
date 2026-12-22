@@ -20,7 +20,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.clipboardsync.MainService
+import org.fcitx.fcitx5.android.clipboardsync.service.QuickSyncTileService
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.input.voice.js.JsClipboardSyncPermissions
+import org.fcitx.fcitx5.android.input.voice.js.JsClipboardSyncSelection
 import org.fcitx.fcitx5.android.input.voice.js.JsServiceDescriptor
 import org.fcitx.fcitx5.android.input.voice.js.JsVoiceField
 import org.fcitx.fcitx5.android.input.voice.js.JsVoiceFields
@@ -46,6 +50,7 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
 
     private var pluginId: String = JsVoiceProviders.QWEN_ASR_ID
     private var loaded = false
+    private val syncApprovals = mutableSetOf<JsClipboardSyncPermissions.ApprovalTicket>()
     private val secretStates = mutableMapOf<String, JsVoiceSettingsStore.SecretState>()
     // A confirmed slot removal must follow any pending KeyStore write for that entry.
     private val credentialWrites = Mutex()
@@ -96,6 +101,8 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
     }
 
     override fun onDestroyView() {
+        syncApprovals.forEach(JsClipboardSyncSelection.current::cancelApproval)
+        syncApprovals.clear()
         loaded = false
         refreshOverview = null
         super.onDestroyView()
@@ -128,6 +135,7 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
             }
                 .onFailure {
                     showPlaceholder(getString(R.string.js_voice_settings_failed, it.message.orEmpty()))
+                    appendClipboardSyncEntries()
                     appendSourceEntries()
                     appendRemoveEntry()
                 }
@@ -153,6 +161,7 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
         if (fields.isEmpty()) {
             showPlaceholder(getString(R.string.js_voice_settings_empty))
             appendHostPermissionEntry()
+            appendClipboardSyncEntries()
             appendSourceEntries()
             appendRemoveEntry()
             return
@@ -200,6 +209,7 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
                         } else describe(dependent, value)
                     }
                 }
+                JsClipboardSyncPermissions.current.invalidate(pluginId)
                 if (field.key in managedNames) render(fields) else refreshVisibility(rendered, values)
             }
             preference.isIconSpaceReserved = false
@@ -210,6 +220,7 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
         }
         refreshVisibility(rendered, values)
         appendHostPermissionEntry()
+        appendClipboardSyncEntries()
         appendSourceEntries()
         appendRemoveEntry()
     }
@@ -287,6 +298,167 @@ class JsVoicePluginSettingsFragment : PaddingPreferenceFragment() {
             isIconSpaceReserved = false
         }.also(preferenceScreen::addPreference)
     }
+
+    /** Sync catalog and consent snapshots are inert; opening this UI never starts a session. */
+    private fun appendClipboardSyncEntries() {
+        val spec = JsVoiceProviders.specOf(pluginId) ?: return
+        if (spec.clipboardSync.isEmpty()) return
+        val section = managementSection("ui_sync", R.string.js_clipboard_sync_title, 9_100)
+        section.addPreference(Preference(requireContext()).apply {
+            key = "js_clipboard_sync_picker"
+            isPersistent = false
+            isIconSpaceReserved = false
+            isSingleLineTitle = false
+            setTitle(R.string.js_clipboard_sync_provider)
+            setSummary(R.string.js_clipboard_sync_picker_summary)
+            setOnPreferenceClickListener { showClipboardSyncPicker(); true }
+        })
+        spec.clipboardSync.forEach { registration ->
+            section.addPreference(Preference(requireContext()).apply {
+                key = "js_clipboard_sync_permissions_${registration.id}"
+                isPersistent = false
+                isIconSpaceReserved = false
+                isSingleLineTitle = false
+                title = getString(R.string.js_clipboard_sync_permissions, registration.label)
+                setSummary(R.string.js_clipboard_sync_permissions_summary)
+                setOnPreferenceClickListener {
+                    showClipboardSyncPermissions(registration.id)
+                    true
+                }
+            })
+        }
+    }
+
+    private fun showClipboardSyncPicker() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val (available, selected) = withContext(Dispatchers.IO) {
+                JsClipboardSyncSelection.current.run { available() to selected() }
+            }
+            if (!isAdded || view == null) return@launch
+            val labels = arrayOf(getString(R.string.js_clipboard_sync_disabled)) +
+                available.map { "${it.label} (${it.id})" }.toTypedArray()
+            val checked = available.indexOfFirst { it.identity == selected?.identity } + 1
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.js_clipboard_sync_provider)
+                .setSingleChoiceItems(labels, checked) { dialog, position ->
+                    val identity = available.getOrNull(position - 1)?.identity
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val saved = withContext(Dispatchers.IO) { JsClipboardSyncSelection.current.select(identity) }
+                        if (isAdded) toast(getString(if (saved) R.string.js_clipboard_sync_saved else R.string.js_clipboard_sync_stale))
+                        // A saved selection starts the built-in service so the plugin keeps
+                        // syncing without a cloud profile; clearing it while quick sync is off
+                        // stops the service again (that is what drops the foreground
+                        // notification). A rejected save changes nothing.
+                        if (saved && isAdded) {
+                            val appContext = requireContext().applicationContext
+                            if (MainService.shouldAutoStart(appContext)) {
+                                MainService.startSyncService(appContext, "js-sync-selection")
+                            } else {
+                                MainService.stopSyncService(appContext)
+                            }
+                            QuickSyncTileService.requestTileRefresh(appContext)
+                        }
+                    }
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun showClipboardSyncPermissions(registrationId: String) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val state = withContext(Dispatchers.IO) {
+                val candidate = JsClipboardSyncSelection.current.available().singleOrNull {
+                    it.identity.pluginId == pluginId && it.identity.registrationId == registrationId
+                } ?: return@withContext null
+                candidate to JsClipboardSyncSelection.current.grants(candidate.identity)
+            }
+            if (!isAdded || view == null) return@launch
+            val (candidate, grants) = state ?: run { toast(getString(R.string.js_clipboard_sync_stale)); return@launch }
+            if (grants == null) { toast(getString(R.string.js_clipboard_sync_stale)); return@launch }
+            val capabilities = candidate.declaration.permissions.sorted()
+            val hosts = candidate.declaration.hosts.sorted()
+            val labels = capabilities.map { permission ->
+                getString(if (permission in grants.permissions) R.string.js_clipboard_sync_allowed_item else R.string.js_clipboard_sync_pending_item,
+                    "${syncCapabilityLabel(permission)} ($permission)")
+            } + hosts.map { host ->
+                getString(if (host in grants.hosts) R.string.js_clipboard_sync_allowed_item else R.string.js_clipboard_sync_pending_item,
+                    getString(R.string.js_clipboard_sync_endpoint_host, host))
+            }
+            if (labels.isEmpty()) { toast(getString(R.string.js_clipboard_sync_no_permissions)); return@launch }
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.js_clipboard_sync_permissions, candidate.label))
+                .setItems(labels.toTypedArray()) { _, index ->
+                    val permission = capabilities.getOrNull(index)
+                    val host = hosts.getOrNull(index - capabilities.size)
+                    val approved = if (permission != null) permission in grants.permissions else host?.let { it in grants.hosts } == true
+                    confirmClipboardSyncPermission(candidate.identity, permission, host, approved)
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
+    private fun confirmClipboardSyncPermission(
+        identity: JsClipboardSyncPermissions.Identity,
+        permission: String?,
+        host: String?,
+        revoke: Boolean,
+    ) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ticket = if (revoke) null else withContext(Dispatchers.IO) {
+                JsClipboardSyncSelection.current.beginApproval(identity,
+                    requestedPermissions = setOfNotNull(permission), hosts = setOfNotNull(host))
+            }
+            if (!revoke && ticket == null) {
+                if (isAdded) toast(getString(R.string.js_clipboard_sync_stale))
+                return@launch
+            }
+            if (!isAdded || view == null) {
+                ticket?.let(JsClipboardSyncSelection.current::cancelApproval)
+                return@launch
+            }
+            ticket?.let(syncApprovals::add)
+            val target = permission?.let { "${syncCapabilityLabel(it)} ($it)" }
+                ?: getString(R.string.js_clipboard_sync_endpoint_host, host.orEmpty())
+            var confirmed = false
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(if (revoke) R.string.js_clipboard_sync_revoke else R.string.js_clipboard_sync_allow)
+                .setMessage(getString(R.string.js_clipboard_sync_confirm, target, identity.pluginId, identity.registrationId, identity.sourceSha256))
+                .setPositiveButton(if (revoke) R.string.js_clipboard_sync_revoke else R.string.js_clipboard_sync_allow) { _, _ ->
+                    confirmed = true
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        try {
+                            val saved = withContext(Dispatchers.IO) {
+                                if (ticket != null) JsClipboardSyncSelection.current.approve(ticket)
+                                else if (permission != null) JsClipboardSyncSelection.current.revokeCapability(identity, permission)
+                                else if (host != null) JsClipboardSyncSelection.current.revokeHost(identity, host)
+                                else false
+                            }
+                            if (isAdded) toast(getString(if (saved) R.string.js_clipboard_sync_saved else R.string.js_clipboard_sync_stale))
+                        } finally {
+                            ticket?.let { JsClipboardSyncSelection.current.cancelApproval(it); syncApprovals.remove(it) }
+                        }
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener {
+                    if (!confirmed) ticket?.let { JsClipboardSyncSelection.current.cancelApproval(it); syncApprovals.remove(it) }
+                }
+                .show()
+        }
+    }
+
+    private fun syncCapabilityLabel(permission: String): String = getString(when (permission) {
+        "clipboard.read" -> R.string.js_clipboard_sync_cap_read
+        "clipboard.write" -> R.string.js_clipboard_sync_cap_write
+        "network.request" -> R.string.js_clipboard_sync_cap_network
+        "network.lan" -> R.string.js_clipboard_sync_cap_lan
+        "media.read" -> R.string.js_clipboard_sync_cap_media
+        "background.task" -> R.string.js_clipboard_sync_cap_background
+        else -> R.string.js_clipboard_sync_no_permissions
+    })
 
     private fun appendHostPermissionEntry() {
         val appSpec = JsVoiceProviders.specOf(pluginId)

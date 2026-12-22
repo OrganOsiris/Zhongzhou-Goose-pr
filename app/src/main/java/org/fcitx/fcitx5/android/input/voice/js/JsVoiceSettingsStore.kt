@@ -44,10 +44,16 @@ internal object JsVoiceSettingsStore {
     fun value(pluginId: String, field: String): String? =
         prefs().getString(valueKey(pluginId, field), null)
 
+    private fun invalidateSource(pluginId: String) {
+        JsClipboardSyncSourceLifetime.invalidatePlugin(pluginId)
+        JsClipboardSyncPermissions.current.invalidate(pluginId)
+    }
+
     fun setValue(pluginId: String, field: String, value: String?) {
         prefs().edit().apply {
             if (value == null) remove(valueKey(pluginId, field)) else putString(valueKey(pluginId, field), value)
         }.apply()
+        invalidateSource(pluginId)
     }
 
     /** Publish related settings and an optional encrypted replacement in one preferences edit. */
@@ -60,6 +66,7 @@ internal object JsVoiceSettingsStore {
         }
         changes.forEach { (field, value) -> edit.putString(valueKey(pluginId, field), value) }
         edit.apply()
+        invalidateSource(pluginId)
         return true
     }
 
@@ -85,6 +92,7 @@ internal object JsVoiceSettingsStore {
             }
         }
         edit.apply()
+        invalidateSource(pluginId)
     }
 
     enum class SecretState { MISSING, READY, UNAVAILABLE }
@@ -110,10 +118,12 @@ internal object JsVoiceSettingsStore {
         val plain = value?.takeIf { it.isNotEmpty() }
         if (plain == null) {
             prefs().edit().remove(secretKey(pluginId, field)).apply()
+            invalidateSource(pluginId)
             return true
         }
         val encrypted = JsVoiceSecretCrypto.encrypt(plain) ?: return false
         prefs().edit().putString(secretKey(pluginId, field), encrypted).apply()
+        invalidateSource(pluginId)
         return true
     }
 }

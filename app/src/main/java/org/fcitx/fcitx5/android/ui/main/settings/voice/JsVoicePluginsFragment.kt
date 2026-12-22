@@ -112,6 +112,7 @@ class JsVoicePluginsFragment : PaddingPreferenceFragment() {
                 val capabilities = buildList {
                     if (spec.hasVoice) add(getString(R.string.ui_plugin_voice))
                     if (spec.apps.isNotEmpty()) add(getString(R.string.ui_plugin_tools))
+                    if (spec.clipboardSync.isNotEmpty()) add(getString(R.string.js_clipboard_sync_title))
                 }.joinToString(" · ")
                 val detail = listOf(capabilities, getString(
                     R.string.js_voice_plugins_entry_summary, spec.version, spec.originName
@@ -221,6 +222,10 @@ class JsVoicePluginsFragment : PaddingPreferenceFragment() {
         if (meta.hosts.isNotEmpty()) lines += getString(R.string.js_voice_network_message, meta.displayName, meta.hosts.joinToString("\n"))
         lines += getString(R.string.js_voice_import_dialog_fields, result.fieldCount)
         meta.apps.forEach { app -> lines += app.label + " (" + app.command + ")\n" + app.permissions.sorted().joinToString("\n") }
+        meta.clipboardSync.forEach { sync ->
+            lines += getString(R.string.js_clipboard_sync_title) + " · " + sync.label + " (" + sync.id + ")\n" +
+                sync.permissions.sorted().joinToString("\n")
+        }
         if (meta.rejectedHosts.isNotEmpty()) {
             lines += getString(
                 R.string.js_voice_import_dialog_rejected_hosts,
@@ -305,6 +310,8 @@ class JsVoicePluginsFragment : PaddingPreferenceFragment() {
             getString(R.string.js_voice_import_failed_reserved_id, failure.detail)
         JsVoiceImportResult.Failure.Reason.NO_HOSTS ->
             getString(R.string.js_voice_import_failed_no_hosts)
+        JsVoiceImportResult.Failure.Reason.INVALID_SYNC_DECLARATION ->
+            getString(R.string.js_voice_import_failed_invalid_sync)
         JsVoiceImportResult.Failure.Reason.TARGET_MISMATCH ->
             getString(R.string.js_plugin_import_wrong_id, targetPluginId.orEmpty())
         JsVoiceImportResult.Failure.Reason.INCOMPATIBLE_TARGET ->

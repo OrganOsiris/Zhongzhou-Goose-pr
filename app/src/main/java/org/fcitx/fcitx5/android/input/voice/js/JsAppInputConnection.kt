@@ -12,13 +12,19 @@ import android.widget.EditText
 import org.fcitx.fcitx5.android.input.cursor.CursorRange
 
 /** Edit the panel directly: its non-focusable window never becomes the system IME target. */
-internal class JsAppInputConnection(private val editor: EditText) : InputConnectionWrapper(
+internal class JsAppInputConnection(private val editor: EditText, private val onCommit: () -> Unit = {}) : InputConnectionWrapper(
     requireNotNull(editor.onCreateInputConnection(EditorInfo())), false
 ) {
     val selection: CursorRange
         get() = CursorRange().apply {
             update(editor.selectionStart.coerceAtLeast(0), editor.selectionEnd.coerceAtLeast(0))
         }
+
+    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+        val committed = super.commitText(text, newCursorPosition)
+        if (committed) onCommit()
+        return committed
+    }
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         // BaseInputConnection sends through ViewRoot/IMM, which requires a focused window.

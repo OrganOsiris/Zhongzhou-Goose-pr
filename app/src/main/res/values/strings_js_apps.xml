@@ -20,9 +20,12 @@
     <string name="js_app_commit">插入确认的文本</string>
     <string name="js_app_network">向已授权域名发送请求</string>
     <string name="js_app_credentials">查看已配置密钥的名称（不读取密钥内容）</string>
+    <string name="js_app_clipboard">写入系统剪贴板</string>
+    <string name="js_app_lan">访问本机局域网内的设备（仅私有地址）</string>
+    <string name="js_app_background">在后台唤醒已选的剪贴板同步提供方</string>
     <string name="js_app_endpoint_message">是否允许此插件连接 %1$s？\n\n文本和配置的 API 密钥将发送到此域名，不会跟随重定向。</string>
     <string name="js_app_revoke">撤销应用能力授权</string>
-    <string name="js_app_revoke_summary">下次使用前重新询问编辑器访问和网络请求权限。</string>
+    <string name="js_app_revoke_summary">下次使用前重新询问编辑器、剪贴板写入和网络请求权限。</string>
     <string name="js_app_switch_tools">切换工具</string>
     <string name="js_app_open_dropdown">打开下拉选项</string>
     <string name="js_app_switch_to">切换到%1$s</string>

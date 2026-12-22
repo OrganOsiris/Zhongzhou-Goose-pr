@@ -37,34 +37,16 @@ class QuickSyncTileService : TileService() {
         refreshTile()
     }
 
-    /**
-     * Toggle quick sync, starting or stopping the service to match.
-     *
-     * Flipping the preference alone was not enough: `MainService.prefListener` only reacts while
-     * the service is already alive, so turning sync on from the tile left it ACTIVE with nothing
-     * running until the IME was next opened (see C20).
-     */
+    /** The tile pauses both active targets and restores the previous cloud choice. */
     override fun onClick() {
         super.onClick()
-        val enabled = prefs.getBoolean(PREF_QUICK_SYNC, DEFAULT_QUICK_SYNC_ENABLED)
-        val newValue = !enabled
-        prefs.edit()
-            .putBoolean(PREF_QUICK_SYNC, newValue)
-            .putBoolean(PREF_QUICK_SYNC_UNREACHABLE, false)
-            .apply()
-        if (newValue) {
-            // forceEnableSync: the preference write above may not be visible to the service yet.
-            MainService.startSyncService(this, "qs-tile", forceEnableSync = true)
-        } else {
-            MainService.stopSyncService(this)
-        }
+        MainService.toggleQuickSync(this)
         refreshTile()
     }
 
     private fun refreshTile() {
         val tile = qsTile ?: return
-        val enabled = PreferenceManager.getDefaultSharedPreferences(this)
-            .getBoolean(PREF_QUICK_SYNC, DEFAULT_QUICK_SYNC_ENABLED)
+        val enabled = MainService.shouldAutoStart(this)
         tile.label = getString(R.string.quick_sync_tile_label)
         tile.state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.updateTile()
@@ -72,8 +54,6 @@ class QuickSyncTileService : TileService() {
 
     companion object {
         private const val PREF_QUICK_SYNC = "quick_sync"
-        private const val DEFAULT_QUICK_SYNC_ENABLED = false
-        private const val PREF_QUICK_SYNC_UNREACHABLE = "quick_sync_unreachable"
 
         fun requestTileRefresh(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return

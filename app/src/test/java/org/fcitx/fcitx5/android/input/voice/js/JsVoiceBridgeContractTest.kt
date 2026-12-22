@@ -706,6 +706,12 @@ class JsVoiceBridgeContractTest {
     }
 
     @Test
+    fun binaryConcatAcceptsFoxyPairAndExistingChunkArray() = withPlugin { js, _ ->
+        assertEquals("YWI=", js.evaluate<String>("foxy.binary.concatBase64('YQ==', 'Yg==')"))
+        assertEquals("YWI=", js.evaluate<String>("foxy.binary.concatBase64(['YQ==', 'Yg=='])"))
+    }
+
+    @Test
     fun doubaoOnlyDeclaresItsOwnHost() = withPlugin(doubaoFile) { js, _ ->
         val hosts = Json.parseToJsonElement(js.evaluate<String>("__hosts()"))
             .jsonArray.map { it.jsonPrimitive.content }

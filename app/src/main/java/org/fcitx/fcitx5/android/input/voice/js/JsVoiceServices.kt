@@ -247,6 +247,7 @@ internal object JsVoiceServices {
         val js: QuickJs = JsVoiceRuntime.create()
         return try {
             JsVoiceStubNatives.install(js, locale, JsHostSession.SERVICE)
+
             js.hostFunction("__n_servicesCatalog") { catalogJson }
             js.hostAsyncFunction("__n_serviceCall") { _ ->
                 throw IllegalStateException("Nested service calls are not supported")

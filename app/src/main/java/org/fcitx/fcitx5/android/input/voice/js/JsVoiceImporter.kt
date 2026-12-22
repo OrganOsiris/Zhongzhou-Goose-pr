@@ -28,6 +28,7 @@ internal sealed interface JsVoiceImportResult {
             INVALID_ID,
             RESERVED_ID,
             NO_HOSTS,
+            INVALID_SYNC_DECLARATION,
             TARGET_MISMATCH,
             INCOMPATIBLE_TARGET,
         }
@@ -73,7 +74,8 @@ internal object JsVoiceImportPolicy {
             protectedTarget.apps.any { oldApp -> meta.apps.none { it.id == oldApp.id } }) {
             return JsVoiceImportResult.Failure.Reason.INCOMPATIBLE_TARGET
         }
-        if (meta.voiceAsr == null && meta.apps.isEmpty() && !hasServices && !hasSettings) {
+        if (meta.voiceAsr == null && meta.apps.isEmpty() && meta.clipboardSync.isEmpty() &&
+            !hasServices && !hasSettings) {
             return JsVoiceImportResult.Failure.Reason.NO_VOICE_FEATURE
         }
         if (meta.voiceAsr != null && meta.hosts.isEmpty()) {
@@ -147,16 +149,40 @@ internal object JsVoiceImporter {
                 JsVoiceRuntime.withAppExecution(js) { js.evaluate<String>("__servicesJson()") },
                 meta.providerId, meta.displayName,
             ).isNotEmpty()
-            val fieldCount = runCatching {
-                JsVoiceFields.parse(js.evaluate<String>("__describe(" + JsonPrimitive(locale) + ")")).size
-            }.getOrElse { if (it is CancellationException) throw it else 0 }
-            JsVoiceImportPolicy.validate(meta, builtInIds, target, hasServices, hasSettings = fieldCount > 0)?.let { reason ->
+            val fields = runCatching {
+                JsVoiceFields.parse(js.evaluate<String>("__describe(" + JsonPrimitive(locale) + ")"))
+            }.getOrElse { if (it is CancellationException) throw it else emptyList() }
+            val fieldKeys = fields.map { it.key }
+            val declaredSettings = fieldKeys.toSet()
+            val clipboardSync = JsClipboardSyncMeta.parseList(
+                JsVoiceRuntime.withAppExecution(js) { js.evaluate<String>("__clipboardSyncJson()") },
+                declaredSettings,
+            ) ?: return JsVoiceImportResult.Failure(JsVoiceImportResult.Failure.Reason.INVALID_SYNC_DECLARATION)
+            val ordinaryDefaults = if (clipboardSync.isEmpty()) null else JsVoiceFields.syncDefaults(fields)
+            if (ordinaryDefaults != null && (fieldKeys.size != declaredSettings.size ||
+                    ordinaryDefaults.toString().toByteArray().size > JsVoiceFields.MAX_WRITABLE_VALUES_BYTES)
+            ) {
+                return JsVoiceImportResult.Failure(JsVoiceImportResult.Failure.Reason.INVALID_SYNC_DECLARATION)
+            }
+            val importedMeta = meta.copy(
+                clipboardSync = clipboardSync,
+                clipboardSyncSettings = if (clipboardSync.isEmpty()) emptySet() else declaredSettings,
+                clipboardSyncDefaults = ordinaryDefaults,
+            )
+            val fieldCount = fields.size
+            JsVoiceImportPolicy.validate(
+                importedMeta,
+                builtInIds,
+                target,
+                hasServices = hasServices,
+                hasSettings = fieldCount > 0,
+            )?.let { reason ->
                 val detail = if (reason == JsVoiceImportResult.Failure.Reason.INVALID_ID) meta.id
                     else meta.rejectedHosts.joinToString(", ")
                 return JsVoiceImportResult.Failure(reason, detail)
             }
             JsVoiceImportResult.Success(
-                meta = meta,
+                meta = importedMeta,
                 fieldCount = fieldCount,
                 replacesExisting = target != null || meta.id in importedIds,
             )

@@ -62,6 +62,11 @@ object ClipboardUriStore {
     /** How many staged clipboard files to keep. */
     private const val MAX_CACHED_FILES = 32
 
+    /** Longest staged file name; keeps a peer-supplied name from dominating the cache entry. */
+    private const val MAX_STAGED_NAME_CHARS = 96
+
+    private const val FALLBACK_STAGED_NAME = "clipboard"
+
     fun String.toClipboardUriOrNull(): Uri? {
         return if (startsWith("content://") || startsWith("file://")) Uri.parse(this) else null
     }
@@ -100,6 +105,79 @@ object ClipboardUriStore {
             Timber.w(error, "Failed to stage clipboard URI for commit: $uri")
             null
         }
+    }
+
+    /**
+     * Stage bytes the app produced itself (a clipboard-sync payload) under the same cache
+     * directory as [stageForCommit], so the published URI has exactly the same lifecycle.
+     *
+     * The caller owns the payload policy (size, type, name); this only keeps the write inside
+     * the snapshot directory, prunes older snapshots, and fails loudly rather than returning a
+     * half-written file. Call it from Dispatchers.IO.
+     */
+    suspend fun stageForCommitBytes(
+        context: Context,
+        bytes: ByteArray,
+        displayName: String,
+        mimeType: String
+    ): ClipboardSharedContent {
+        val targetFile = writeStagedBytes(cacheRoot(context), bytes, displayName, mimeType)
+        pruneCache(targetFile)
+        return ClipboardSharedContent(
+            uri = FileProvider.getUriForFile(
+                context,
+                context.packageName + FILE_PROVIDER_SUFFIX,
+                targetFile
+            ),
+            mimeType = mimeType
+        )
+    }
+
+    /**
+     * Write [bytes] under [root] with a sanitized name and return the file.
+     *
+     * Kept separate from the FileProvider call so the containment rule is testable without a
+     * provider: the canonical parent check rejects anything that would land outside [root].
+     */
+    private fun writeStagedBytes(
+        root: File,
+        bytes: ByteArray,
+        displayName: String,
+        mimeType: String
+    ): File {
+        val cacheRoot = root.canonicalFile
+        val targetFile = File(cacheRoot, uniqueStagedName(sanitizeStagedName(displayName, mimeType)))
+        // The name is sanitized above, but the canonical check keeps the write inside the
+        // cache even if that ever changes: these bytes came from a remote peer.
+        check(targetFile.canonicalFile.parentFile == cacheRoot) { "Staged file escaped the cache" }
+        targetFile.outputStream().use { output -> output.write(bytes) }
+        return targetFile
+    }
+
+    /**
+     * Reduce an untrusted file name to `[A-Za-z0-9._-]` and derive an extension from
+     * [mimeType] when the name has none. The name crosses a module boundary (the JS
+     * clipboard-sync host passes a peer-supplied name), so the store sanitizes it again
+     * instead of trusting the caller.
+     */
+    internal fun sanitizeStagedName(displayName: String, mimeType: String): String {
+        val baseName = displayName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .trim()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('.', '_', '-')
+            .take(MAX_STAGED_NAME_CHARS)
+            .takeIf { it.isNotEmpty() }
+            ?: FALLBACK_STAGED_NAME
+        val extension = baseName.substringAfterLast('.', "")
+        if (extension.isNotEmpty() && extension != baseName) return baseName
+        val derived = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+            ?: mimeType.substringAfter('/', "").takeIf { subtype ->
+                subtype.isNotEmpty() && subtype.all { it in 'a'..'z' || it in '0'..'9' }
+            }
+            ?: return baseName
+        return "$baseName.$derived"
     }
 
     suspend fun normalizeClipboardText(context: Context, raw: String): String {

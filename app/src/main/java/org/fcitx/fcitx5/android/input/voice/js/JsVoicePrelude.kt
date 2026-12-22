@@ -6,6 +6,7 @@ internal enum class JsHostSession(val wireName: String) {
     APP("app"),
     VOICE("voice"),
     SERVICE("service"),
+    CLIPBOARD_SYNC("clipboard-sync"),
 }
 
 /**
@@ -28,6 +29,7 @@ var __events = [];
 var __fields = [];
 var __plugin = null;
 var __apps = Object.create(null);
+var __clipboardSyncs = [];
 // foxy.service 注册的服务定义；一个插件可以同时提供 App、语音与文字服务。
 var __services = [];
 var __pending = {};
@@ -64,11 +66,37 @@ var __hasHttp = __hasAppApi || __isServiceSession;
 // 只有宿主真的能落盘时才挂 foxy.settings：设置页用的占位宿主没有 __n_appSettings，
 // 挂一个必定抛错的函数会让插件误以为能存。
 var __hasSettings = typeof __n_appSettings === "function";
+// App 会话才有 lan/background/crypto 宿主桥；describe 会话只注册发现，不能假定存在。
+var __hasAppLan = typeof __n_appLanIdentity === "function";
+var __hasBackgroundWake = typeof __n_appBackgroundWake === "function";
+var __hasCryptoHash = typeof __n_appCryptoHash === "function";
+var __hasAppSleep = typeof __n_appSleep === "function";
 var foxy = {
   locale: __native.locale(),
+  // Synchronous JSON storage is isolated by stable plugin ID and bounded by the host.
+  storage: {
+    get: function (key) {
+      if (typeof __n_storageGet !== "function") throw new Error("Plugin storage is unavailable");
+      var value = __n_storageGet(__str(key));
+      return value === null || value === undefined ? null : JSON.parse(value);
+    },
+    set: function (key, value) {
+      if (typeof __n_storageSet !== "function") throw new Error("Plugin storage is unavailable");
+      var encoded = JSON.stringify(value);
+      if (encoded === undefined) throw new Error("Plugin storage value must be JSON");
+      __n_storageSet(__str(key), encoded);
+      return value;
+    },
+    remove: function (key) {
+      if (typeof __n_storageRemove !== "function") throw new Error("Plugin storage is unavailable");
+      return __n_storageRemove(__str(key));
+    }
+  },
   plugin: {
     register: function (p) { __plugin = p; return p; }
   },
+  // This only collects a declaration. Persistent sync callbacks require a separate host session.
+  clipboardSync: { register: function (p) { __clipboardSyncs.push(p); return p; } },
   // 服务提供方注册：id + version 唯一定位；宿主在调用前后校验声明的 JSON schema。
   // inputModes 供原生键盘文字处理使用，提供方不获得编辑器权限。
   service: {
@@ -160,6 +188,7 @@ var foxy = {
       setEnabled: function (id, enabled) { return __n_appUi("setEnabled", JSON.stringify({id: id, enabled: enabled})); },
       setLoading: function (loading) { return __n_appUi("setLoading", JSON.stringify({loading: loading})); },
       setError: function (message) { return __n_appUi("setError", JSON.stringify({message: message})); },
+      evalWebView: function (id, script) { return __n_appUi("evalWebView", JSON.stringify({id: __str(id), script: String(script)})); },
       close: function () { return __n_appUi("close", "{}"); }
     }
   },
@@ -217,7 +246,11 @@ var foxy = {
     }
   },
   binary: {
-    concatBase64: function (chunks) { return __native.concatBase64(JSON.stringify(chunks)); },
+    concatBase64: function (chunks, right) {
+      // Foxy calls with two Base64 strings; existing Goose callers pass one chunk array.
+      return __native.concatBase64(JSON.stringify(arguments.length === 2
+        ? [__str(chunks), __str(right)] : chunks));
+    },
     utf8Base64: function (text) { return __native.utf8Base64(__str(text)); },
     base64Utf8: function (b64) { return __native.base64Utf8(__str(b64)); },
     byteLength: function (b64) { return __native.byteLength(__str(b64)); },
@@ -234,14 +267,14 @@ var foxy = {
   capabilities: {
     locale: true,
     plugin: { register: true },
-    app: { register: true, sleep: __hasAppApi || __isServiceSession },
+    app: { register: true, sleep: __hasAppApi || __isServiceSession, clipboard: { publishText: __hasAppApi } },
     service: { register: true },
     services: { list: true, call: __hasServiceCall },
     ui: {
       text: true, secret: true, select: true, switch: true, number: true, serviceSelect: true,
       dialog: {
         show: true, update: __hasAppApi, setValue: __hasAppApi, setEnabled: __hasAppApi,
-        setLoading: __hasAppApi, setError: __hasAppApi, close: __hasAppApi
+        setLoading: __hasAppApi, setError: __hasAppApi, evalWebView: __hasAppApi, close: __hasAppApi
       }
     },
     editor: {
@@ -249,6 +282,8 @@ var foxy = {
       clearComposition: __hasAppApi, commit: __hasAppApi
     },
     credentials: { list: __hasAppApi },
+    // 持久化存储仅由前台 App host 安装；describe 暴露 App/voice 注册发现并集。
+    storage: { get: __hasAppApi, set: __hasAppApi, remove: __hasAppApi },
     voice: {
       ready: __hasVoiceApi, partial: __hasVoiceApi, final: __hasVoiceApi,
       error: __hasVoiceApi, ended: __hasVoiceApi
@@ -268,7 +303,15 @@ var foxy = {
       onEnd: __hasAppApi, onError: __hasAppApi
     },
     audio: { wavBase64: true },
-    crypto: { hmacSha1Base64: __hasVoiceApi },
+    crypto: { hmacSha1Base64: __hasVoiceApi, sha256: __hasCryptoHash, sha256Base64: __hasCryptoHash },
+    lan: __hasAppLan ? {
+      identity: true, udpOpen: true, udpSend: true, listen: true, connect: true, startTls: true,
+      readLine: true, watchLines: true, sendLine: true, readBytes: true, serveBytes: true,
+      close: true, onEvents: true, drain: true
+    } : null,
+    network: { lanAllowed: __hasAppLan },
+    background: __hasBackgroundWake ? { wake: true } : null,
+    timing: __hasAppSleep ? { now: true, sleep: true } : null,
     binary: {
       concatBase64: true, utf8Base64: true, base64Utf8: true, byteLength: true,
       readUInt8: true, readInt32BE: true, sliceBase64: true, gunzipUtf8: true
@@ -276,6 +319,60 @@ var foxy = {
     settings: __hasSettings ? { set: true } : null
   }
 };
+// The App host performs the permission and live-session checks immediately before publishing.
+if (__hasAppApi) foxy.app.clipboard = {
+  publishText: function (text) { return __n_appClipboardWrite(__str(text)); }
+};
+if (__isAppSession) {
+  foxy.clipboard = foxy.app.clipboard;
+  foxy.capabilities.clipboard = foxy.capabilities.app.clipboard;
+}
+// foxy.lan：只有 App 宿主装了 LAN 桥才挂；每次调用都在宿主侧重做权限与来源检查。
+if (__hasAppLan) {
+  foxy.lan = foxy.lan || {}; foxy.lan.__handler = null;
+  foxy.lan.identity = function () { return __n_appLanIdentity().then(function (v) { return JSON.parse(v); }); };
+  foxy.lan.udpOpen = function (port) { return __n_appLanUdpOpen(String(port)).then(function (v) { return JSON.parse(v); }); };
+  foxy.lan.udpSend = function (id, host, port, text) { return __n_appLanUdpSend(String(id), String(host == null ? "broadcast" : host), String(port), String(text == null ? "" : text)); };
+  foxy.lan.listen = function (firstPort, lastPort) { return __n_appLanListen(String(firstPort), String(lastPort)).then(function (v) { return JSON.parse(v); }); };
+  foxy.lan.connect = function (host, port) { return __n_appLanConnect(String(host), String(port)); };
+  foxy.lan.startTls = function (id, client, expectedFingerprint) { return __n_appLanStartTls(String(id), String(client === undefined ? true : client), String(expectedFingerprint == null ? "" : expectedFingerprint)).then(function (v) { return JSON.parse(v); }); };
+  foxy.lan.readLine = function (id) { return __n_appLanReadLine(String(id)); };
+  foxy.lan.watchLines = function (id) { __n_appLanWatchLines(String(id)); };
+  foxy.lan.sendLine = function (id, text) { return __n_appLanSendLine(String(id), String(text == null ? "" : text)); };
+  foxy.lan.readBytes = function (id, length) { return __n_appLanReadBytes(String(id), String(length)); };
+  foxy.lan.serveBytes = function (firstPort, lastPort, bytes, peerFingerprint) { return __n_appLanServeBytes(String(firstPort), String(lastPort), String(bytes), String(peerFingerprint == null ? "" : peerFingerprint)).then(function (v) { return JSON.parse(v); }); };
+  foxy.lan.close = function (id) { return __n_appLanClose(String(id)); };
+  foxy.lan.onEvents = function (handler) {
+    if (typeof handler !== "function") throw new Error("Invalid LAN handler");
+    foxy.lan.__handler = handler;
+    if (typeof __n_appLanHandlerReady === "function") __n_appLanHandlerReady();
+  };
+  foxy.lan.drain = function () { return JSON.parse(__n_appLanTakeEvents()); };
+  foxy.lan.dispatchPending = function () {
+    var handler = foxy.lan.__handler;
+    if (handler) {
+      var events = foxy.lan.drain();
+      if (events.length) handler(events);
+    }
+  };
+}
+foxy.network = foxy.network || {};
+// App 侧的 LAN 授权由 network.lan 权限与本机私网约束把关，没有 endpoint 白名单。
+foxy.network.lanAllowed = function () { return __hasAppLan; };
+if (__hasBackgroundWake) foxy.background = {
+  wake: function () { return !!__n_appBackgroundWake(); }
+};
+if (__hasAppSleep) foxy.timing = {
+  now: function () { return Date.now(); },
+  sleep: function (milliseconds) { return __n_appSleep(Number(milliseconds)); }
+};
+if (__hasCryptoHash) {
+  foxy.crypto = foxy.crypto || {};
+  foxy.crypto.sha256 = function (text) { return __n_appCryptoHash("sha256", __str(text)); };
+  foxy.crypto.sha256Base64 = function (text) { return __n_appCryptoHash("sha256Base64", __str(text)); };
+}
+if (typeof __n_storageGet !== "function" || typeof __n_storageSet !== "function" ||
+    typeof __n_storageRemove !== "function") delete foxy.storage;
 // foxy 原版只在原生桥带 settings 时才挂这个对象，缺省时属性根本不存在（不是 null）；
 // 差别在 typeof 上，所以这里也照做，而不是在字面量里写 null。
 if (__hasSettings) foxy.settings = {
@@ -339,6 +436,25 @@ function __servicesJson() {
     }
   } catch (e) {}
   return JSON.stringify(out);
+}
+
+function __clipboardSyncJson() {
+  var out = [];
+  try {
+    for (var i = 0; i < __clipboardSyncs.length; i++) {
+      var p = __clipboardSyncs[i] || {};
+      var names = ["onStart", "onLocalEntry", "onTick", "onRemoteDeleted", "onStop"];
+      var callbacks = {};
+      for (var j = 0; j < names.length; j++) callbacks[names[j]] = typeof p[names[j]] === "function";
+      out.push({
+        id: p.id, label: p.label === undefined ? p.id : p.label,
+        permissions: p.permissions === undefined ? ["clipboard.read", "clipboard.write"] : p.permissions,
+        endpointSettings: p.endpointSettings === undefined ? [] : p.endpointSettings,
+        callbacks: callbacks
+      });
+    }
+    return JSON.stringify(out);
+  } catch (e) { return "null"; }
 }
 
 // 返回插件 register() 里的完整元信息。导入流程用它判断「这是不是一个本宿主能跑的语音插件」，
@@ -406,6 +522,23 @@ function __invoke(name, ctx) {
       version: service.version
     });
   }
+  if (name === "clipboardSync") {
+    if (__hostSession !== "clipboard-sync") throw new Error("Clipboard sync session required");
+    var callbacks = ["onStart", "onLocalEntry", "onTick", "onRemoteDeleted", "onStop"];
+    if (callbacks.indexOf(ctx.callback) < 0) throw new Error("Unknown clipboard sync callback");
+    if (!Array.isArray(ctx.args)) throw new Error("Invalid clipboard sync arguments");
+    var provider = null;
+    for (var ci = 0; ci < __clipboardSyncs.length; ci++) {
+      if (__str(__clipboardSyncs[ci].id).trim() === ctx.providerId) {
+        if (provider) throw new Error("Ambiguous clipboard sync provider");
+        provider = __clipboardSyncs[ci];
+      }
+    }
+    if (!provider) throw new Error("Clipboard sync provider is unavailable");
+    var callback = provider[ctx.callback];
+    if (typeof callback !== "function") return null;
+    return callback.apply(provider, ctx.args);
+  }
   if (name === "start") return __plugin.start(ctx);
   if (name === "audio") return __plugin.audio(ctx);
   if (name === "stop") return __plugin.stop(ctx);
@@ -414,6 +547,11 @@ function __invoke(name, ctx) {
     var handler = __wsHandlers[ctx.kind];
     if (typeof handler !== "function") return null;
     return handler(ctx.socket, ctx.payload);
+  }
+  if (name === "lan") {
+    var lanHandler = foxy.lan && foxy.lan.__handler;
+    if (typeof lanHandler !== "function") return null;
+    return lanHandler(ctx.events);
   }
   if (name === "stream") {
     var streamHandler = __streamHandlers[ctx.kind];

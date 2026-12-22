@@ -61,6 +61,7 @@ internal class JsAppDialog(
     /** 布局里的 `{"type":"app","command":"js.<id>"}` 节点：由宿主解析并切到那个 App。 */
     private val command: (String) -> Unit = {},
     private val tools: JsAppPanelTools? = null,
+    private val pluginId: String = "test",
 ) : Dialog(service), LifecycleOwner {
     private val panelLifecycle = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = panelLifecycle
@@ -75,6 +76,11 @@ internal class JsAppDialog(
     private val onTonalColor = uiContext.settingsColor(com.google.android.material.R.attr.colorOnSecondaryContainer)
     private val controls = linkedMapOf<String, View>()
     private val editors = linkedMapOf<String, EditText>()
+    private val webViews = linkedMapOf<String, JsAppWebView>()
+    private val webViewSpecs = linkedMapOf<String, Pair<String, Int>>()
+    private val activeWebViews = mutableSetOf<String>()
+    private val ephemeralWebViews = mutableListOf<JsAppWebView>()
+    private val submitOnCommitIds = mutableSetOf<String>()
     private val selections = linkedMapOf<String, String>()
     private var selectByValue = false
     val hasContent get() = content.childCount > 0 || status.visibility == View.VISIBLE
@@ -122,7 +128,9 @@ internal class JsAppDialog(
     }
     private val sections = LinearLayout(uiContext).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(16), dp(16), dp(16))
+        // Match Foxy's panel's 8 dp vertical content inset so fixed-height WebViews fit
+        // inside the maxHeight budgets used by its supplied plugins.
+        setPadding(dp(16), dp(8), dp(16), dp(8))
         addView(header, LinearLayout.LayoutParams(-1, -2))
         addView(scroll, LinearLayout.LayoutParams(-1, -2))
         addView(status, LinearLayout.LayoutParams(-1, -2))
@@ -146,6 +154,7 @@ internal class JsAppDialog(
     private var maxWidthDp = 340
     private var maxHeightDp = 360
     private var dialogScrollable = true
+    private var fillHeight = false
     private val nestedScrollHeights = mutableListOf<Pair<BoundedScrollView, Int>>()
     private var moved = false
     private var panelX = 0
@@ -208,10 +217,22 @@ internal class JsAppDialog(
             editors.values.filterIsInstance<JsAppEditText>().forEach { it.ownsLocalInput = false }
             selectors.values.forEach { it.first.dismissDropDown() }
             switcher?.dismissMenu()
+            webViews.values.forEach(::destroyWebView)
+            webViews.clear()
+            webViewSpecs.clear()
+            ephemeralWebViews.forEach(::destroyWebView)
+            ephemeralWebViews.clear()
+            activeWebViews.clear()
             prompt?.complete(false)
             closed()
         }
         super.dismiss()
+    }
+
+    fun evalWebView(id: String, script: String) {
+        check(!dismissed && id in activeWebViews) { "WebView is not active" }
+        require(script.length <= JsAppWebView.MAX_SCRIPT_UTF16) { "WebView script exceeds its limit" }
+        (webViews[id] ?: error("WebView not found: " + id)).evaluatePluginScript(script)
     }
 
     fun values() = buildJsonObject {
@@ -339,7 +360,13 @@ internal class JsAppDialog(
         header.removeAllViews(); footer.removeAllViews()
         layoutColumn = null; headerView = null; actionsView = null; allScrollable = false
         dialogScrollable = (spec["scrollable"] as? JsonPrimitive)?.booleanOrNull != false
+        fillHeight = (spec["fillHeight"] as? JsonPrimitive)?.booleanOrNull == true
         nestedScrollHeights.clear()
+        webViews.values.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        ephemeralWebViews.forEach(::destroyWebView)
+        ephemeralWebViews.clear()
+        activeWebViews.clear()
+        submitOnCommitIds.clear()
         content.removeAllViews()
         status.text = ""
         status.visibility = View.GONE
@@ -369,9 +396,12 @@ internal class JsAppDialog(
                         val weight = (c["weight"] as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() }?.coerceIn(0f, 20f) ?: 0f
                         val item = node(c, depth + 1, keyRow = styledKeys && type == "row" && weight > 0) ?: return@forEach
                         // A field's height belongs to its input box, independently of its label.
+                        val childHeight = if (c.text("type") == "webview") dp(
+                            ((c["height"] as? JsonPrimitive)?.intOrNull ?: JsAppWebView.DEFAULT_HEIGHT_DP)
+                                .coerceIn(JsAppWebView.MIN_HEIGHT_DP, JsAppWebView.MAX_HEIGHT_DP)) else -2
                         val params = if (orientation == LinearLayout.HORIZONTAL)
-                            LinearLayout.LayoutParams(if (weight > 0) 0 else -2, -2, weight)
-                        else LinearLayout.LayoutParams(-1, if (weight > 0) 0 else -2, weight)
+                            LinearLayout.LayoutParams(if (weight > 0) 0 else -2, childHeight, weight)
+                        else LinearLayout.LayoutParams(-1, if (weight > 0) 0 else childHeight, weight)
                         if (childCount > 0) {
                             if (orientation == LinearLayout.HORIZONTAL) params.marginStart = gap else params.topMargin = gap
                         }
@@ -387,8 +417,12 @@ internal class JsAppDialog(
                     addView(LinearLayout(uiContext).apply {
                         orientation = LinearLayout.VERTICAL
                         (obj["children"] as? JsonArray).orEmpty().forEach { child ->
-                            val item = node(child as? JsonObject ?: return@forEach, depth + 1) ?: return@forEach
-                            val params = LinearLayout.LayoutParams(-1, -2)
+                            val childSpec = child as? JsonObject ?: return@forEach
+                            val item = node(childSpec, depth + 1) ?: return@forEach
+                            val childHeight = if (childSpec.text("type") == "webview") dp(
+                                ((childSpec["height"] as? JsonPrimitive)?.intOrNull ?: JsAppWebView.DEFAULT_HEIGHT_DP)
+                                    .coerceIn(JsAppWebView.MIN_HEIGHT_DP, JsAppWebView.MAX_HEIGHT_DP)) else -2
+                            val params = LinearLayout.LayoutParams(-1, childHeight)
                             if (childCount > 0) params.topMargin = gap
                             addView(item, params)
                         }
@@ -418,6 +452,35 @@ internal class JsAppDialog(
                     text.ellipsize = TextUtils.TruncateAt.END
                     obj.text("description").takeIf { it.isNotBlank() }?.let {
                         TooltipCompat.setTooltipText(text, it.take(600))
+                    }
+                }
+                "webview" -> {
+                    val html = obj.text("html")
+                    require(html.length <= JsAppWebView.MAX_HTML_UTF16) { "WebView HTML exceeds its limit" }
+                    val requestedHeight = (obj["height"] as? JsonPrimitive)?.intOrNull
+                        ?.coerceIn(JsAppWebView.MIN_HEIGHT_DP, JsAppWebView.MAX_HEIGHT_DP)
+                        ?: JsAppWebView.DEFAULT_HEIGHT_DP
+                    if (id.isNotBlank()) {
+                        require(id !in controls && id !in activeWebViews) { "Duplicate control ID" }
+                        val expected = html to requestedHeight
+                        val old = webViews[id]
+                        val page = if (old != null && webViewSpecs[id] == expected) old else {
+                            old?.let(::destroyWebView)
+                            JsAppWebView(uiContext, JsAppWebView.originFor(pluginId)).also {
+                                it.loadPluginHtml(html)
+                                webViews[id] = it
+                                webViewSpecs[id] = expected
+                            }
+                        }
+                        activeWebViews += id
+                        page.minimumHeight = dp(JsAppWebView.MIN_HEIGHT_DP)
+                        page
+                    } else {
+                        JsAppWebView(uiContext, JsAppWebView.originFor(pluginId)).also {
+                            it.loadPluginHtml(html)
+                            it.minimumHeight = dp(JsAppWebView.MIN_HEIGHT_DP)
+                            ephemeralWebViews += it
+                        }
                     }
                 }
                 "input" -> {
@@ -455,6 +518,7 @@ internal class JsAppDialog(
                         }
                     }
                     editors[id] = edit
+                    if ((obj["submitOnCommit"] as? JsonPrimitive)?.booleanOrNull == true) submitOnCommitIds += id
                     field(obj, fieldBox(edit, readOnly), defaultHeight = if ((obj["multiline"] as? JsonPrimitive)?.booleanOrNull == true) 88 else 48)
                 }
                 "select" -> {
@@ -587,7 +651,29 @@ internal class JsAppDialog(
             actionsView?.let { column.removeView(it); footer.addView(it, FrameLayout.LayoutParams(-1, -2)) }
         }
         footer.setPadding(0, if (actionsView == null) 0 else dp(8), 0, 0)
-        content.addView(layoutColumn ?: rendered, LinearLayout.LayoutParams(-1, -2))
+        content.addView(layoutColumn ?: rendered, LinearLayout.LayoutParams(-1, if (fillHeight) -1 else -2))
+        (sections.layoutParams as FrameLayout.LayoutParams).also {
+            it.height = if (fillHeight) -1 else -2
+            sections.layoutParams = it
+        }
+        (body.layoutParams as FrameLayout.LayoutParams).also {
+            it.height = if (fillHeight) -1 else -2
+            body.layoutParams = it
+        }
+        (content.layoutParams as LinearLayout.LayoutParams).also {
+            it.height = if (fillHeight) -1 else -2
+            content.layoutParams = it
+        }
+        (scroll.layoutParams as LinearLayout.LayoutParams).also {
+            it.height = if (fillHeight) 0 else -2
+            it.weight = if (fillHeight) 1f else 0f
+            scroll.layoutParams = it
+        }
+        scroll.isFillViewport = fillHeight
+        webViews.keys.filterNot { it in activeWebViews }.toList().forEach { key ->
+            webViews.remove(key)?.let(::destroyWebView)
+            webViewSpecs.remove(key)
+        }
         maxWidthDp = (spec["maxWidth"] as? JsonPrimitive)?.intOrNull?.coerceIn(200, 600) ?: 340
         maxHeightDp = (spec["maxHeight"] as? JsonPrimitive)?.intOrNull?.coerceIn(96, 600) ?: 360
         applyBounds()
@@ -716,7 +802,7 @@ internal class JsAppDialog(
         } else {
             // Extremely short windows scroll as a whole; ordinary windows keep controls reachable.
             // Move existing views only when the mode changes, preserving editor/permission state.
-            val scrollEverything = maximum < headerHeight + footerHeight + dp(112)
+            val scrollEverything = prompt != null || (dialogScrollable && maximum < headerHeight + footerHeight + dp(112))
             updateSectionPlacement(scrollEverything)
             header.visibility = if (prompt == null && !allScrollable && headerView != null) View.VISIBLE else View.GONE
             footer.visibility = if (prompt == null && !allScrollable && actionsView != null) View.VISIBLE else View.GONE
@@ -730,7 +816,7 @@ internal class JsAppDialog(
             maximum
         } else {
             root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(maximum, View.MeasureSpec.AT_MOST))
+                View.MeasureSpec.makeMeasureSpec(maximum, if (fillHeight) View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST))
             root.measuredHeight.coerceAtLeast(1)
         }
         if (!moved) { panelX = area.centerX() - width / 2; panelY = area.bottom - height }
@@ -764,7 +850,7 @@ internal class JsAppDialog(
         val bounds = nestedScrollHeights.associate { (nested, requested) -> nested to minOf(requested, viewport) }.toMutableMap()
         if (dialogScrollable || prompt != null || allScrollable || bounds.isEmpty()) {
             bounds.forEach { (nested, height) -> nested.maximumHeight = height }
-            return true
+            return dialogScrollable || prompt != null || allScrollable
         }
         val widthSpec = View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY)
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -909,10 +995,19 @@ internal class JsAppDialog(
             it.requestFocus(); bindEditor(it)
         }
     }
+    private fun destroyWebView(view: JsAppWebView) {
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.dispose()
+    }
+
     private fun bindEditor(editor: EditText) {
         if (!dismissed && !busy && prompt == null && editor.isEnabled && editor.keyListener != null) {
             editors.values.filterIsInstance<JsAppEditText>().forEach { it.ownsLocalInput = it === editor }
-            service.jsAppInputConnection = JsAppInputConnection(editor)
+            val submitId = editors.entries.firstOrNull { it.value === editor }?.key
+                ?.takeIf { it in submitOnCommitIds }
+            service.jsAppInputConnection = JsAppInputConnection(editor) {
+                if (submitId != null && !dismissed && !busy && prompt == null) event("commit", values())
+            }
         }
     }
     private fun label(value: String, bold: Boolean = false, size: Float = 14f, muted: Boolean = false,
@@ -995,7 +1090,9 @@ internal class BoundedScrollView(context: Context) : ScrollView(context) {
         val size = View.MeasureSpec.getSize(heightMeasureSpec)
         val limit = if (View.MeasureSpec.getMode(heightMeasureSpec) == View.MeasureSpec.UNSPECIFIED)
             measurementMaximumHeight ?: maximumHeight else minOf(size, measurementMaximumHeight ?: maximumHeight)
-        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+        val mode = View.MeasureSpec.getMode(heightMeasureSpec)
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit,
+            if (mode == View.MeasureSpec.EXACTLY) View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST))
     }
 }
 

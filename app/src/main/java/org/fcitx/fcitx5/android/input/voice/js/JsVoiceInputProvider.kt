@@ -182,6 +182,7 @@ internal class JsVoiceInputProvider(
             session.policy.requireApproval()
             val js = JsVoiceRuntime.create().also { runtime = it }
             net.install(js, locale, session.services)
+
             JsVoiceRuntime.initialize(js, JsVoicePrelude.SOURCE + "\n" + scriptSource())
             val undeclared = undeclaredHosts(js)
             if (undeclared.isNotEmpty()) {
@@ -409,6 +410,9 @@ internal object JsVoiceStubNatives {
         fun decode(value: String) = binary.decode(value)
         js.hostFunction("__n_hostSession") { session.wireName }
         js.hostFunction("__n_locale") { locale }
+
+
+
         js.hostFunction("__n_wsAuthorize") { throw IllegalStateException("network is not available here") }
         js.hostFunction("__n_wsConnect") { throw IllegalStateException("network is not available here") }
         js.hostFunction("__n_wsWaitOpen") { null }

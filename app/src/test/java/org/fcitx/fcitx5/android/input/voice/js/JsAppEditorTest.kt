@@ -56,6 +56,22 @@ class JsAppEditorTest {
         assertEquals(snapshot, ic.editable.toString())
     }
 
+    @Test fun teardownDoesNotRestorePreviewAfterTheInputConnectionChanges() {
+        val ic = connection()
+        var sessionCurrent = true
+        var originalEditorCurrent = true
+        val editor = JsAppEditor(ic, { sessionCurrent }, {}, { originalEditorCurrent })
+        editor.call("setComposition", "temporary")
+        sessionCurrent = false
+        originalEditorCurrent = false
+        ic.commitText("new result", 1)
+        val newerContent = ic.editable.toString()
+
+        editor.restorePreviewOnClose()
+
+        assertEquals(newerContent, ic.editable.toString())
+    }
+
     @Test fun revokedPermissionPreventsSelectionReadsAndWrites() {
         val ic = connection()
         val editor = JsAppEditor(ic, { true }, { error("permission revoked") })

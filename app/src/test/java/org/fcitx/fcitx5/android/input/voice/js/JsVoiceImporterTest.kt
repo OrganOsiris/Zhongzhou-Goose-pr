@@ -55,6 +55,37 @@ class JsVoiceImporterTest {
         assertEquals(JsVoiceImportResult.Failure.Reason.LOAD_FAILED, failureReason(inspect("while (true) {}")))
     }
 
+    @Test fun importsDocumentedLocalCounter() {
+        val result = inspect("""
+            foxy.plugin.register({ id: "local-sync-demo", name: "本地同步示例", version: "1" });
+            foxy.clipboardSync.register({
+              id: "counter",
+              label: "统计本地文本变化次数",
+              permissions: ["clipboard.read"],
+              onLocalEntry(entry) {
+                if (entry.type === "text") {
+                  const count = foxy.storage.get("count") || 0;
+                  foxy.storage.set("count", count + 1);
+                }
+              }
+            });
+        """.trimIndent()) as JsVoiceImportResult.Success
+        assertEquals(setOf("clipboard.read"), result.meta.clipboardSync.single().permissions)
+    }
+
+    @Test fun importsFoxySyncWithoutSettingsOrLifecycleHooks() {
+        val script = """
+            foxy.plugin.register({id:"sync-only", name:"Sync"});
+            foxy.clipboardSync.register({id:"mirror", onLocalEntry:function(entry){}});
+        """.trimIndent()
+        val result = inspect(script) as JsVoiceImportResult.Success
+        val sync = result.meta.clipboardSync.single()
+        assertEquals("mirror", sync.label)
+        assertEquals(setOf("clipboard.read", "clipboard.write"), sync.permissions)
+        assertEquals(setOf("onLocalEntry"), sync.callbacks)
+        assertEquals(0, result.fieldCount)
+    }
+
     @Test
     fun acceptsWellFormedPlugin() {
         val result = inspect(validScript)
@@ -66,6 +97,68 @@ class JsVoiceImporterTest {
         assertEquals(16000, result.meta.sampleRate)
         assertEquals(2, result.fieldCount)
         assertTrue(!result.replacesExisting)
+    }
+
+    @Test
+    fun importsClipboardSyncDeclarationOnlyAfterValidatingConfigureKeys() {
+        fun syncScript(endpointKey: String) = validScript + "\n" + """
+            foxy.clipboardSync.register({
+              id: "default",
+              label: "Clipboard sync",
+              permissions: ["clipboard.read"],
+              endpointSettings: [{ key: "$endpointKey", activeWhen: { key: "endpoint", value: "wss://example.com/asr" } }],
+              onStart: function () {},
+              onLocalEntry: function () {},
+              onTick: function () {},
+              onRemoteDeleted: function () {},
+              onStop: function () {}
+            });
+        """.trimIndent()
+        val imported = inspect(syncScript("endpoint"))
+        val result = imported as? JsVoiceImportResult.Success
+            ?: error("Expected import success, got $imported")
+        assertEquals("default", result.meta.clipboardSync.single().id)
+        assertEquals(setOf("endpoint", "apiKey"), result.meta.clipboardSyncSettings)
+        assertEquals(
+            JsVoiceImportResult.Failure.Reason.INVALID_SYNC_DECLARATION,
+            failureReason(inspect(syncScript("missing"))),
+        )
+    }
+
+    @Test
+    fun importsSyncOnlyPluginAndRetainsSafeDefaultSettingsForEndpointConsent() {
+        val script = """
+            foxy.plugin.register({
+              id: "static-sync",
+              name: "Static clipboard sync",
+              configure: function (ui) {
+                ui.switch("enabled", "Enabled", true);
+                ui.text("endpoint", "Endpoint", "wss://sync.example/socket", {
+                  defaultWhen:{key:"enabled", values:{"false":"https://disabled.example/"}}
+                });
+                ui.secret("password", "Password");
+              }
+            });
+            foxy.clipboardSync.register({
+              id: "provider", label: "Provider", permissions: ["network.request"],
+              endpointSettings: [{key:"endpoint", activeWhen:{key:"enabled", value:"true"}}],
+              onStart:function(){}, onStop:function(){}, onTick:function(){}
+            });
+        """.trimIndent()
+        val result = inspect(script) as? JsVoiceImportResult.Success
+            ?: error("Expected sync-only import to succeed")
+
+        assertEquals("static-sync", result.meta.id)
+        val fields = JsVoiceFields.parseArray(requireNotNull(result.meta.clipboardSyncDefaults))
+        assertEquals(mapOf("enabled" to "true", "endpoint" to "wss://sync.example/socket"),
+            JsVoiceFields.currentValues(fields, emptyMap()))
+        assertEquals("https://disabled.example/",
+            JsVoiceFields.currentValues(fields, mapOf("enabled" to "false"))["endpoint"])
+        assertTrue(fields.none { it.key == "password" })
+
+        val record = JsVoicePluginRecord(result.meta, "static-sync.js", 1L, scriptDigest = "a".repeat(64))
+        val restored = requireNotNull(JsVoicePluginRecord.decode(record.encode()))
+        assertEquals(result.meta.clipboardSyncDefaults, restored.meta.clipboardSyncDefaults)
     }
 
     @Test

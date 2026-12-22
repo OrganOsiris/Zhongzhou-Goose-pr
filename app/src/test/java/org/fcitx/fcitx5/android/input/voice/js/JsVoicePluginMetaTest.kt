@@ -102,6 +102,19 @@ class JsVoicePluginMetaTest {
     }
 
     @Test
+    fun syncMetadataAndDeclaredKeysRoundTripInPluginRecord() {
+        val settings = setOf("enabled", "endpoint")
+        val syncJson = """{"id":"default","label":"Sync","permissions":["clipboard.read"],"endpointSettings":[{"key":"endpoint","activeWhen":{"key":"enabled","value":"true"}}],"callbacks":{"onStart":true,"onLocalEntry":true,"onTick":true,"onRemoteDeleted":true,"onStop":true}}"""
+        val sync = JsClipboardSyncMeta.parse(syncJson, settings)!!
+        val meta = JsVoicePluginMeta.parse("""{"id":"demo","hosts":[]}""")!!.copy(
+            clipboardSync = listOf(sync),
+            clipboardSyncSettings = settings,
+        )
+        val record = JsVoicePluginRecord(meta = meta, sourceName = "demo.js", importedAt = 1L)
+        assertEquals(meta, JsVoicePluginRecord.decode(record.encode())!!.meta)
+    }
+
+    @Test
     fun oldOrMalformedRecordsCannotSilentlyOptIntoReplacingBuiltIns() {
         val legacy = """{"id":"llm-assistant","source":"old.js","importedAt":1}"""
         assertFalse(JsVoicePluginRecord.decode(legacy)!!.overridesBuiltIn)

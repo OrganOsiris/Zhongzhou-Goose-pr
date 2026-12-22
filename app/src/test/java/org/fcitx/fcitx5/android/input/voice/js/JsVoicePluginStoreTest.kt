@@ -21,7 +21,7 @@ class PluginStoreCommitFailureShadow : ShadowContextImpl() {
     @Implementation
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
         val actual = super.getSharedPreferences(name, mode)
-        if (name != "js_voice_imported_plugins") return actual
+        if (name !in setOf("js_voice_imported_plugins", "js_plugin_storage")) return actual
         return object : SharedPreferences by actual {
             override fun edit(): SharedPreferences.Editor {
                 val editor = actual.edit()
@@ -33,8 +33,8 @@ class PluginStoreCommitFailureShadow : ShadowContextImpl() {
 
                     override fun commit(): Boolean {
                         val committed = editor.commit()
-                        return if (failNextCommit) {
-                            failNextCommit = false
+                        return if ((name == "js_voice_imported_plugins" && failNextCommit) || (name == "js_plugin_storage" && failNextStorageCommit)) {
+                            if (name == "js_voice_imported_plugins") failNextCommit = false else failNextStorageCommit = false
                             false
                         } else committed
                     }
@@ -45,7 +45,8 @@ class PluginStoreCommitFailureShadow : ShadowContextImpl() {
 
     companion object {
         var failNextCommit = false
-        @JvmStatic @Resetter fun resetFailure() { failNextCommit = false }
+        var failNextStorageCommit = false
+        @JvmStatic @Resetter fun resetFailure() { failNextCommit = false; failNextStorageCommit = false }
     }
 }
 
@@ -62,6 +63,7 @@ class JsVoicePluginStoreTest {
 
     @After fun cleanup() {
         PluginStoreCommitFailureShadow.failNextCommit = false
+        PluginStoreCommitFailureShadow.failNextStorageCommit = false
         JsVoicePluginStore.delete(rawId)
         JsVoiceProviders.reload()
     }
@@ -119,6 +121,25 @@ class JsVoicePluginStoreTest {
         assertTrue(JsVoiceHostPermissions.approvedHosts(providerId).isEmpty())
         assertTrue(JsAppPermissions.granted(providerId, "llm_assistant").isEmpty())
         assertEquals(setOf("example.com"), JsVoiceHostPermissions.approvedHosts(other))
+    }
+
+    @Test fun failedStorageCleanupRestoresPluginAndNamespacedValues() {
+        assertTrue(JsVoicePluginStore.save(JsVoicePluginRecord(meta, "custom.js", 1, overridesBuiltIn = true), "// custom"))
+        val nestedOwner = "$providerId:child"
+        JsPluginStorage.set(providerId, "saved", """{"count":1}""")
+        JsPluginStorage.set(nestedOwner, "x", """{"count":2}""")
+        try {
+            val previous = JsVoicePluginStore.recordOf(rawId)
+            PluginStoreCommitFailureShadow.failNextStorageCommit = true
+            assertFalse(JsVoicePluginStore.delete(rawId))
+            assertEquals(previous, JsVoicePluginStore.recordOf(rawId))
+            assertEquals("// custom", JsVoicePluginStore.readScript(rawId))
+            assertEquals("""{"count":1}""", JsPluginStorage.get(providerId, "saved"))
+            assertEquals("""{"count":2}""", JsPluginStorage.get(nestedOwner, "x"))
+            assertTrue(JsVoicePluginStore.delete(rawId))
+            assertNull(JsPluginStorage.get(providerId, "saved"))
+            assertEquals("""{"count":2}""", JsPluginStorage.get(nestedOwner, "x"))
+        } finally { JsPluginStorage.delete(nestedOwner) }
     }
 
     @Test fun interruptedDeleteRestoresAStillReferencedScriptFromItsTombstone() {

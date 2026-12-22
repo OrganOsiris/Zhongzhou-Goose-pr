@@ -34,6 +34,10 @@ class JsVoiceCapabilitiesTest {
             assertTrue(caps["websocket"]!!.jsonObject["authorize"]!!.jsonPrimitive.boolean)
             assertTrue(caps["crypto"]!!.jsonObject["hmacSha1Base64"]!!.jsonPrimitive.boolean)
             assertTrue(caps["settings"] is JsonNull)
+            assertTrue(caps["storage"]!!.jsonObject["get"]!!.jsonPrimitive.boolean)
+            assertTrue(caps["storage"]!!.jsonObject["set"]!!.jsonPrimitive.boolean)
+            assertTrue(caps["storage"]!!.jsonObject["remove"]!!.jsonPrimitive.boolean)
+            assertEquals("undefined", js.evaluate<String>("typeof foxy.storage"))
 
             JsVoiceRuntime.initialize(
                 js,
@@ -58,9 +62,14 @@ class JsVoiceCapabilitiesTest {
         val voiceJs = JsVoiceRuntime.create()
         try {
             JsVoiceStubNatives.install(appJs, "zh-CN", JsHostSession.APP)
+            JsPluginStorage.install(appJs, "capabilities")
             JsVoiceRuntime.initialize(appJs, JsVoicePrelude.SOURCE)
             val app = capabilities(appJs)
-            assertTrue(app["app"]!!.jsonObject["sleep"]!!.jsonPrimitive.boolean)
+            assertTrue(app["storage"]!!.jsonObject["get"]!!.jsonPrimitive.boolean)
+            assertTrue(app["storage"]!!.jsonObject["set"]!!.jsonPrimitive.boolean)
+            assertTrue(app["storage"]!!.jsonObject["remove"]!!.jsonPrimitive.boolean)
+            assertEquals("object", appJs.evaluate<String>("typeof foxy.storage"))
+            assertTrue(app["app"]!!.jsonObject["sleep"]!!.jsonPrimitive.boolean); assertTrue(app["ui"]!!.jsonObject["dialog"]!!.jsonObject["evalWebView"]!!.jsonPrimitive.boolean)
             assertTrue(app["editor"]!!.jsonObject["commit"]!!.jsonPrimitive.boolean)
             assertTrue(app["http"]!!.jsonObject["request"]!!.jsonPrimitive.boolean)
             assertTrue(app["http"]!!.jsonObject["aiEventStream"]!!.jsonPrimitive.boolean)
@@ -88,6 +97,10 @@ class JsVoiceCapabilitiesTest {
             JsVoiceStubNatives.install(voiceJs, "zh-CN", JsHostSession.VOICE)
             JsVoiceRuntime.initialize(voiceJs, JsVoicePrelude.SOURCE)
             val voice = capabilities(voiceJs)
+            assertFalse(voice["storage"]!!.jsonObject["get"]!!.jsonPrimitive.boolean)
+            assertFalse(voice["storage"]!!.jsonObject["set"]!!.jsonPrimitive.boolean)
+            assertFalse(voice["storage"]!!.jsonObject["remove"]!!.jsonPrimitive.boolean)
+            assertEquals("undefined", voiceJs.evaluate<String>("typeof foxy.storage"))
             assertTrue(voice["voice"]!!.jsonObject["final"]!!.jsonPrimitive.boolean)
             assertTrue(voice["http"]!!.jsonObject["post"]!!.jsonPrimitive.boolean)
             assertFalse(voice["http"]!!.jsonObject["request"]!!.jsonPrimitive.boolean)
@@ -97,7 +110,7 @@ class JsVoiceCapabilitiesTest {
             assertTrue(voice["crypto"]!!.jsonObject["hmacSha1Base64"]!!.jsonPrimitive.boolean)
             assertTrue(voice["websocket"]!!.jsonObject["connect"]!!.jsonPrimitive.boolean)
             assertFalse(voice["websocket"]!!.jsonObject["onMessage"]!!.jsonPrimitive.boolean)
-            assertFalse(voice["app"]!!.jsonObject["sleep"]!!.jsonPrimitive.boolean)
+            assertFalse(voice["app"]!!.jsonObject["sleep"]!!.jsonPrimitive.boolean); assertFalse(voice["ui"]!!.jsonObject["dialog"]!!.jsonObject["evalWebView"]!!.jsonPrimitive.boolean)
             assertFalse(voice["editor"]!!.jsonObject["commit"]!!.jsonPrimitive.boolean)
             assertEquals(
                 "fallback",

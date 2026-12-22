@@ -42,7 +42,7 @@ internal object JsVoiceInvoker {
         name: String,
         argJson: String,
         timeoutMs: Long,
-        cleanupEvaluate: suspend (String) -> String? = evaluate,
+        cleanupEvaluate: (suspend (String) -> String?)? = evaluate,
     ): Outcome {
         // evaluate() can suspend on a host async binding after __run has already stored its
         // Promise. Know its ID before evaluating so cancellation can also clean that first phase.
@@ -70,7 +70,7 @@ internal object JsVoiceInvoker {
         } finally {
             pendingId?.let { id ->
                 withContext(NonCancellable) {
-                    runCatching { cleanupEvaluate(cancelCode(id)) }
+                    cleanupEvaluate?.let { cleanup -> runCatching { cleanup(cancelCode(id)) } }
                 }
             }
         }

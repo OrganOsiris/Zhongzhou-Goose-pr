@@ -72,7 +72,8 @@ internal class JsAppPanelLayout(context: Context, private val moveBy: (Float, Fl
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val limit = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) maximumHeight
             else minOf(MeasureSpec.getSize(heightMeasureSpec), maximumHeight)
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit,
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST))
     }
 
     override fun performClick(): Boolean { super.performClick(); return true }

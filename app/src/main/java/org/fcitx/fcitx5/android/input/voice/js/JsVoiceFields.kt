@@ -7,6 +7,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -54,6 +57,30 @@ internal object JsVoiceFields {
     const val MAX_WRITABLE_VALUE_BYTES = 64 * 1024
     const val MAX_WRITABLE_VALUES_BYTES = 256 * 1024
 
+    /** Minimal ordinary field data needed by currentValues, including dependent defaults and named slots. */
+    fun syncDefaults(fields: List<JsVoiceField>): JsonArray = buildJsonArray {
+        for (field in fields) {
+            if (field.isSecret) continue
+            add(buildJsonObject {
+                put("key", field.key)
+                put("kind", field.kind)
+                put("default", field.defaultValue)
+                field.defaultWhen?.let { put("defaultWhen", it) }
+                field.visibleWhen?.let { put("visibleWhen", it) }
+                if (field.options.any { it.labelKey != null }) {
+                    put("options", buildJsonArray {
+                        field.options.forEach { option ->
+                            add(buildJsonObject {
+                                put("value", option.value)
+                                option.labelKey?.let { put("labelKey", it) }
+                            })
+                        }
+                    })
+                }
+            })
+        }
+    }
+
     /**
      * 解析 `__describe()` 返回的声明数组。
      *
@@ -62,6 +89,10 @@ internal object JsVoiceFields {
      */
     fun parse(json: String): List<JsVoiceField> {
         val array = runCatching { Json.parseToJsonElement(json).jsonArray }.getOrNull() ?: return emptyList()
+        return parseArray(array)
+    }
+
+    fun parseArray(array: JsonArray): List<JsVoiceField> {
         val fields = array.mapNotNull { element -> (element as? JsonObject)?.let(::parseField) }
         val byKey = fields.groupBy { it.key }
         return fields.map { select ->

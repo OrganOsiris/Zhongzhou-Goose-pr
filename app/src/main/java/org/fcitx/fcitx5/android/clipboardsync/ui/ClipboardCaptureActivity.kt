@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import org.fcitx.fcitx5.android.clipboardsync.MainService
+import org.fcitx.fcitx5.android.input.voice.js.JsClipboardSyncClipboardPolicy
 import org.fcitx.fcitx5.android.R
 
 class ClipboardCaptureActivity : Activity() {
@@ -14,19 +15,20 @@ class ClipboardCaptureActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = runCatching { clipboardManager.primaryClip }.getOrNull()?.takeIf {
+            it.itemCount > 0 && JsClipboardSyncClipboardPolicy.allowsSyncRead(it)
+        }
         val capturedContent = runCatching {
-            val clip = clipboardManager.primaryClip ?: return@runCatching null
-            if (clip.itemCount == 0) return@runCatching null
-            val item = clip.getItemAt(0)
+            val item = clip?.getItemAt(0) ?: return@runCatching null
             item.uri?.toString()
                 ?: item.text?.toString()?.takeIf { it.isNotEmpty() }
                 ?: item.coerceToText(this)?.toString()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
 
-        val messageRes = if (capturedContent.isNullOrBlank()) {
+        val messageRes = if (clip == null || capturedContent.isNullOrBlank()) {
             R.string.manual_capture_empty
         } else {
-            MainService.submitCapturedClipboard(this, capturedContent, "foreground-capture")
+            MainService.submitCapturedClipboard(this, capturedContent, "foreground-capture", MainService.syncEntry(clip))
             R.string.manual_capture_success
         }
         Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show()

@@ -390,7 +390,7 @@
     <string name="physical_keyboard_horizontal_candidate_bar">物理键盘使用水平候选栏</string>
     <string name="physical_keyboard_horizontal_candidate_bar_summary">使用物理键盘输入时，在底部显示 Kawaii 栏和水平候选栏</string>
     <string name="clipboard_suggestion">显示剪贴板提示</string>
-    
+
     <!-- Split keyboard settings (refactored) -->
     <string name="split_keyboard_enabled">自动分体键盘</string>
     <string name="split_keyboard_threshold">分体键盘阈值</string>
@@ -892,7 +892,7 @@
     <string name="text_keyboard_layout_delete_file_discard_message">当前有未保存编辑，立即删除布局文件将丢失这些更改。</string>
     <string name="text_keyboard_layout_file_switched">已切换到：%1$s</string>
     <string name="text_keyboard_layout_preview">预览</string>
-    
+
     <!-- Common strings -->
     <string name="ok">确定</string>
     <string name="cancel">取消</string>
@@ -1442,7 +1442,7 @@
     <string name="js_voice_plugins_deleted">已移除 %1$s</string>
     <string name="js_voice_plugins_preferred_reset">它原是首选语音输入，该选项已被清空</string>
     <string name="js_voice_import">导入插件…</string>
-    <string name="js_voice_import_summary">选择语音或应用插件的 .js 文件</string>
+    <string name="js_voice_import_summary">选择语音、应用、服务或剪贴板同步插件的 .js 文件</string>
     <string name="js_voice_import_loading">正在识别插件…</string>
     <string name="js_voice_import_dialog_title">导入插件</string>
     <string name="js_voice_import_dialog_confirm">导入</string>
@@ -1457,10 +1457,33 @@
     <string name="js_voice_import_failed_too_large">脚本过大（上限 256 KiB）</string>
     <string name="js_voice_import_failed_load">脚本无法运行：%1$s</string>
     <string name="js_voice_import_failed_no_plugin">没有找到 foxy.plugin.register() 调用</string>
-    <string name="js_voice_import_failed_no_asr">脚本没有声明支持的语音、应用、服务或设置项</string>
+    <string name="js_voice_import_failed_no_asr">脚本没有声明支持的语音、应用、服务、剪贴板同步或设置项</string>
     <string name="js_voice_import_failed_invalid_id">插件 ID %1$s 不是合法 ID</string>
     <string name="js_voice_import_failed_reserved_id">插件 ID %1$s 已被内置插件占用</string>
     <string name="js_voice_import_failed_no_hosts">脚本没有声明任何合法域名</string>
+    <string name="js_voice_import_failed_invalid_sync">剪贴板同步声明无效：权限、设置键或生命周期回调不符合宿主契约</string>
+    <string name="js_clipboard_sync_title">剪贴板同步</string>
+    <string name="js_clipboard_sync_provider">选择剪贴板同步提供方</string>
+    <string name="js_clipboard_sync_picker_summary">仅保存明确选择的插件与当前源码；选择本身不授予权限，授权后由内置同步服务运行。暂停后可重新选择以恢复。</string>
+    <string name="keep_alive_notification_js_sync">插件剪贴板同步</string>
+    <string name="js_clipboard_sync_disabled">不启用剪贴板同步</string>
+    <string name="js_clipboard_sync_permissions">%1$s · 同步权限</string>
+    <string name="js_clipboard_sync_permissions_summary">按能力与当前活动端点的主机分别允许或撤销；不沿用 App、语音或服务的授权。</string>
+    <string name="js_clipboard_sync_allowed_item">已允许 · %1$s</string>
+    <string name="js_clipboard_sync_pending_item">未允许 · %1$s</string>
+    <string name="js_clipboard_sync_endpoint_host">端点主机：%1$s</string>
+    <string name="js_clipboard_sync_allow">允许此项</string>
+    <string name="js_clipboard_sync_revoke">撤销此项</string>
+    <string name="js_clipboard_sync_confirm">仅更改以下一项：\n%1$s\n\n插件：%2$s\n注册：%3$s\n源码 SHA-256：%4$s\n\n主机许可不代表网络或局域网许可。源码或活动端点改变后，本次确认将失效。</string>
+    <string name="js_clipboard_sync_saved">剪贴板同步选择或授权已保存</string>
+    <string name="js_clipboard_sync_stale">未保存：来源或端点已变化、尚未解锁，或存储失败。请重新打开后重试。</string>
+    <string name="js_clipboard_sync_no_permissions">当前没有可管理的同步权限或活动端点。</string>
+    <string name="js_clipboard_sync_cap_read">读取剪贴板</string>
+    <string name="js_clipboard_sync_cap_write">写入剪贴板</string>
+    <string name="js_clipboard_sync_cap_network">发送网络请求</string>
+    <string name="js_clipboard_sync_cap_lan">访问局域网</string>
+    <string name="js_clipboard_sync_cap_media">读取剪贴板媒体</string>
+    <string name="js_clipboard_sync_cap_background">执行后台同步任务</string>
     <string name="js_voice_import_failed_read">无法读取文件：%1$s</string>
     <string name="js_voice_import_failed_save">无法保存插件：%1$s</string>
     <string name="js_voice_plugins_delete_entry">移除这个插件</string>

@@ -27,7 +27,7 @@ internal sealed interface WsInbound {
     class Text(override val socketId: String, val text: String) : WsInbound
     class Binary(override val socketId: String, val base64: String) : WsInbound
     class Failed(override val socketId: String, val message: String) : WsInbound
-    class Closed(override val socketId: String, val code: Int) : WsInbound
+    class Closed(override val socketId: String, val code: Int, val expected: Boolean = false) : WsInbound
 }
 
 /**
@@ -86,6 +86,7 @@ internal class JsWebSocketTransport(
                 authHeader = text(args, 2),
                 authPrefix = text(args, 3),
                 headersJson = text(args, 4),
+                authUsername = text(args, 5),
             )
         }
         js.hostAsyncFunction("__n_wsWaitOpen") { args -> awaitOpen(text(args, 0)); null }
@@ -118,6 +119,29 @@ internal class JsWebSocketTransport(
             if (connection?.markCloseNotified() == true) receive(WsInbound.Closed(id, 1000))
             null
         }
+    }
+
+    internal fun openSocket(
+        url: String, secretField: String, authHeader: String, authPrefix: String, headersJson: String, authUsername: String?,
+    ): String = connect(url, secretField, authHeader, authPrefix, headersJson, authUsername.orEmpty())
+
+    internal suspend fun waitForOpen(socketId: String) = awaitOpen(socketId)
+
+    internal fun sendText(socketId: String, message: String) {
+        val connection = connectionForSend(socketId)
+        require(message.utf8Size() <= JsVoiceRuntime.WEBSOCKET_BYTES) { "WebSocket message exceeds its limit" }
+        check(connection.socketForSend().send(message)) { "WebSocket send failed" }
+    }
+
+    internal fun sendBinaryBase64(socketId: String, base64: String) {
+        val connection = connectionForSend(socketId)
+        check(connection.socketForSend().send(ByteString.of(*decode(base64)))) { "WebSocket send failed" }
+    }
+
+    internal fun closeSocket(socketId: String) {
+        val connection = connections.remove(socketId) ?: return
+        connection.deactivate()?.close(1000, null)
+        if (connection.markCloseNotified()) receive(WsInbound.Closed(socketId, 1000, expected = true))
     }
 
     fun closeAll() {
@@ -231,9 +255,21 @@ internal class JsWebSocketTransport(
         authHeader: String,
         authPrefix: String,
         headersJson: String,
+        authUsername: String = "",
     ): String {
         val destination = authorizeUrl(url)
-        val built = headers(secretField, authHeader, authPrefix, headersJson)
+        val built = headers(secretField, authHeader, authPrefix, headersJson).let { base ->
+            if (authUsername.isBlank()) base else {
+                require(secretField.isNotBlank()) { "WebSocket Basic auth secret field is required" }
+                val password = secret(secretField)?.takeIf { it.isNotBlank() }
+                    ?: throw JsVoiceSecretMissingException(secretField)
+                val name = JsVoiceHeaders.headerName(authHeader.ifBlank { JsVoiceHeaders.DEFAULT_AUTH_HEADER })
+                val encoded = java.util.Base64.getEncoder()
+                    .encodeToString("$authUsername:$password".toByteArray(Charsets.UTF_8))
+                base.filterKeys { !it.equals(name, ignoreCase = true) } +
+                    (name to JsVoiceHeaders.headerValue("Basic $encoded"))
+            }
+        }
         // Header construction may read credentials from storage; current grants and configured
         // endpoints must still allow this destination when the connection is created.
         check(authorizeUrl(url) == destination) { "Endpoint changed before connecting" }

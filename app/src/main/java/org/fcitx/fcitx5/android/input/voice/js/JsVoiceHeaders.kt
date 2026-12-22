@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.util.Base64
 
 /**
  * Builds the HTTP headers for one plugin connection.
@@ -45,6 +46,7 @@ internal object JsVoiceHeaders {
         authHeader: String,
         authPrefix: String,
         headersJson: String,
+        authUsername: String = "",
     ): Map<String, String> {
         val headers = LinkedHashMap<String, String>()
         parseExtra(headersJson).forEach { (name, value) ->
@@ -63,7 +65,10 @@ internal object JsVoiceHeaders {
             // 前缀的默认值只在「调用方没指定头名」时补：DashScope 走默认 Authorization: Bearer，
             // 而火山引擎要求 X-Api-Key 的**值就是原始 key**，此时空前缀是明确意图，不能补成 Bearer。
             val prefix = if (authHeader.isBlank()) authPrefix.ifBlank { DEFAULT_AUTH_PREFIX } else authPrefix
-            headers[name] = headerValue(prefix + value)
+            val authValue = if (authUsername.isBlank()) prefix + value else {
+                "Basic " + Base64.getEncoder().encodeToString("$authUsername:$value".toByteArray(Charsets.UTF_8))
+            }
+            headers[name] = headerValue(authValue)
         }
         return headers
     }

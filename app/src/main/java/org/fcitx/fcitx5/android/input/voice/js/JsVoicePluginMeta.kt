@@ -32,6 +32,10 @@ internal data class JsVoicePluginMeta(
     val rejectedHosts: List<String>,
     val features: List<JsVoicePluginFeature>,
     val apps: List<JsPluginApp> = emptyList(),
+    val clipboardSync: List<JsClipboardSyncMeta> = emptyList(),
+    val clipboardSyncSettings: Set<String> = emptySet(),
+    /** Import-time ordinary defaults, used to expose active sync endpoints before the first edit. */
+    val clipboardSyncDefaults: JsonArray? = null,
 ) {
     val voiceAsr: JsVoicePluginFeature? get() = features.firstOrNull { it.type == FEATURE_VOICE_ASR }
 
@@ -152,6 +156,9 @@ internal data class JsVoicePluginRecord(
         put("name", meta.name)
         put("version", meta.version)
         put("apps", buildJsonArray { meta.apps.forEach { add(it.json()) } })
+        put("clipboardSyncSettings", buildJsonArray { meta.clipboardSyncSettings.sorted().forEach { add(JsonPrimitive(it)) } })
+        meta.clipboardSyncDefaults?.let { put("clipboardSyncDefaults", it) }
+        put("clipboardSync", buildJsonArray { meta.clipboardSync.forEach { add(it.toJsonObject()) } })
         put("source", sourceName)
         put("importedAt", importedAt)
         scriptDigest?.let { put("scriptDigest", it) }
@@ -180,7 +187,34 @@ internal data class JsVoicePluginRecord(
     companion object {
         fun decode(json: String): JsVoicePluginRecord? {
             val obj = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
-            val meta = JsVoicePluginMeta.parse(json) ?: return null
+            val baseMeta = JsVoicePluginMeta.parse(json) ?: return null
+            val rawSyncSettings = obj["clipboardSyncSettings"]
+            val syncSettings = rawSyncSettings?.let { raw ->
+                val array = raw as? JsonArray ?: return null
+                if (array.size > JsClipboardSyncMeta.MAX_DECLARED_SETTINGS) return null
+                val keys = array.map { item ->
+                    (item as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull ?: return null
+                }
+                if (keys.distinct().size != keys.size) return null
+                keys.toSet()
+            } ?: emptySet()
+            val rawSync = obj["clipboardSync"]?.let { it as? JsonArray ?: return null }
+            val sync = JsClipboardSyncMeta.parseList(rawSync?.toString() ?: "[]", syncSettings) ?: return null
+            if ((rawSync != null) != (rawSyncSettings != null)) return null
+            if (sync.isEmpty() && syncSettings.isNotEmpty()) return null
+            val syncDefaults = obj["clipboardSyncDefaults"]?.let { raw ->
+                if (raw !is JsonArray || raw.size > syncSettings.size ||
+                    raw.toString().toByteArray().size > JsVoiceFields.MAX_WRITABLE_VALUES_BYTES) return null
+                val fields = runCatching { JsVoiceFields.parseArray(raw) }.getOrNull() ?: return null
+                if (fields.map { it.key }.distinct().size != raw.size ||
+                    fields.any { it.key !in syncSettings || it.isSecret }) return null
+                raw
+            }
+            val meta = baseMeta.copy(
+                clipboardSync = sync,
+                clipboardSyncSettings = syncSettings,
+                clipboardSyncDefaults = syncDefaults,
+            )
             val digest = obj["scriptDigest"]?.jsonPrimitive?.contentOrNull
             if (digest != null && !digest.matches(Regex("[0-9a-f]{64}"))) return null
             val overridesBuiltIn = obj["overridesBuiltIn"]?.let {
@@ -206,6 +240,7 @@ internal data class JsPluginApp(val id: String, val label: String, val permissio
     }
     companion object {
         val PERMISSIONS = setOf("editor.read_selection", "editor.read_text", "editor.composition",
-            "editor.commit", "network.request", "credentials.list", "services.invoke")
+            "editor.commit", "network.request", "network.lan", "background.task", "credentials.list",
+            "services.invoke", "clipboard.write")
     }
 }

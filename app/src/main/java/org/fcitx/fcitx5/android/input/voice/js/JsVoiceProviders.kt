@@ -47,6 +47,9 @@ internal object JsVoiceProviders {
         val hasVoice: Boolean = true,
         val apps: List<JsPluginApp> = emptyList(),
         val overridesBuiltIn: Boolean = false,
+        /** Import-time declarations only; catalog lookups never read or evaluate script source. */
+        val clipboardSync: List<JsClipboardSyncMeta> = emptyList(),
+        val clipboardSyncSettings: Set<String> = emptySet(),
     )
 
     private val lock = Any()
@@ -144,6 +147,8 @@ internal object JsVoiceProviders {
             originName = record.sourceName,
             hasVoice = record.meta.voiceAsr != null,
             apps = record.meta.apps,
+            clipboardSync = record.meta.clipboardSync,
+            clipboardSyncSettings = record.meta.clipboardSyncSettings,
             overridesBuiltIn = record.overridesBuiltIn,
         )
     }
@@ -153,7 +158,8 @@ internal object JsVoiceProviders {
     private fun builtInAppSpecs(): List<Spec> = bundledAppAssets.map { asset ->
         val manifestPath = "bundled/js-apps/${asset.baseName}.json"
         val meta = appContext.assets.open(manifestPath).bufferedReader().use {
-            requireNotNull(JsVoicePluginMeta.parse(it.readText())) {
+            // __meta() excludes sync registrations; sidecars use the saved-declaration schema.
+            requireNotNull(JsVoicePluginRecord.decode(it.readText())?.meta) {
                 "Invalid bundled JS App manifest: $manifestPath"
             }
         }
@@ -175,6 +181,8 @@ internal object JsVoiceProviders {
             apps = meta.apps.map { app ->
                 asset.appLabelRes?.let { app.copy(label = appContext.getString(it)) } ?: app
             },
+            clipboardSync = meta.clipboardSync,
+            clipboardSyncSettings = meta.clipboardSyncSettings,
         )
     }
 
@@ -222,7 +230,12 @@ internal object JsVoiceProviders {
     /** 读取插件声明的设置项；设置页与会话共用这一份声明。 */
     suspend fun describe(pluginId: String, locale: String = Locales.uiLanguageTag): List<JsVoiceField> {
         val spec = specOf(pluginId) ?: return emptyList()
-        return JsVoiceScript.describe(readScript(spec), locale)
+        val script = readScript(spec)
+        val fields = JsVoiceScript.describe(script, locale)
+        if (spec.clipboardSync.isNotEmpty() && spec.source is Source.Imported) {
+            JsVoicePluginStore.fillSyncDefaults(pluginId, script, fields)
+        }
+        return fields
     }
 
     /**
