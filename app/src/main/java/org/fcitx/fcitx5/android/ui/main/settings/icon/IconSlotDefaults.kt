@@ -50,6 +50,7 @@ internal fun getDefaultIconResForSlot(slot: String): Int = when (slot) {
     "toolbar.split_keyboard", "toolbar.split_keyboard_active" -> R.drawable.ic_split_keyboard_24
     "toolbar.voice_input", "toolbar.voice_input_active" -> R.drawable.ic_baseline_keyboard_voice_24
     "toolbar.ai_assistant" -> R.drawable.ic_auto_awesome_24
+    "toolbar.text_processing" -> R.drawable.ic_text_sparkle_24
     "toolbar.js_tools" -> R.drawable.ic_baseline_code_24
     "toolbar.js_app.youdao_translate" -> R.drawable.ic_youdao_24
     "toolbar.js_app.bilibili_translate" -> R.drawable.ic_bilibili_24

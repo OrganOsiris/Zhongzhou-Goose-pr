@@ -15,9 +15,9 @@ import org.fcitx.fcitx5.android.input.wm.InputWindowManager
 /** Generic mode selector and the last selected mode's capture/processing/preview toggle. */
 data object TextProcessingAction : ButtonAction() {
     override val id = "text_processing"
-    override val defaultIcon = R.drawable.ic_auto_awesome_24
+    override val defaultIcon = R.drawable.ic_text_sparkle_24
     override val defaultLabelRes = R.string.js_text_service
-    override val iconSlot = "toolbar.ai_assistant"
+    override val iconSlot = "toolbar.text_processing"
     override val hasLongPress = true
 
     override fun execute(context: Context, service: FcitxInputMethodService, fcitx: FcitxConnection,

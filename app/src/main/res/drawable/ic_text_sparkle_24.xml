@@ -1,0 +1,38 @@
+<!--
+  Local artwork supplied by the user for the JS text-processing button.
+  Source: 布局主题/ic_text_sparkle_toolbar.svg — a T glyph plus a four-point sparkle.
+  The C2PA metadata chunk of the source file is dropped, and every stroke/fill is
+  expressed in one white path group so the existing `android:tint` chain recolours it
+  exactly like the Material icons it replaces.
+
+  The source uses viewBox="1.5 1.25 21.5 21.5". VectorDrawable keeps path coordinates
+  in viewport space, so the group reproduces that framing: scale 24/21.5 = 1.11628, then
+  translate by -(origin * scale) = (-1.6744, -1.3953).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+  <group
+      android:scaleX="1.11628"
+      android:scaleY="1.11628"
+      android:translateX="-1.6744"
+      android:translateY="-1.3953">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3,8L3,5L14,5L14,8M8.5,5L8.5,19M6,19L11,19"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M17,8C17.7,10.9 19.1,12.3 22,13C19.1,13.7 17.7,15.1 17,18C16.3,15.1 14.9,13.7 12,13C14.9,12.3 16.3,10.9 17,8ZM17,11.1L15.1,13L17,14.9L18.9,13Z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="0.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+  </group>
+</vector>

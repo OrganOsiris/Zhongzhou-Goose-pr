@@ -103,6 +103,32 @@ class TextProcessingActionTest {
         FcitxDaemonTestShadow.reset()
     }
 
+    @Test fun theTextButtonOwnsItsSparkleIconInsteadOfBorrowingTheAssistantSlot() {
+        val action = ButtonAction.fromId(TextProcessingAction.id)
+        assertSame(TextProcessingAction, action)
+        assertEquals(R.drawable.ic_text_sparkle_24, action!!.defaultIcon)
+        assertEquals("toolbar.text_processing", action.iconSlot)
+        assertEquals(R.drawable.ic_text_sparkle_24,
+            org.fcitx.fcitx5.android.ui.main.settings.icon.getDefaultIconResForSlot(action.iconSlot!!))
+        assertTrue(action.iconSlot in org.fcitx.fcitx5.android.data.theme.IconTheme.ALL_SLOTS)
+        // The assistant keeps its own slot and artwork; only the text button moved.
+        val assistant = ButtonAction.fromId("ai_assistant")
+        assertEquals(R.drawable.ic_auto_awesome_24, assistant!!.defaultIcon)
+        assertEquals("toolbar.ai_assistant", assistant.iconSlot)
+    }
+
+    @Test fun everyBoundModeUsesTheSameSparkleIconAndSlotAsTheGenericButton() {
+        // A bound mode is encoded in the button id, so it is resolved rather than listed statically.
+        val id = requireNotNull(JsServiceModeBinding.encode(providerId, serviceId, "polish"))
+        val action = ButtonAction.fromId(id)
+        assertTrue(action is JsServiceModeButtonAction)
+        action as JsServiceModeButtonAction
+        assertEquals(R.drawable.ic_text_sparkle_24, action.defaultIcon)
+        assertEquals("toolbar.text_processing", action.iconSlot)
+        assertEquals(TextProcessingAction.defaultIcon, action.defaultIcon)
+        assertEquals(TextProcessingAction.iconSlot, action.iconSlot)
+    }
+
     @Test fun genericIdleLongPressOpensOnlyTheSharedPickerAndCancelKeepsTheRememberedMode() {
         Harness().use { h ->
             val picker = h.longPress()

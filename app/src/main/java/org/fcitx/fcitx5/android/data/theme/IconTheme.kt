@@ -169,6 +169,7 @@ data class IconTheme(
             "toolbar.split_keyboard_active",
             "toolbar.clipboard",
             "toolbar.ai_assistant",
+            "toolbar.text_processing",
             "toolbar.js_tools",
             "toolbar.js_app.youdao_translate",
             "toolbar.js_app.bilibili_translate",
