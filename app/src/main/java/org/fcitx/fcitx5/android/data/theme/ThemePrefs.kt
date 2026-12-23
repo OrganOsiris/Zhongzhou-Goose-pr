@@ -120,6 +120,11 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         }
     }
 
+    // Edited on the icon-theme list, not in the keyboard style preference screen.
+    val iconScalePercent = ManagedPreference.PInt(
+        sharedPreferences, "icon_scale_percent", IconScale.DEFAULT
+    ).apply { register() }
+
     val wideKeyFaceIcons = switch(
         R.string.wide_key_face_icons, "wide_key_face_icons", false,
         summary = R.string.wide_key_face_icons_summary

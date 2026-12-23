@@ -67,6 +67,7 @@ import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.prefs.SplitKeyboardStateManager
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.IconScale
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeSurface
 import org.fcitx.fcitx5.android.data.theme.surfaceDrawable
@@ -231,6 +232,14 @@ abstract class BaseKeyboard(
             val cornerScale = (inputView?.keyboardCornerScale ?: 1f) *
                 if (layoutVariant.isSplit) 1f - splitGapPercent() else 1f
             keys.forEach { it.updateCornerScale(cornerScale) }
+            // Keep single and grouped letters at the same scale after their normal size negotiation.
+            if (iconScale > 1f) {
+                val letters = keys.asSequence().filterIsInstance<TextKeyView>()
+                    .filter { it.visibility == View.VISIBLE }
+                    .mapNotNull { it.iconLayer }.filter { it.isLetterIcon }.toList()
+                val scale = minOf(iconScale, letters.mapNotNull { it.letterScaleLimit }.minOrNull() ?: iconScale)
+                letters.forEach { it.applyLetterScale(scale) }
+            }
             val hints = keys.asSequence().flatMap { it.visibleDirectionalHints() }.toList()
             val size = if (keys.any { it.hasPatchHintArea }) {
                 hints.map { it.fittingHintSizePx() }.filter { it > 0f }.minOrNull()
@@ -374,6 +383,7 @@ abstract class BaseKeyboard(
         updateAuxBarActions(lastAuxBarActions)
     }
 
+    private val iconScale = IconScale.factor
     private val prefs = AppPrefs.getInstance()
     private val splitKeyboardManager = SplitKeyboardStateManager.getInstance()
     private val cachedMacroScancodes = SparseIntArray(64)

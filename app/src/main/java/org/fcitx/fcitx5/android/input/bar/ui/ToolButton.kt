@@ -28,6 +28,7 @@ import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
 import org.fcitx.fcitx5.android.input.bar.ToolbarMetrics
+import org.fcitx.fcitx5.android.input.bindIconScale
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.utils.borderlessRippleDrawable
 import splitties.dimensions.dp
@@ -77,6 +78,8 @@ class ToolButton(context: Context) : CustomGestureView(context) {
         isClickable = false
         isFocusable = false
         padding = dp(IMAGE_PADDING_DP)
+        val gap = dp(ToolbarMetrics.MIN_ICON_GAP_DP)
+        bindIconScale(gap, gap)
         // 默认 CENTER_INSIDE 保证「没被 applyToolbarScale 显式调过」的 ToolButton
         // （剪贴板、文本编辑、状态区等页面里的按钮）行为与本改动之前逐像素一致。
         scaleType = ImageView.ScaleType.CENTER_INSIDE

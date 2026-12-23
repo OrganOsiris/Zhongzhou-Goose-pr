@@ -4,7 +4,9 @@
  */
 package org.fcitx.fcitx5.android.ui.main.settings.icon
 
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.slider.Slider
 
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -44,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.BuildConfig
+import org.fcitx.fcitx5.android.data.theme.IconScale
 import org.fcitx.fcitx5.android.data.theme.IconTheme
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -129,6 +132,7 @@ class IconThemeListActivity : SettingsUiActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         root.addView(toolbar)
+        root.addView(iconScaleControl())
 
         val recyclerView = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(this@IconThemeListActivity, 3)
@@ -138,6 +142,60 @@ class IconThemeListActivity : SettingsUiActivity() {
 
         setContentView(root)
 
+    }
+
+    private fun iconScaleControl(): LinearLayout {
+        val pref = ThemeManager.prefs.iconScalePercent
+        val label = TextView(this).apply {
+            textSize = 16f
+            setTextColor(settingsColor(com.google.android.material.R.attr.colorOnSurface))
+        }
+        val reset = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            setText(R.string.reset)
+            minHeight = dp(48)
+        }
+        fun showPercent(percent: Int) {
+            label.text = getString(R.string.icon_scale_value, percent)
+            reset.isEnabled = percent != IconScale.DEFAULT
+        }
+
+        // Writing a theme preference rebuilds the keyboard. Commit a drag once on release,
+        // while keyboard and accessibility adjustments take effect immediately.
+        var dragging = false
+        val slider = Slider(this).apply {
+            contentDescription = getString(R.string.icon_scale_percent)
+            valueTo = IconScale.MAX.toFloat()
+            valueFrom = IconScale.MIN.toFloat()
+            stepSize = IconScale.STEP.toFloat()
+            value = IconScale.percent.toFloat()
+            setLabelFormatter { getString(R.string.toolbar_position_percent, it.toInt()) }
+            showPercent(value.toInt())
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) { dragging = true }
+                override fun onStopTrackingTouch(slider: Slider) {
+                    dragging = false
+                    pref.setValue(slider.value.toInt())
+                }
+            })
+            addOnChangeListener { _, value, fromUser ->
+                showPercent(value.toInt())
+                if (fromUser && !dragging) pref.setValue(value.toInt())
+            }
+        }
+        reset.setOnClickListener {
+            slider.value = IconScale.DEFAULT.toFloat()
+            pref.setValue(IconScale.DEFAULT)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), 0)
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(reset)
+            })
+            addView(slider)
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {

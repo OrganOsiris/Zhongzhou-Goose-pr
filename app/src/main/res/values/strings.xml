@@ -1169,6 +1169,8 @@
     <string name="qr_payload_type_popup">弹出预设</string>
     <string name="qr_payload_type_icon_theme">图标主题</string>
     <string name="icon_theme">图标主题</string>
+    <string name="icon_scale_percent">图标大小</string>
+    <string name="icon_scale_value">图标大小　%1$d%%</string>
     <string name="new_icon_theme">新建图标主题</string>
     <string name="edit_icon_theme">编辑图标主题</string>
     <string name="icon_theme_name_label">名称：</string>

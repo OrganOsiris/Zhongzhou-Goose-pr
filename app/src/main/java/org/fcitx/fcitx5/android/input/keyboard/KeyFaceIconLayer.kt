@@ -7,6 +7,8 @@ import android.widget.ImageView
 import org.fcitx.fcitx5.android.data.theme.IconTheme
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.bindIconScale
+import org.fcitx.fcitx5.android.input.iconScaleLimit
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -19,6 +21,20 @@ internal class KeyFaceIconLayer(private val key: TextKeyView, private val image:
     private var sharedLetterSizePx: Int? = null
 
     val isLetterIcon = key.themedLetterIconSlots != null || key.themedIconSlot in IconTheme.LETTER_SLOTS
+    init {
+        image.bindIconScale(key)
+    }
+
+    // Use the untransformed bounds, so a wider layout can grow again after a narrow one.
+    val letterScaleLimit: Float?
+        get() = if (isLetterIcon && image.visibility == View.VISIBLE)
+            image.iconScaleLimit(key.keyFaceHorizontalInset, key.keyFaceVerticalInset) else null
+
+    fun applyLetterScale(scale: Float) {
+        image.scaleX = scale
+        image.scaleY = scale
+    }
+
     val preferredVisibleLetterSizePx: Int?
         get() = sizePx.takeIf { image.visibility == View.VISIBLE }
     var shrinkToFitSizePx: Int? = null

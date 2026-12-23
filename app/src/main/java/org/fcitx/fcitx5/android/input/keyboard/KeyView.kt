@@ -45,6 +45,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemePrefs.AltLabelSide
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.KeyRippleMode
 import org.fcitx.fcitx5.android.data.theme.ThemePrefs.PunctuationPosition
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
+import org.fcitx.fcitx5.android.input.bindIconScale
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Border
 import org.fcitx.fcitx5.android.input.keyboard.KeyDef.Appearance.Variant
 import org.fcitx.fcitx5.android.utils.styledFloat
@@ -91,6 +92,14 @@ abstract class KeyView(
     internal open val displaysExplicitImage: Boolean get() = false
     open val themedLetterIconSlots: List<String>? get() = null
     open val canWidenIconSlot: Boolean get() = false
+
+    protected fun ImageView.configureIcon(@DrawableRes src: Int) {
+        bindIconScale(this@KeyView)
+        isClickable = false
+        isFocusable = false
+        imageTintList = ColorStateList.valueOf(resolveTextColor(theme.iconColorFor(def)))
+        imageResource = src
+    }
 
     val bordered: Boolean
     val borderStroke: Boolean
@@ -1856,9 +1865,7 @@ class ImageAltTextKeyView(
         cachedAltTextHeight = -1f
     }
 
-    val img = imageView { configure(theme, def.src, def.variant) }.apply {
-        imageTintList = ColorStateList.valueOf(resolveTextColor(theme.iconColorFor(def)))
-    }
+    val img = imageView { configureIcon(def.src) }
 
     val altText = view(::AutoScaleTextView) {
         isClickable = false
@@ -2478,9 +2485,7 @@ class ImageKeyView(
     private val defaultSrc: Int = def.src
     private var asciiMode = false
     override val themedIconSlot: String? get() = iconSlot
-    val img = imageView { configure(theme, def.src, def.variant) }.apply {
-        imageTintList = ColorStateList.valueOf(resolveTextColor(theme.iconColorFor(def)))
-    }
+    val img = imageView { configureIcon(def.src) }
 
     init {
         appearanceView.apply {
@@ -2537,13 +2542,6 @@ class ImageKeyView(
     }
 }
 
-private fun ImageView.configure(theme: Theme, @DrawableRes src: Int, variant: Variant) = apply {
-    isClickable = false
-    isFocusable = false
-    imageTintList = ColorStateList.valueOf(theme.iconColorFor(variant))
-    imageResource = src
-}
-
 @SuppressLint("ViewConstructor")
 class ImageTextKeyView(
     ctx: Context,
@@ -2556,10 +2554,7 @@ class ImageTextKeyView(
     private val defaultSrc = def.src
     private var iconThemeTintWithTheme: Boolean? = null
     override val themedIconSlot: String? get() = iconSlot
-    val img = imageView {
-        configure(theme, def.src, def.variant)
-        imageTintList = ColorStateList.valueOf(resolveTextColor(theme.iconColorFor(def)))
-    }
+    val img = imageView { configureIcon(def.src) }
 
     init {
         appearanceView.apply {

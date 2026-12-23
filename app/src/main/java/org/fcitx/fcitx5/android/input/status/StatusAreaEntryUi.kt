@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.data.theme.IconScale
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.AutoScaleTextView
@@ -118,6 +119,16 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
                 val text = slot?.let { IconThemeManager.resolveIconText(it) }
                 if (text != null) showTextIcon(text, contentColor) else showBuiltinIcon(entry, contentColor)
             }
+        }
+
+        // CENTER_INSIDE uses a fixed 48dp view. Recompute from the drawable on every
+        // bind, since a recycled cell can receive a different icon without a new layout.
+        if (icon.visibility == View.VISIBLE) {
+            val size = icon.drawable?.let { maxOf(it.intrinsicWidth, it.intrinsicHeight) } ?: 0
+            val limit = if (size > 0) (icon.dp(44).toFloat() / size).coerceAtLeast(1f) else 1f
+            val scale = minOf(IconScale.factor, limit)
+            icon.scaleX = scale
+            icon.scaleY = scale
         }
 
         bkgDrawable.paint.color =

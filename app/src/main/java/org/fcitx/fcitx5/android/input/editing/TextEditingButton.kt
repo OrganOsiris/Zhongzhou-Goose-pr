@@ -17,6 +17,7 @@ import androidx.annotation.DrawableRes
 import org.fcitx.fcitx5.android.data.theme.IconThemeManager
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
+import org.fcitx.fcitx5.android.input.bindIconScale
 import org.fcitx.fcitx5.android.input.keyboard.shadowedKeyBackgroundDrawable
 import org.fcitx.fcitx5.android.input.keyboard.insetRadiusDrawable
 import splitties.dimensions.dp
@@ -123,6 +124,7 @@ class TextEditingButton(
     }
 
     val imageView = imageView {
+        bindIconScale(hInset, vInset)
         isClickable = false
         isFocusable = false
         imageTintList = ColorStateList.valueOf(iconTintColor)
