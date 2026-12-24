@@ -134,6 +134,7 @@
     <string name="clipboard_category_local">本地</string>
     <string name="clipboard_category_media">媒体</string>
     <string name="clipboard_category_remote">其他设备</string>
+    <string name="clipboard_category_keywords">关键词</string>
     <string name="clipboard_entry_file">文件</string>
     <string name="clipboard_entry_file_named">文件 · %1$s</string>
     <string name="clear">清空</string>
@@ -792,7 +793,7 @@
     <string name="upload">上传</string>
     <string name="split_words">分词</string>
     <string name="tokenized_clipboard">分词</string>
-    <string name="tokenized_clipboard_send">发送</string>
+    <string name="tokenized_clipboard_send">提交</string>
     <string name="tokenized_clipboard_select_all">全选</string>
     <string name="tokenized_clipboard_invert_selection">反选</string>
     <string name="tokenized_clipboard_clear_selection">取消选择</string>
@@ -1646,7 +1647,17 @@
     <string name="webdav_sync_nothing_unchanged">没有需要同步的内容（%1$d 个文件内容未变）</string>
     <string name="clipboard_extract_url">从复制的文字中提取网址</string>
     <string name="clipboard_extract_email">从复制的文字中提取电邮地址</string>
+    <string name="clipboard_extract_ip">从复制的文字中提取 IP 地址</string>
+    <string name="clipboard_extract_number">从复制的文字中提取数字与手机号</string>
     <string name="clipboard_extract_summary">每项另存为一条剪贴板记录</string>
+    <string name="clipboard_extract">提取</string>
+    <string name="clipboard_copy_all">复制全部</string>
+    <string name="clipboard_keyword_url">网址</string>
+    <string name="clipboard_keyword_email">电邮</string>
+    <string name="clipboard_keyword_ip">IP 地址</string>
+    <string name="clipboard_keyword_phone">手机号</string>
+    <string name="clipboard_keyword_number">数字</string>
+    <string name="clipboard_keyword_copied">已复制提取结果</string>
     <string name="clipboard_category_bar_expand">展开剪贴板分类栏</string>
     <string name="clipboard_category_bar_collapse">收起剪贴板分类栏</string>
     <string name="theme_standalone_bar">独立圆角顶栏背景</string>

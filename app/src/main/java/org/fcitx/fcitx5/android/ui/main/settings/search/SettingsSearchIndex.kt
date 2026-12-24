@@ -231,6 +231,8 @@ object SettingsSearchIndex {
         R.string.clipboard_mask_sensitive to "clipboard_mask_sensitive",
         R.string.clipboard_extract_url to "clipboard_extract_url",
         R.string.clipboard_extract_email to "clipboard_extract_email",
+        R.string.clipboard_extract_ip to "clipboard_extract_ip",
+        R.string.clipboard_extract_number to "clipboard_extract_number",
         R.string.clipboard_return_after_paste to "clipboard_return_after_paste",
         R.string.clipboard_hide_favorites_in_all to "clipboard_hide_favorites_in_all",
         R.string.clipboard_limit_remote to "clipboard_limit_remote",
@@ -1144,6 +1146,16 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             R.string.clipboard_extract_email, P_ANDROID,
             listOf("email", "mail", "电邮", "邮箱", "提取"),
+            route = SettingsRoute.Clipboard
+        ),
+        SettingsSearchEntry(
+            R.string.clipboard_extract_ip, P_ANDROID,
+            listOf("ip", "address", "地址", "提取"),
+            route = SettingsRoute.Clipboard
+        ),
+        SettingsSearchEntry(
+            R.string.clipboard_extract_number, P_ANDROID,
+            listOf("number", "phone", "数字", "号码", "手机号", "提取"),
             route = SettingsRoute.Clipboard
         ),
         SettingsSearchEntry(

@@ -8,6 +8,7 @@ import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import org.fcitx.fcitx5.android.data.clipboard.ClipboardKeywords
 
 @Dao
 interface ClipboardDao {
@@ -51,6 +52,8 @@ interface ClipboardDao {
     @Query(
         "SELECT * FROM ${ClipboardEntry.TABLE_NAME} WHERE deleted=0 " +
             "AND ((:category='All' AND (:hideFavoritesInAll=0 OR pinned=0)) OR (:category='Favorites' AND pinned=1) " +
+            "OR (:category='Keywords' AND source='${ClipboardKeywords.SOURCE}' AND pinned=0 " +
+            "AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%') " +
             "OR (:category='Local' AND source='${ClipboardEntry.SOURCE_LOCAL}' AND pinned=0 " +
             "AND text NOT LIKE 'content://%' AND text NOT LIKE 'file://%') " +
             "OR (:category='Media' AND (text LIKE 'content://%' OR text LIKE 'file://%')) " +

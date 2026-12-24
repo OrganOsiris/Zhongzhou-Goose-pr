@@ -813,6 +813,14 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.clipboard_extract_email, "clipboard_extract_email", false,
             R.string.clipboard_extract_summary
         ) { clipboardListening.getValue() }
+        val clipboardExtractIp = switch(
+            R.string.clipboard_extract_ip, "clipboard_extract_ip", false,
+            R.string.clipboard_extract_summary
+        ) { clipboardListening.getValue() }
+        val clipboardExtractNumber = switch(
+            R.string.clipboard_extract_number, "clipboard_extract_number", false,
+            R.string.clipboard_extract_summary
+        ) { clipboardListening.getValue() }
     }
 
     inner class Symbols : ManagedPreferenceCategory(R.string.emoji_and_symbols, sharedPreferences) {

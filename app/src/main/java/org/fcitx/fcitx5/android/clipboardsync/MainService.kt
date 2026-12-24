@@ -452,10 +452,10 @@ class MainService : Service() {
                     // isScreenInteractive() and could still see the screen as interactive depending
                     // on broadcast ordering.
                     screenshotClipboardWatcher.stop()
-                    // Release the foreground state with them: holding a dataSync notification
-                    // while nothing runs only burns the Android 15 quota (see
-                    // shouldRunInForeground). The process itself is the IME process, so it stays
-                    // alive regardless; ACTION_SCREEN_ON re-acquires the foreground state.
+                    // Release the foreground state with them: a foreground notification for
+                    // loops that are not running is misleading and keeps the service pinned
+                    // (see shouldRunInForeground). The process itself is the IME process, so it
+                    // stays alive regardless; ACTION_SCREEN_ON re-acquires the foreground state.
                     updateForegroundState()
                 }
                 Intent.ACTION_SCREEN_ON -> {
@@ -464,8 +464,8 @@ class MainService : Service() {
                     // issues one compensating query immediately, so a screenshot taken while the
                     // screen was off is not missed until the next observer callback.
                     updateScreenshotWatcher()
-                    // Re-acquire the foreground state dropped at screen-off. Quota expiry
-                    // instead unregisters this receiver and waits for an explicit enable.
+                    // Re-acquire the foreground state dropped at screen-off. A pause (user or
+                    // timeout) instead unregisters this receiver and waits for an explicit enable.
                     updateForegroundState()
                 }
                 Intent.ACTION_USER_PRESENT -> {
@@ -537,8 +537,8 @@ class MainService : Service() {
             stopAndRemoveSelf()
             return START_NOT_STICKY
         }
-        // A focus/network refresh may already be queued when the user pauses, or when
-        // Android expires the dataSync quota. Only an explicit enable may undo the pause.
+        // A focus/network refresh may already be queued when the user pauses, or when the
+        // system ends the foreground state. Only an explicit enable may undo the pause.
         val action = intent?.action
         if (MainServiceJsSyncGate.mustStopForDisabledRuntime(
                 refreshAction = action == null || action == ACTION_START_SYNC ||
@@ -1744,10 +1744,9 @@ class MainService : Service() {
      * (see C17): with screenshot sync off this was a plain background Service that Android 8+
      * kills at will, and with it on the notification was permanent while sync itself was
      * suspended most of the time. Dropping that requirement alone went too far the other way:
-     * [shouldRunSyncLoops] is false while the screen is off, so the service held a dataSync
-     * foreground notification all night without running a single loop — and Android 15 grants
-     * dataSync only about 6 hours per 24, after which it refuses to start one at all. Screen-off
-     * therefore releases the foreground state, and ACTION_SCREEN_ON re-acquires it.
+     * [shouldRunSyncLoops] is false while the screen is off, so the service held a foreground
+     * notification all night without running a single loop. Screen-off therefore releases the
+     * foreground state, and ACTION_SCREEN_ON re-acquires it.
      */
     private fun shouldRunInForeground(): Boolean {
         return MainServiceJsSyncGate.shouldRunInForeground(
@@ -1775,11 +1774,14 @@ class MainService : Service() {
         val notification = buildForegroundNotification()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // Must match the manifest declaration, which is dataSync (see C21).
+                // Must match the manifest declaration, which is remoteMessaging (see C21).
+                // dataSync is capped at roughly six hours per day on Android 15; once that quota
+                // was spent the system refused to start the service at all, so sync silently
+                // stopped until the next day. remoteMessaging has no such per-day budget.
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
                 )
             } else {
                 startForeground(NOTIFICATION_ID, notification)
@@ -1803,14 +1805,17 @@ class MainService : Service() {
     }
 
     /**
-     * Android 15+ dataSync quota expiry (roughly 6 hours per day).
+     * Foreground-service timeout, kept as a safety net.
      *
-     * Stop the service and persist the paused state. IME focus and screen broadcasts
-     * must not immediately restart it while the quota is still exhausted.
+     * The per-day foreground budget that triggers this (Android 15's dataSync quota) does not
+     * apply to [android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING], so with
+     * the current type this should never run. If the platform ever times the service out anyway,
+     * stop it and persist the paused state: IME focus and screen broadcasts must not immediately
+     * restart it while the condition still holds.
      */
     @RequiresApi(35)
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Log.w(TAG, "[Service] Foreground dataSync quota expired (startId=$startId), pausing sync loops")
+        Log.w(TAG, "[Service] Foreground service timed out (startId=$startId, type=$fgsType), pausing sync loops")
         pauseSyncAndStop()
     }
 

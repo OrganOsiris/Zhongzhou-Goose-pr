@@ -16,7 +16,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- WorkManager 的下载类前台任务仍是 dataSync；同步服务改用 remoteMessaging。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -328,15 +330,18 @@
         </service>
 
         <!--
-          dataSync, not remoteMessaging: this service polls a clipboard server and uploads local
-          changes. Android 14+ requires the declared type to match actual use (see C21).
+          remoteMessaging, not dataSync: this service relays clipboard text between devices.
+          Android 15 grants dataSync only about six hours per day and then refuses to start it,
+          which silently stopped sync for the rest of the day. Android 14+ requires the declared
+          type to match actual use (see C21), and the started service must pass the same type to
+          startForeground() — both are kept in sync in MainService.startForegroundCompat().
         -->
         <service
             android:name=".clipboardsync.MainService"
             android:enabled="true"
             android:exported="false"
             android:directBootAware="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="remoteMessaging" />
 
         <activity
             android:name=".clipboardsync.ui.ClipboardSyncSettingsActivity"

@@ -44,6 +44,7 @@ import org.fcitx.fcitx5.android.clipboardsync.MainService
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardCategory
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.clipboard.db.ClipboardEntry
+import org.fcitx.fcitx5.android.data.clipboard.plainTextClip
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreference
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
@@ -60,6 +61,7 @@ import org.fcitx.fcitx5.android.input.popup.ThemedPopupMenu
 import org.fcitx.fcitx5.android.utils.AppUtil
 import org.fcitx.fcitx5.android.utils.ClipboardSourceDeletionTarget
 import org.fcitx.fcitx5.android.utils.EventStateMachine
+import org.fcitx.fcitx5.android.utils.clipboardManager
 import org.fcitx.fcitx5.android.utils.settingsColor
 import org.fcitx.fcitx5.android.utils.styledColorOrDefault
 import splitties.dimensions.dp
@@ -274,6 +276,11 @@ internal class ClipboardContent(
                     ClipboardManager.delete(id)
                     showUndoSnackbar(id)
                 }
+            }
+
+            override fun onCopyText(text: String, sensitive: Boolean) {
+                context.clipboardManager.setPrimaryClip(plainTextClip(text, sensitive))
+                Toast.makeText(context, R.string.clipboard_keyword_copied, Toast.LENGTH_SHORT).show()
             }
 
             override fun onPaste(entry: ClipboardEntry) {

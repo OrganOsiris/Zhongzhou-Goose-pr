@@ -94,6 +94,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
     private val mediaLimitPref = AppPrefs.getInstance().clipboard.clipboardHistoryLimitMedia
     private val extractUrlPref = AppPrefs.getInstance().clipboard.clipboardExtractUrl
     private val extractEmailPref = AppPrefs.getInstance().clipboard.clipboardExtractEmail
+    private val extractIpPref = AppPrefs.getInstance().clipboard.clipboardExtractIp
+    private val extractNumberPref = AppPrefs.getInstance().clipboard.clipboardExtractNumber
 
     @Keep
     private val limitListener = ManagedPreference.OnChangeListener<Int> { _, _ ->
@@ -374,6 +376,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     suspend fun shouldSkipPinnedOnDelete(category: ClipboardCategory, hideFavoritesInAll: Boolean) = when (category) {
         ClipboardCategory.All -> hideFavoritesInAll || clbDao.findUnpinnedIds().isNotEmpty()
+        ClipboardCategory.Keywords -> clbDao.haveUnpinnedTextEntriesBySource(ClipboardKeywords.SOURCE)
         ClipboardCategory.Favorites -> false
         ClipboardCategory.Local -> clbDao.haveUnpinnedTextEntriesBySource(ClipboardEntry.SOURCE_LOCAL)
         ClipboardCategory.Remote -> clbDao.haveUnpinnedEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
@@ -388,6 +391,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         clbDao.searchEntriesPaged(escapeLikePattern(query), category.name, hideFavoritesInAll)
     } else when (category) {
         ClipboardCategory.All -> clbDao.allEntries(hideFavoritesInAll)
+        ClipboardCategory.Keywords -> keywordEntries()
         ClipboardCategory.Favorites -> favoriteEntries()
         ClipboardCategory.Local -> localTextEntries()
         ClipboardCategory.Media -> mediaEntries()
@@ -407,6 +411,8 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         .replace("_", "\\_")
 
     fun favoriteEntries() = clbDao.favoriteEntries()
+
+    fun keywordEntries() = clbDao.textEntriesBySource(ClipboardKeywords.SOURCE)
 
     fun localTextEntries() = clbDao.textEntriesBySource(ClipboardEntry.SOURCE_LOCAL)
 
@@ -512,6 +518,14 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                 }
             }
 
+            ClipboardCategory.Keywords -> {
+                if (skipPinned) {
+                    clbDao.findUnpinnedTextEntryIdsBySource(ClipboardKeywords.SOURCE)
+                } else {
+                    clbDao.findAllTextEntryIdsBySource(ClipboardKeywords.SOURCE)
+                }
+            }
+
             ClipboardCategory.Favorites -> {
                 if (skipPinned) {
                     intArrayOf()
@@ -607,6 +621,9 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
                 clbDao.getAllEntriesBySource(ClipboardEntry.SOURCE_REMOTE)
                     .filter { it.pinned }
             }
+
+            // 提取出的关键词条目来自本机文字，不是远端载荷，无需回传给对端。
+            ClipboardCategory.Keywords -> emptyList()
 
             ClipboardCategory.Local -> emptyList()
 
@@ -738,27 +755,50 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         }
     }
 
+    /** 按设置从文字条目中提取网址／电邮／IP／数字，各存为一条。 */
+    private fun shouldExtractKeywords(): Boolean =
+        extractUrlPref.getValue() || extractEmailPref.getValue() ||
+            extractIpPref.getValue() || extractNumberPref.getValue()
+
+    private fun extractedKeywords(entry: ClipboardEntry): List<String> {
+        if (entry.sensitive || entry.isUriEntry() || !entry.type.startsWith("text/")) return emptyList()
+        if (!shouldExtractKeywords()) return emptyList()
+        return ClipboardKeywords.extractInOrder(entry.text)
+            .asSequence()
+            .filter { keyword ->
+                when (keyword.type) {
+                    ClipboardKeywordType.Url -> extractUrlPref.getValue()
+                    ClipboardKeywordType.Email -> extractEmailPref.getValue()
+                    ClipboardKeywordType.Ip -> extractIpPref.getValue()
+                    ClipboardKeywordType.Phone,
+                    ClipboardKeywordType.Number -> extractNumberPref.getValue()
+                }
+            }
+            // A complete URL already has its own ordinary clipboard row. Do not duplicate it
+            // in the keyword category when the source text consists of that URL alone.
+            .filter { it.value != entry.text.trim() }
+            .map { it.value }
+            .toList()
+    }
+
     /**
-     * 按设置从文字条目中提取网址／电邮，各存为一条。时间戳略早于原条目，
+     * 按设置从文字条目中提取网址／电邮／IP／数字，各存为一条。时间戳略早于原条目，
      * 使整段文字仍排在最前且仍是 [lastEntry]；敏感内容与媒体不提取。
      */
     private suspend fun insertExtractedEntries(entry: ClipboardEntry) {
         if (entry.sensitive || entry.isUriEntry() || !entry.type.startsWith("text/")) return
         val limit = if (entry.source == ClipboardEntry.SOURCE_REMOTE) remoteLimitPref else localLimitPref
-        val available = (limit.getValue() - 1).coerceAtLeast(0)
+        val available = limit.getValue().coerceAtLeast(0)
         if (available == 0) return
-        val parts = ClipboardTextExtractor.extract(
-            entry.text,
-            urls = extractUrlPref.getValue(),
-            emails = extractEmailPref.getValue()
-        ).take(available)
+        val parts = extractedKeywords(entry).take(available)
         // History retention uses insertion IDs, so insert the first match last among the extras.
         for (index in parts.indices.reversed()) {
             insertOrUpdateEntry(
                 ClipboardEntry(
                     text = parts[index],
                     timestamp = entry.timestamp - 1 - index,
-                    source = entry.source
+                    source = ClipboardKeywords.SOURCE,
+                    sensitive = entry.sensitive
                 ),
                 notifyListeners = false
             )
@@ -770,6 +810,10 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         // 只取 id：旧实现把三类条目的完整 ClipboardEntry 全读出来再排序求保留集，
         // 每次插入的成本都随历史规模线性增长（含长文本载荷的整对象物化）。
         // 保留规则完全不变——仍是"按 id 保留最大的 limit 条"，见 trimOutdatedEntries。
+        deletedAny = trimOutdatedEntries(
+            clbDao.findUnpinnedTextEntryIdsBySource(ClipboardKeywords.SOURCE),
+            localLimitPref.getValue()
+        ) || deletedAny
         deletedAny = trimOutdatedEntries(
             clbDao.findUnpinnedTextEntryIdsBySource(ClipboardEntry.SOURCE_LOCAL),
             localLimitPref.getValue()

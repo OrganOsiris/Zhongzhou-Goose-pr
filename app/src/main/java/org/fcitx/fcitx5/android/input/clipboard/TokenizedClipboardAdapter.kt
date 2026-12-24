@@ -11,6 +11,45 @@ import com.google.android.flexbox.FlexboxLayoutManager
 import org.fcitx.fcitx5.android.data.theme.Theme
 import splitties.dimensions.dp
 
+/**
+ * 按“拖选起点 → 当前手指位置”的区间更新选中状态。
+ *
+ * [originalSelections] 记住每个被拖过的词元在本次拖选开始前是否选中，所以手指往回拖时，
+ * 已经离开当前区间的词元会恢复原状态，而不是永久保留拖动途中的选中／取消结果。
+ * 返回本次真正发生变化的词元下标，供调用方只刷新这些项。
+ */
+internal fun applyDragSelection(
+    selectedIndices: MutableSet<Int>,
+    originalSelections: MutableMap<Int, Boolean>,
+    selectValue: Boolean,
+    previousRange: IntRange?,
+    currentRange: IntRange
+): Set<Int> {
+    currentRange.forEach { index ->
+        originalSelections.putIfAbsent(index, index in selectedIndices)
+    }
+
+    val changedIndices = linkedSetOf<Int>()
+    fun setSelection(index: Int, selected: Boolean) {
+        val changed = if (selected) {
+            selectedIndices.add(index)
+        } else {
+            selectedIndices.remove(index)
+        }
+        if (changed) changedIndices += index
+    }
+
+    previousRange?.forEach { index ->
+        if (index !in currentRange) {
+            setSelection(index, originalSelections[index] ?: (index in selectedIndices))
+        }
+    }
+    currentRange.forEach { index ->
+        setSelection(index, selectValue)
+    }
+    return changedIndices
+}
+
 class TokenizedClipboardAdapter(
     private val theme: Theme,
     private val onSelectionChanged: (selectedCount: Int, totalCount: Int) -> Unit
@@ -29,6 +68,7 @@ class TokenizedClipboardAdapter(
     private var lastDragIndex = RecyclerView.NO_POSITION
     private var dragStartIndex = RecyclerView.NO_POSITION
     private var dragActivePointerId = MotionEvent.INVALID_POINTER_ID
+    private val originalDragSelections = mutableMapOf<Int, Boolean>()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         return ViewHolder(TokenizedClipboardTokenUi(parent.context, theme)).apply {
@@ -73,6 +113,7 @@ class TokenizedClipboardAdapter(
     fun submitTokens(newTokens: List<ClipboardToken>) {
         tokens = newTokens
         selectedIndices.clear()
+        originalDragSelections.clear()
         notifyDataSetChanged()
         dispatchSelectionChanged()
     }
@@ -139,24 +180,28 @@ class TokenizedClipboardAdapter(
         dragSelectValue = index !in selectedIndices
         dragStartIndex = index
         lastDragIndex = RecyclerView.NO_POSITION
+        originalDragSelections.clear()
         updateDragSelection(index)
     }
 
     fun updateDragSelection(index: Int) {
         if (!dragSelecting || index !in tokens.indices || index == lastDragIndex) return
+        val previousRange = lastDragIndex
+            .takeIf { it != RecyclerView.NO_POSITION }
+            ?.let { minOf(dragStartIndex, it)..maxOf(dragStartIndex, it) }
+        val currentRange = minOf(dragStartIndex, index)..maxOf(dragStartIndex, index)
         lastDragIndex = index
-        val from = minOf(dragStartIndex, index)
-        val to = maxOf(dragStartIndex, index)
-        var changed = false
-        for (i in from..to) {
-            changed = if (dragSelectValue) {
-                selectedIndices.add(i) || changed
-            } else {
-                selectedIndices.remove(i) || changed
-            }
-        }
-        if (changed) {
-            notifyItemRangeChanged(from, to - from + 1, PAYLOAD_SELECTION)
+        val changedIndices = applyDragSelection(
+            selectedIndices,
+            originalDragSelections,
+            dragSelectValue,
+            previousRange,
+            currentRange
+        )
+        if (changedIndices.isNotEmpty()) {
+            val affectedFrom = minOf(previousRange?.first ?: currentRange.first, currentRange.first)
+            val affectedTo = maxOf(previousRange?.last ?: currentRange.last, currentRange.last)
+            notifyItemRangeChanged(affectedFrom, affectedTo - affectedFrom + 1, PAYLOAD_SELECTION)
             dispatchSelectionChanged()
         }
     }
@@ -166,6 +211,7 @@ class TokenizedClipboardAdapter(
         lastDragIndex = RecyclerView.NO_POSITION
         dragStartIndex = RecyclerView.NO_POSITION
         dragActivePointerId = MotionEvent.INVALID_POINTER_ID
+        originalDragSelections.clear()
     }
 
     private fun dispatchSelectionChanged() {
