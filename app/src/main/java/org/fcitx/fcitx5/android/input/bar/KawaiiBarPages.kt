@@ -27,7 +27,7 @@ internal class KawaiiBarPages(context: Context) : FrameLayout(context) {
     }
 
     /** A direction of -1 enters from above, 1 enters from below, and 0 switches immediately. */
-    fun showPage(index: Int, slideFrom: Int = 0) {
+    fun showPage(index: Int, slideFrom: Int = 0, durationMs: Long = 200L) {
         if (index == displayedChild) return
         val previous = getChildAt(displayedChild)
         val next = getChildAt(index)
@@ -51,7 +51,7 @@ internal class KawaiiBarPages(context: Context) : FrameLayout(context) {
         next.translationY = incomingOffset
         previous.translationY = outgoingOffset
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 200L
+            duration = durationMs.coerceIn(1L, 2000L)
             interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener {
                 val fraction = it.animatedFraction

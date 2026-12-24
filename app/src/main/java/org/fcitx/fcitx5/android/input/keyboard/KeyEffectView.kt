@@ -20,6 +20,10 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -29,6 +33,12 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.effect.EffectAssets
+import org.fcitx.fcitx5.android.input.effect.EffectDrawList
+import org.fcitx.fcitx5.android.input.effect.EffectGroup
+import org.fcitx.fcitx5.android.input.effect.EffectJsEngine
+import org.fcitx.fcitx5.android.input.effect.EffectStore
 
 /**
  * 单个粒子。所有样式共用这一套状态，靠 [kind] 与样式参数决定绘制形态。
@@ -235,6 +245,8 @@ class KeyEffectView @JvmOverloads constructor(
 ) : View(context, attrs), Choreographer.FrameCallback {
 
     init {
+        // JS 特效包可引用外置图片素材，这里登记应用 Context 供惰性解码。
+        EffectAssets.init(context)
         // 特效层置于所有按键之上，但必须让触摸穿透到下面的按键。
         // View 默认 clickable/focusable 均为 false，这里显式声明避免以后被主题代码改动。
         isClickable = false
@@ -300,6 +312,16 @@ class KeyEffectView @JvmOverloads constructor(
     /** 特效主色，跟随主题强调色。 */
     var accentColor: Int = Color.WHITE
 
+    /** JS 特效包本帧的显示列表（由 [EffectJsEngine] 生成，[EffectDrawList] 执行）。 */
+    private var jsFrame: JsonObject? = null
+
+    /** 「随机使用特效」开关：开启时每次按键从启用的特效包中随机抽取。 */
+    private var randomEffectEnabled = false
+
+    fun setRandomEffectEnabled(enabled: Boolean) {
+        randomEffectEnabled = enabled
+    }
+
     /** 动画速度倍率，越大越快。 */
     fun setSpeed(factor: Float) {
         speedFactor = factor.coerceIn(0.3f, 3f)
@@ -311,10 +333,80 @@ class KeyEffectView @JvmOverloads constructor(
     }
 
     /**
+     * 把本次按键交给已启用的 JS 特效包（key.hit / key.trail 事件）。
+     * 返回 true 表示至少有一个包接收了事件，应走 JS 渲染而不是内置样式。
+     */
+    private fun dispatchJsKeyHit(
+        centerX: Float,
+        centerY: Float,
+        keyWidth: Float,
+        keyHeight: Float
+    ): Boolean {
+        if (width <= 0 || height <= 0) return false
+        val packages = EffectStore.keyVisualPackages(context, randomEffectEnabled)
+        if (packages.isEmpty()) return false
+        val now = SystemClock.uptimeMillis()
+        val data = EffectJsEngine.payload(
+            "x" to centerX,
+            "y" to centerY,
+            "w" to keyWidth,
+            "h" to keyHeight,
+            "color" to accentColor,
+            "speed" to speedFactor,
+            "density" to density,
+            "now" to now,
+            "viewWidth" to width,
+            "viewHeight" to height
+        )
+        var fired = false
+        for (pkg in packages) {
+            for (event in pkg.events) {
+                if (event == "key.hit" || event == "key.trail") {
+                    EffectJsEngine.dispatch(context, pkg.id, event, data)
+                    fired = true
+                }
+            }
+        }
+        return fired
+    }
+
+    /**
+     * 把上屏文字交给已启用的落字 JS 特效包（text.commit 事件）。
+     * 返回 true 表示有包接管，内置落入实现不再重复播放。
+     */
+    private fun dispatchJsCommit(text: String): Boolean {
+        if (text.isEmpty() || width <= 0 || height <= 0) return false
+        val pkg = EffectStore.packageForEvent(
+            context,
+            EffectGroup.LANDED,
+            "text.commit",
+            ThemeManager.prefs.landedEffectRandomEnabled.getValue()
+        ) ?: return false
+        val now = SystemClock.uptimeMillis()
+        val data = EffectJsEngine.payload(
+            "text" to text,
+            "width" to width,
+            "height" to height,
+            "color" to accentColor,
+            "speed" to speedFactor,
+            "density" to density,
+            "now" to now
+        )
+        EffectJsEngine.dispatch(context, pkg.id, "text.commit", data)
+        return true
+    }
+
+    /**
      * 按键触发入口。坐标是相对本 View 的按键中心点。
      */
     fun onKeyHit(centerX: Float, centerY: Float, keyWidth: Float, keyHeight: Float) {
-        if (style == KeyEffectStyle.OFF || Color.alpha(accentColor) == 0) return
+        if (Color.alpha(accentColor) == 0) return
+        // 已启用的 JS 特效包接管按键特效；没有任何启用包时回退到内置硬编码样式。
+        if (dispatchJsKeyHit(centerX, centerY, keyWidth, keyHeight)) {
+            scheduleFrame()
+            return
+        }
+        if (style == KeyEffectStyle.OFF) return
         val effective = if (style == KeyEffectStyle.RANDOM) {
             KeyEffectStyle.randomDrawable()
         } else {
@@ -511,6 +603,11 @@ class KeyEffectView @JvmOverloads constructor(
     /** Generate a bounded sample of glyphs from an accepted editor commit. */
     fun onCommitText(text: String) {
         if (width <= 0 || height <= 0 || Color.alpha(accentColor) == 0) return
+        // 已启用的上屏特效 JS 包优先接管落字；没有启用包时回退到内置落字实现。
+        if (dispatchJsCommit(text)) {
+            scheduleFrame()
+            return
+        }
         val glyphs = landedGlyphs(text)
         if (glyphs.isEmpty()) return
         val now = SystemClock.uptimeMillis()
@@ -684,10 +781,24 @@ class KeyEffectView @JvmOverloads constructor(
             val batch = landedIter.next()
             if (now - batch.bornAt >= batch.durationMs) landedIter.remove() else nextFrame = NEXT_VSYNC
         }
-        if (nextFrame != NO_FRAME) {
+        // JS 特效包：取本帧显示列表，仍有活跃包时继续请求下一帧。
+        var jsActive = false
+        if (isAttachedToWindow) {
+            val frame = EffectJsEngine.render(context, now, width, height)
+            val active = frame?.get("active")?.jsonPrimitive?.booleanOrNull == true
+            val hasOps = (frame?.get("ops") as? JsonArray)?.isNotEmpty() == true
+            jsFrame = if (hasOps) frame else null
+            jsActive = active || hasOps
+        } else {
+            jsFrame = null
+        }
+        val nativeActive = nextFrame != NO_FRAME
+        if (nativeActive || jsActive) {
             visibility = VISIBLE
             invalidate()
-            scheduleFrame(nextFrame)
+            if (nativeActive) scheduleFrame(nextFrame)
+            // JS 需要立即的下一帧时覆盖掉原生排定的未来帧，保证动画连续。
+            if (jsActive) scheduleFrame(NEXT_VSYNC)
         } else {
             visibility = INVISIBLE
         }
@@ -780,6 +891,8 @@ class KeyEffectView @JvmOverloads constructor(
             val t = (elapsed.toFloat() / batch.durationMs).coerceIn(0f, 1f)
             drawLanded(canvas, batch, t)
         }
+        // JS 特效包本帧的显示列表叠加在上方绘制。
+        jsFrame?.let { EffectDrawList.draw(canvas, it) }
     }
 
     /**
@@ -1239,6 +1352,8 @@ class KeyEffectView @JvmOverloads constructor(
         prevHitX = Float.NaN
         prevHitY = Float.NaN
         visibility = INVISIBLE
+        jsFrame = null
+        EffectJsEngine.reset(context)
     }
 
     override fun onDetachedFromWindow() {

@@ -69,6 +69,12 @@ import org.fcitx.fcitx5.android.input.bar.KawaiiBarStateMachine.TransitionEvent.
 import org.fcitx.fcitx5.android.input.bar.ui.CandidateUi
 import org.fcitx.fcitx5.android.input.bar.ui.IdleUi
 import org.fcitx.fcitx5.android.input.bar.ui.TitleUi
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import org.fcitx.fcitx5.android.input.effect.EffectGroup
+import org.fcitx.fcitx5.android.input.effect.EffectJsEngine
+import org.fcitx.fcitx5.android.input.effect.EffectStore
 import org.fcitx.fcitx5.android.input.voice.SpeechRecognizerVoiceController
 import org.fcitx.fcitx5.android.input.voice.VoiceInputProviderManager
 import org.fcitx.fcitx5.android.input.dialog.VoiceInputPickerDialog
@@ -1076,14 +1082,30 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             titleUi.removeExtension()
         }
         val prefs = AppPrefs.getInstance()
+        // 已启用的 toolbar.switch JS 特效包决定切换时长；未启用时保持原有的内置动画。
+        val toolbarPkg = EffectStore.packageForEvent(
+            context,
+            EffectGroup.TOOLBAR,
+            "toolbar.switch",
+            ThemeManager.prefs.toolbarEffectRandomEnabled.getValue()
+        )
         val slideFrom = when {
             prefs.advanced.disableAnimation.getValue() || !prefs.keyboard.toolbarCandidateAnimation.getValue() -> 0
             from == KawaiiBarStateMachine.State.Idle && state == KawaiiBarStateMachine.State.Candidate -> -1
             from == KawaiiBarStateMachine.State.Candidate && state == KawaiiBarStateMachine.State.Idle -> 1
             else -> 0
         }
-        pages.showPage(index, slideFrom)
+        if (toolbarPkg == null) {
+            pages.showPage(index, slideFrom)
+        } else {
+            val plan = EffectJsEngine.plan(context, toolbarPkg.id, "toolbar.switch", "{}")
+            val durationMs = (plan?.floatValue("durationMs") ?: 200f).toLong().coerceIn(1L, 2000L)
+            pages.showPage(index, slideFrom, durationMs)
+        }
     }
+
+    private fun JsonObject.floatValue(key: String): Float? =
+        (this[key] ?: return null)?.jsonPrimitive?.floatOrNull
 
     override val view: FrameLayout get() = pages
 

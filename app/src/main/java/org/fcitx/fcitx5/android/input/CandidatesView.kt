@@ -11,6 +11,7 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -27,8 +28,17 @@ import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.candidates.applyFloatingCandidateWindowStyle
+import org.fcitx.fcitx5.android.input.candidates.floating.CandidateFrameTransition
 import org.fcitx.fcitx5.android.input.candidates.floating.CandidateJellyEffect
+import org.fcitx.fcitx5.android.input.candidates.floating.CandidatePoint
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import org.fcitx.fcitx5.android.input.effect.EffectGroup
+import org.fcitx.fcitx5.android.input.effect.EffectJsEngine
+import org.fcitx.fcitx5.android.input.effect.EffectStore
 import org.fcitx.fcitx5.android.input.candidates.floating.CursorFollowingPosition
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesMode
 import org.fcitx.fcitx5.android.input.candidates.floating.FloatingCandidatesOrientation
@@ -76,10 +86,47 @@ class CandidatesView(
     private val candidateJellyDuration by candidatesPrefs.candidateJellyDuration
 
     private val jellyEffect: CandidateJellyEffect? =
-        if (candidateJellyEnabled || candidateJellyMoveEnabled) {
-            CandidateJellyEffect(this, candidateJellyStrength, candidateJellyDuration.toLong())
-        } else null
+        CandidateJellyEffect(this, candidateJellyStrength, candidateJellyDuration.toLong())
     private var hasCandidatePlacement = false
+
+    /**
+     * 跟随光标平滑移动来自导入的 candidate.follow JS 包；未导入或未启用时直接跳到
+     * 目标位置（与原行为一致）。随机开启时只在候选窗动画分组内抽取。
+     */
+    private fun currentFollowPackage() = EffectStore.packageForEvent(
+        context,
+        EffectGroup.CANDIDATE,
+        "candidate.follow",
+        ThemeManager.prefs.candidateEffectRandomEnabled.getValue()
+    )
+
+    private fun JsonObject.floatValue(key: String): Float? =
+        (this[key] ?: return null)?.jsonPrimitive?.floatOrNull
+
+    /** 跟随光标过渡：起点、终点、时长与缓动曲线均由 JS 包决定。 */
+    private val frameTransition = CandidateFrameTransition()
+    private var followAnimRunning = false
+    private var followTargetX = 0
+    private var followTargetY = 0
+
+    /** 首次定位只是摆放，不算位移，避免把展开形变替换成方向形变。 */
+    private var positionInitialized = false
+    private var followOffsetX = 0
+    private var followOffsetY = 0
+    private var followClipW = 0
+    private var followClipH = 0
+    private val followFrameCallback = object : Runnable {
+        override fun run() {
+            if (!frameTransition.active) {
+                followAnimRunning = false
+                return
+            }
+            val point = frameTransition.sample(SystemClock.uptimeMillis())
+            applyFollowFrame(point.x, point.y)
+            if (frameTransition.active) postOnAnimation(this)
+            else followAnimRunning = false
+        }
+    }
 
     private val floatingPosition: FloatingCandidatesPosition?
         get() = candidatesPrefs.windowPosition(floatingMode, isVirtualKeyboardVisible)
@@ -239,9 +286,17 @@ class CandidatesView(
         if (wasVisible != (visibility == VISIBLE)) {
             if (visibility != VISIBLE) {
                 hasCandidatePlacement = false
+                positionInitialized = false
+                frameTransition.cancel()
+                followAnimRunning = false
+                removeCallbacks(followFrameCallback)
                 jellyEffect?.cancel()
-            } else if (candidateJellyEnabled && !disableAnimation) {
-                jellyEffect?.start()
+            } else if (!disableAnimation) {
+                val jsShow = EffectStore.packageForEvent(
+                    context, EffectGroup.CANDIDATE, "candidate.show",
+                    ThemeManager.prefs.candidateEffectRandomEnabled.getValue()
+                ) != null
+                if (jsShow || candidateJellyEnabled) jellyEffect?.start()
             }
             onPositionChanged?.invoke()
         }
@@ -387,7 +442,6 @@ class CandidatesView(
         )
         val x = placement.x.roundToInt()
         val y = placement.y.roundToInt()
-        updateCandidateTranslation((x - left).toFloat(), (y - this.top).toFloat())
         // Clamp drawing and touch together while the constrained layout is pending.
         if (placement.width < selfWidth || placement.height < selfHeight) {
             cursorViewportClip.set(0, 0, placement.width, placement.height)
@@ -395,10 +449,78 @@ class CandidatesView(
         } else if (clipBounds != null) {
             clipBounds = null
         }
-        if (placement.width > 0 && placement.height > 0) {
-            touchEventReceiverWindow.showAt(x + offsetX, y + offsetY, placement.width, placement.height)
+
+        // 缓存本帧的宿主偏移，供逐帧回调换算触摸窗坐标
+        followOffsetX = offsetX
+        followOffsetY = offsetY
+        followClipW = placement.width
+        followClipH = placement.height
+
+        val followPkg = currentFollowPackage()
+        if (followPkg != null && placement.width > 0 && placement.height > 0) {
+            // 以当前 translation 为 from，新落点为 to；时长与缓动曲线由 JS 包提供
+            val plan = EffectJsEngine.plan(context, followPkg.id, "candidate.follow", "{}")
+            val durationMs = (plan?.floatValue("durationMs") ?: 90f).toInt().coerceIn(1, 5000)
+            val from = CandidatePoint(translationX.roundToInt(), translationY.roundToInt())
+            val target = CandidatePoint(x - left, y - this.top)
+            val targetChanged =
+                positionInitialized && (target.x != followTargetX || target.y != followTargetY)
+            followTargetX = target.x
+            followTargetY = target.y
+            // 只有目标位置真的变了才触发位移形变，避免过渡中途重启动画
+            if (hasCandidatePlacement && !disableAnimation && targetChanged) {
+                jellyEffect?.startMove(
+                    (target.x - from.x).toFloat(),
+                    (target.y - from.y).toFloat()
+                )
+            }
+            positionInitialized = true
+            hasCandidatePlacement = placement.width > 0 && placement.height > 0
+            val pkgId = followPkg.id
+            frameTransition.start(from, target, SystemClock.uptimeMillis(), durationMs) { t ->
+                val sampled = EffectJsEngine.sample(
+                    context, pkgId, "candidate.follow", t.toDouble(), "{}"
+                )
+                sampled?.floatValue("eased") ?: t
+            }
+            if (!followAnimRunning) {
+                followAnimRunning = true
+                removeCallbacks(followFrameCallback)
+                postOnAnimation(followFrameCallback)
+            }
         } else {
-            touchEventReceiverWindow.dismiss()
+            frameTransition.cancel()
+            followAnimRunning = false
+            removeCallbacks(followFrameCallback)
+            val oldX = translationX
+            val oldY = translationY
+            translationX = (x - left).toFloat()
+            translationY = (y - this.top).toFloat()
+            // 关闭跟随过渡时窗口是瞬间跳过去的，同样补一次方向性形变
+            if (hasCandidatePlacement && !disableAnimation && positionInitialized) {
+                jellyEffect?.startMove(translationX - oldX, translationY - oldY)
+            }
+            positionInitialized = true
+            hasCandidatePlacement = placement.width > 0 && placement.height > 0
+            if (placement.width > 0 && placement.height > 0) {
+                touchEventReceiverWindow.showAt(x + offsetX, y + offsetY, placement.width, placement.height)
+            } else {
+                touchEventReceiverWindow.dismiss()
+            }
+        }
+    }
+
+    /** 逐帧应用插值后的位移，并同步触摸接收窗，避免视觉与触摸区错位。 */
+    private fun applyFollowFrame(localX: Int, localY: Int) {
+        translationX = localX.toFloat()
+        translationY = localY.toFloat()
+        if (followClipW > 0 && followClipH > 0) {
+            touchEventReceiverWindow.showAt(
+                localX + left + followOffsetX,
+                localY + top + followOffsetY,
+                followClipW,
+                followClipH
+            )
         }
     }
 
@@ -407,8 +529,12 @@ class CandidatesView(
         val dy = y - translationY
         translationX = x
         translationY = y
-        if (hasCandidatePlacement && candidateJellyMoveEnabled && !disableAnimation) {
-            jellyEffect?.startMove(dx, dy)
+        if (hasCandidatePlacement && !disableAnimation) {
+            val jsMove = EffectStore.packageForEvent(
+                context, EffectGroup.CANDIDATE, "candidate.move",
+                ThemeManager.prefs.candidateEffectRandomEnabled.getValue()
+            ) != null
+            if (jsMove || candidateJellyMoveEnabled) jellyEffect?.startMove(dx, dy)
         }
         hasCandidatePlacement = width > 0 && height > 0
     }

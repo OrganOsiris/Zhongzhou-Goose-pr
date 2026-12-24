@@ -20,6 +20,14 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.LinearInterpolator
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.effect.EffectGroup
+import org.fcitx.fcitx5.android.input.effect.EffectJsEngine
+import org.fcitx.fcitx5.android.input.effect.EffectStore
 import kotlin.math.abs
 import kotlin.math.absoluteValue
 import kotlin.math.exp
@@ -58,7 +66,44 @@ class CandidateJellyEffect(
     private var movePending = false
     private var moveStartTime = 0L
     private val hasMoveDeformation get() = movePose.any { abs(it) >= 0.0003f }
-    val isDeformed: Boolean get() = deformation.absoluteValue >= 0.001f || hasMoveDeformation
+
+    // ---- JS 特效包分支（candidate.show / candidate.move） ----
+    private var jsShowDeform = 0f
+    private var jsShowAnimator: ValueAnimator? = null
+    private var jsShowPkgId: String? = null
+    private var jsShowPayload = "{}"
+    private var jsShowScaleX = 1f
+    private var jsShowScaleY = 1f
+
+    private var jsMoveDeform = 0f
+    private var jsMoveAnimator: ValueAnimator? = null
+    private var jsMovePkgId: String? = null
+    private var jsMovePayload = "{}"
+    private var jsMoveScaleX = 1f
+    private var jsMoveScaleY = 1f
+    private var jsMoveSkewX = 0f
+    private var jsMoveSkewY = 0f
+
+    private fun floatOf(obj: JsonObject, key: String): Float? =
+        (obj[key] ?: return null)?.jsonPrimitive?.floatOrNull
+
+    private fun resetJsShow() {
+        jsShowScaleX = 1f
+        jsShowScaleY = 1f
+    }
+
+    private fun resetJsMove() {
+        jsMoveScaleX = 1f
+        jsMoveScaleY = 1f
+        jsMoveSkewX = 0f
+        jsMoveSkewY = 0f
+    }
+
+    val isDeformed: Boolean get() = deformation.absoluteValue >= 0.001f || hasMoveDeformation ||
+        jsShowDeform >= 0.001f || jsMoveDeform >= 0.001f ||
+        abs(jsShowScaleX - 1f) >= 0.001f || abs(jsShowScaleY - 1f) >= 0.001f ||
+        abs(jsMoveScaleX - 1f) >= 0.001f || abs(jsMoveScaleY - 1f) >= 0.001f ||
+        abs(jsMoveSkewX) >= 0.0005f || abs(jsMoveSkewY) >= 0.0005f
 
     private val viewport = Rect()
     private val projection = RectF()
@@ -67,8 +112,22 @@ class CandidateJellyEffect(
     private val gestureViewport = Rect()
     private var mapGesture = false
 
-    /** 展开时触发一次回弹。 */
+    /** 展开时触发一次回弹；有启用的 candidate.show JS 包时由包接管。 */
     fun start() {
+        val ctx = view.context
+        val jsPkg = EffectStore.packageForEvent(
+            ctx, EffectGroup.CANDIDATE, "candidate.show",
+            ThemeManager.prefs.candidateEffectRandomEnabled.getValue()
+        )
+        if (jsPkg != null) {
+            startJsShow(ctx, jsPkg.id)
+            return
+        }
+        jsShowAnimator?.cancel()
+        jsShowAnimator = null
+        jsShowPkgId = null
+        jsShowDeform = 0f
+        resetJsShow()
         moveAnimator?.cancel()
         animator?.cancel()
         deformation = 0f
@@ -81,6 +140,63 @@ class CandidateJellyEffect(
         }.also { animator = it }
     }
 
+    /** JS 包驱动的展开形变：时长与每帧 scale 由 candidate.show 包决定。 */
+    private fun startJsShow(ctx: android.content.Context, pkgId: String) {
+        val data = EffectJsEngine.payload("width" to view.width, "height" to view.height)
+        val plan = EffectJsEngine.plan(ctx, pkgId, "candidate.show", data) ?: run {
+            cancel()
+            return
+        }
+        val duration = (floatOf(plan, "durationMs") ?: 420f).toLong().coerceIn(1L, 5000L)
+        moveAnimator?.cancel()
+        deformation = 0f
+        jsMoveAnimator?.cancel()
+        jsMoveDeform = 0f
+        resetJsMove()
+        animator?.cancel()
+        jsShowAnimator?.cancel()
+        jsShowDeform = 0f
+        resetJsShow()
+        jsShowPkgId = pkgId
+        jsShowPayload = data
+        jsShowAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val id = jsShowPkgId ?: return@addUpdateListener
+                val result = EffectJsEngine.sample(
+                    ctx, id, "candidate.show", anim.animatedFraction.toDouble(), jsShowPayload
+                )
+                if (result == null) {
+                    resetJsShow()
+                } else {
+                    jsShowScaleX = floatOf(result, "scaleX") ?: 1f
+                    jsShowScaleY = floatOf(result, "scaleY") ?: 1f
+                }
+                jsShowDeform = if (anim.animatedFraction <= 0f || anim.animatedFraction >= 1f) 0f else 1f
+                view.invalidate()
+            }
+            addListener(object : Animator.AnimatorListener {
+                override fun onAnimationStart(animation: Animator) = Unit
+                override fun onAnimationEnd(animation: Animator) {
+                    jsShowAnimator = null
+                    jsShowPkgId = null
+                    jsShowDeform = 0f
+                    resetJsShow()
+                    view.invalidate()
+                }
+
+                override fun onAnimationCancel(animation: Animator) {
+                    jsShowDeform = 0f
+                    resetJsShow()
+                }
+
+                override fun onAnimationRepeat(animation: Animator) = Unit
+            })
+            start()
+        }
+    }
+
     /**
      * 窗口位移时按移动方向触发一次果冻。
      *
@@ -89,6 +205,20 @@ class CandidateJellyEffect(
      */
     fun startMove(dx: Float, dy: Float) {
         if (view.width <= 0 || view.height <= 0) return
+        val ctx = view.context
+        val jsPkg = EffectStore.packageForEvent(
+            ctx, EffectGroup.CANDIDATE, "candidate.move",
+            ThemeManager.prefs.candidateEffectRandomEnabled.getValue()
+        )
+        if (jsPkg != null) {
+            startJsMove(ctx, jsPkg.id, dx, dy)
+            return
+        }
+        jsMoveAnimator?.cancel()
+        jsMoveAnimator = null
+        jsMovePkgId = null
+        jsMoveDeform = 0f
+        resetJsMove()
         val minAxis = view.resources.displayMetrics.density * 1.5f
         val hasX = abs(dx) >= minAxis
         val hasY = abs(dy) >= minAxis
@@ -117,6 +247,69 @@ class CandidateJellyEffect(
             retargetMove(0L)
             motion.duration = moveDuration
             motion.start()
+        }
+    }
+
+    /** JS 包驱动的方向形变：是否出发、时长与每帧 scale/skew 由 candidate.move 包决定。 */
+    private fun startJsMove(ctx: android.content.Context, pkgId: String, dx: Float, dy: Float) {
+        val data = EffectJsEngine.payload(
+            "dx" to dx,
+            "dy" to dy,
+            "density" to view.resources.displayMetrics.density,
+            "width" to view.width,
+            "height" to view.height
+        )
+        val plan = EffectJsEngine.plan(ctx, pkgId, "candidate.move", data) ?: return
+        if (plan["start"]?.jsonPrimitive?.booleanOrNull == false) return
+        val duration = (floatOf(plan, "durationMs") ?: 340f).toLong().coerceIn(1L, 5000L)
+        animator?.cancel()
+        deformation = 0f
+        jsShowAnimator?.cancel()
+        jsShowDeform = 0f
+        resetJsShow()
+        moveAnimator?.cancel()
+        jsMoveAnimator?.cancel()
+        jsMoveDeform = 0f
+        resetJsMove()
+        jsMovePkgId = pkgId
+        jsMovePayload = data
+        jsMoveAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val id = jsMovePkgId ?: return@addUpdateListener
+                val result = EffectJsEngine.sample(
+                    ctx, id, "candidate.move", anim.animatedFraction.toDouble(), jsMovePayload
+                )
+                if (result == null) {
+                    resetJsMove()
+                } else {
+                    jsMoveScaleX = floatOf(result, "scaleX") ?: 1f
+                    jsMoveScaleY = floatOf(result, "scaleY") ?: 1f
+                    jsMoveSkewX = floatOf(result, "skewX") ?: 0f
+                    jsMoveSkewY = floatOf(result, "skewY") ?: 0f
+                }
+                jsMoveDeform = if (anim.animatedFraction <= 0f || anim.animatedFraction >= 1f) 0f else 1f
+                view.invalidate()
+            }
+            addListener(object : Animator.AnimatorListener {
+                override fun onAnimationStart(animation: Animator) = Unit
+                override fun onAnimationEnd(animation: Animator) {
+                    jsMoveAnimator = null
+                    jsMovePkgId = null
+                    jsMoveDeform = 0f
+                    resetJsMove()
+                    view.invalidate()
+                }
+
+                override fun onAnimationCancel(animation: Animator) {
+                    jsMoveDeform = 0f
+                    resetJsMove()
+                }
+
+                override fun onAnimationRepeat(animation: Animator) = Unit
+            })
+            start()
         }
     }
 
@@ -153,11 +346,17 @@ class CandidateJellyEffect(
         if (!view.getClipBounds(viewport)) viewport.set(0, 0, view.width, view.height)
         if (viewport.isEmpty) return false
 
-        if (hasMoveDeformation) {
-            drawMatrix.setScale(1f + movePose[SCALE_X], 1f + movePose[SCALE_Y])
-            drawMatrix.preSkew(movePose[SKEW_X], movePose[SKEW_Y])
-        } else {
-            drawMatrix.setScale(1f + deformation * 0.5f, max(0.5f, 1f - deformation))
+        when {
+            jsMoveDeform >= 0.001f -> {
+                drawMatrix.setScale(jsMoveScaleX, jsMoveScaleY)
+                drawMatrix.preSkew(jsMoveSkewX, jsMoveSkewY)
+            }
+            jsShowDeform >= 0.001f -> drawMatrix.setScale(jsShowScaleX, jsShowScaleY)
+            hasMoveDeformation -> {
+                drawMatrix.setScale(1f + movePose[SCALE_X], 1f + movePose[SCALE_Y])
+                drawMatrix.preSkew(movePose[SKEW_X], movePose[SKEW_Y])
+            }
+            else -> drawMatrix.setScale(1f + deformation * 0.5f, max(0.5f, 1f - deformation))
         }
         val halfWidth = viewport.width() * 0.5f
         val halfHeight = viewport.height() * 0.5f
@@ -220,6 +419,16 @@ class CandidateJellyEffect(
         animator = null
         deformation = 0f
         moveAnimator?.cancel()
+        jsShowAnimator?.cancel()
+        jsShowAnimator = null
+        jsShowPkgId = null
+        jsShowDeform = 0f
+        resetJsShow()
+        jsMoveAnimator?.cancel()
+        jsMoveAnimator = null
+        jsMovePkgId = null
+        jsMoveDeform = 0f
+        resetJsMove()
         mapGesture = false
     }
 

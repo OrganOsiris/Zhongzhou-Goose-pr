@@ -80,6 +80,7 @@ import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.BaseKeyboard
 import org.fcitx.fcitx5.android.input.keyboard.KeyView
 import org.fcitx.fcitx5.android.input.keyboard.KeyAction
+import org.fcitx.fcitx5.android.input.effect.EffectStore
 import org.fcitx.fcitx5.android.input.keyboard.KeyEffectStyle
 import org.fcitx.fcitx5.android.input.keyboard.KeyEffectView
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardHeightPercentBase.DisplayMetrics
@@ -3187,10 +3188,13 @@ class InputView(
         if (!key.isAttachedToWindow || !windowManager.view.isShown || !service.canShowTypingEffects()) return
         val prefs = ThemeManager.prefs
         val style = prefs.keyEffectStyle.getValue()
-        if (style == KeyEffectStyle.OFF || keyEffects.width == 0 || keyEffects.height == 0) return
+        // 原生内置样式之外，只要启用了 JS 按键特效包也会触发特效层。
+        val jsEnabled = EffectStore.keyVisualPackages(context, prefs.keyEffectRandomEnabled.getValue()).isNotEmpty()
+        if ((style == KeyEffectStyle.OFF && !jsEnabled) || keyEffects.width == 0 || keyEffects.height == 0) return
         keyEffects.style = style
         keyEffects.setSpeed(prefs.keyEffectSpeed.getValue() / 100f)
         keyEffects.setDensity(prefs.keyEffectDensity.getValue() / 100f)
+        keyEffects.setRandomEffectEnabled(prefs.keyEffectRandomEnabled.getValue())
         keyEffects.accentColor = typingEffectColor()
         key.getLocationInWindow(effectKeyLocation)
         keyEffects.getLocationInWindow(effectLayerLocation)

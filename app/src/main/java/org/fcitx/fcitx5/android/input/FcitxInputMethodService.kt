@@ -9,6 +9,7 @@ import org.fcitx.fcitx5.android.input.config.ButtonsLayoutConfig
 import org.fcitx.fcitx5.android.input.config.ConfigProviders
 import org.fcitx.fcitx5.android.input.config.hasVoiceInputButton
 import org.fcitx.fcitx5.android.input.config.timeP4ConfigWork
+import org.fcitx.fcitx5.android.input.effect.EffectStore
 import org.fcitx.fcitx5.android.utils.P4ViewTiming
 
 import android.annotation.SuppressLint
@@ -1392,7 +1393,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             return if (it.commitText(text, 1)) CommitRequestResult.REQUEST_ACCEPTED else CommitRequestResult.REQUEST_REJECTED
         }
         val ic = currentInputConnection ?: return CommitRequestResult.NO_CONNECTION
-        val effectEditor = if (text.isNotEmpty() && ThemeManager.prefs.landedEffectEnabled.getValue() &&
+        val effectEditor = if (text.isNotEmpty() &&
+            (ThemeManager.prefs.landedEffectEnabled.getValue() || EffectStore.hasLandedEffect(this)) &&
             canShowTypingEffects()) editorSession.capture() else null
         var accepted = false
         // when composing text equals commit content, finish composing text as-is
