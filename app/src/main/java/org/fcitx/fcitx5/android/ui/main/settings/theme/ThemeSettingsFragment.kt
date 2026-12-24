@@ -101,6 +101,23 @@ class ThemeSettingsFragment : ManagedPreferenceFragment(ThemeManager.prefs) {
                 landedAllowHan, landedAllowAlpha, landedAllowSymbol,
             )
         }
+        // 特效包随机开关只在「特效包管理」页显示，不放到主题设置主页面。
+        remaining.remove(prefs.keyEffectRandomEnabled.key)
+        remaining.remove(prefs.candidateEffectRandomEnabled.key)
+        remaining.remove(prefs.toolbarEffectRandomEnabled.key)
+        remaining.remove(prefs.landedEffectRandomEnabled.key)
+        // 特效包管理入口：原生打字/落字特效设置仍保留在本页，JS 特效包从独立页面导入与管理。
+        screen.addPreference(Preference(context).apply {
+            key = "effect_packages_entry"
+            title = getString(R.string.effects_packages_title)
+            summary = getString(R.string.effects_title)
+            isIconSpaceReserved = false
+            isSingleLineTitle = false
+            setOnPreferenceClickListener {
+                startActivity(EffectsSettingsActivity.intent(context))
+                true
+            }
+        })
         remaining.values.forEach { addRow(screen, it) }
     }
 

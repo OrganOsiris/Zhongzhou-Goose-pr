@@ -140,6 +140,36 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         enableUiOn = { keyEffectEnabled.getValue() }
     )
 
+    // 随机使用特效：每次按键从已启用的特效包中随机抽一个（只在特效包管理页显示）。
+    val keyEffectRandomEnabled = switch(
+        R.string.key_effect_random_enabled,
+        "key_effect_random_enabled",
+        false,
+        summary = R.string.key_effect_random_summary
+    )
+
+    // 其他三个特效分组各自的「随机使用特效」开关，随机池只限本分组内的特效包。
+    val candidateEffectRandomEnabled = switch(
+        R.string.effects_random_enabled,
+        "candidate_effect_random_enabled",
+        false,
+        summary = R.string.effects_random_summary
+    )
+
+    val toolbarEffectRandomEnabled = switch(
+        R.string.effects_random_enabled,
+        "toolbar_effect_random_enabled",
+        false,
+        summary = R.string.effects_random_summary
+    )
+
+    val landedEffectRandomEnabled = switch(
+        R.string.effects_random_enabled,
+        "landed_effect_random_enabled",
+        false,
+        summary = R.string.effects_random_summary
+    )
+
     val keyEffectSpeed = int(
         R.string.key_effect_speed,
         "key_effect_speed",
@@ -244,6 +274,8 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         keyEffectCustomColorEnabled.key, keyEffectCustomColor.key,
         landedEffectEnabled.key, landedEffectDirection.key, landedEffectSize.key, landedEffectSpeed.key,
         landedAllowHan.key, landedAllowAlpha.key, landedAllowSymbol.key,
+        keyEffectRandomEnabled.key, candidateEffectRandomEnabled.key,
+        toolbarEffectRandomEnabled.key, landedEffectRandomEnabled.key,
     )
 
     val moveMainTextForAltLabel = switch(
