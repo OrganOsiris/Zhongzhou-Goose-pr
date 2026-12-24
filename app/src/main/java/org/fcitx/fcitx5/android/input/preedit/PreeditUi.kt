@@ -4,10 +4,14 @@
  */
 package org.fcitx.fcitx5.android.input.preedit
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.animation.DecelerateInterpolator
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
 import android.text.Spanned
@@ -24,6 +28,7 @@ import org.fcitx.fcitx5.android.data.theme.ThemeSurface
 import org.fcitx.fcitx5.android.data.theme.surfaceDrawable
 import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.bar.ContinuousCornerGeometry
 import org.fcitx.fcitx5.android.input.bar.PreeditShapeDrawable
 import org.fcitx.fcitx5.android.input.font.FontProviders
@@ -209,6 +214,71 @@ open class PreeditUi(
         if (surface != null) background = surface
     }
 
+    // 「禁用动画」与候选/工具栏切换共用同一个开关
+    private val disableAnimation by AppPrefs.getInstance().advanced.disableAnimation
+
+    private var emergeAnimator: ValueAnimator? = null
+    private var pendingEmerge: Runnable? = null
+    private var wasVisible = false
+
+    /**
+     * 编码胶囊「从下往上冒出」的出现动画。
+     *
+     * 轨迹算法与候选/工具栏切换（[org.fcitx.fcitx5.android.input.bar.KawaiiBarPages.showPage]）
+     * 完全一致：ValueAnimator(0→1) + DecelerateInterpolator(1.6f) + 200ms，
+     * translationY 从自身高度线性收敛到 0（下一帧按 animatedFraction 反向插值）。
+     *
+     * 位移施加在内部 [wrapper] 上而非 root —— root.translationY 在浮动形态下被
+     * InputView 用作整块键盘的定位，不能被动画占用。
+     *
+     * 只在 visible 由 false→true（编码开始出现）时播放一次；每次按键都刷新面板，
+     * 若可见状态没变化则不重播。
+     */
+    private fun onVisibleChanged(nowVisible: Boolean) {
+        if (!nowVisible) {
+            cancelEmerge()
+            wasVisible = false
+            return
+        }
+        if (!wasVisible) scheduleEmerge()
+        wasVisible = true
+    }
+
+    private fun cancelEmerge() {
+        pendingEmerge?.let { wrapper.removeCallbacks(it) }
+        pendingEmerge = null
+        emergeAnimator?.cancel()
+        emergeAnimator = null
+        wrapper.translationY = 0f
+    }
+
+    private fun scheduleEmerge() {
+        cancelEmerge()
+        if (disableAnimation) return
+        // post 到下一帧，等文字填入后的布局完成，才能取到胶囊的真实高度。
+        // 用 wasVisible + attached 双重校验，避免输入快速清空/重建时的过期任务。
+        val task = Runnable {
+            pendingEmerge = null
+            if (!wasVisible || !wrapper.isAttachedToWindow) return@Runnable
+            val distance = wrapper.height.takeIf { it > 0 } ?: return@Runnable
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 200L
+                interpolator = DecelerateInterpolator(1.6f)
+                addUpdateListener { wrapper.translationY = distance * (1f - it.animatedFraction) }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        wrapper.translationY = 0f
+                        if (emergeAnimator == animation) emergeAnimator = null
+                    }
+                })
+                emergeAnimator = this
+                start()
+            }
+        }
+        pendingEmerge = task
+        wrapper.post(task)
+    }
+
     override val root: View = FrameLayout(ctx).apply {
         clipChildren = false
         clipToPadding = false
@@ -239,6 +309,8 @@ open class PreeditUi(
             override fun onViewDetachedFromWindow(view: View) {
                 view.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(hintPreDrawListener)
                 presentedHintId = 0
+                cancelEmerge()
+                wasVisible = false
             }
         })
     }
@@ -319,6 +391,7 @@ open class PreeditUi(
         if (!visible) {
             updateTextView(upView, "", false)
             updateTextView(downView, "", false)
+            onVisibleChanged(false)
             return
         }
         val upStringWithCursor = if (upCursor < 0 || upCursor == upString.length) {
@@ -339,5 +412,6 @@ open class PreeditUi(
         }
         updateTextView(upView, upStringWithStrokes, hasUp)
         updateTextView(downView, downString, hasDown)
+        onVisibleChanged(true)
     }
 }
