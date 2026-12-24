@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="effects_title">特效动画</string>
+    <string name="effects_candidate_animation">候选窗动画</string>
+    <string name="effects_toolbar_animation">工具栏与候选栏</string>
+    <string name="effects_packages_title">特效包</string>
+    <string name="effects_import_group_title">导入特效</string>
+    <string name="effects_group_title">特效（随机 / 导入 / 固定）</string>
+    <string name="effects_package_import">导入特效 JS</string>
+    <string name="effects_package_import_summary">选择 *.fx.js 文件，导入后自动启用</string>
+    <string name="effects_package_empty">暂无已导入特效</string>
+    <string name="effects_package_enabled">已启用</string>
+    <string name="effects_package_disabled">已停用</string>
+    <string name="effects_package_enable">启用</string>
+    <string name="effects_package_disable">停用</string>
+    <string name="effects_package_export">导出</string>
+    <string name="effects_package_delete">删除</string>
+    <string name="effects_package_switch_label">启用特效</string>
+    <string name="effects_package_pin_label">固定</string>
+    <string name="effects_package_more">更多操作</string>
+    <string name="effects_package_pinned">固定生效，不参与随机</string>
+    <string name="effects_package_pin">固定（始终生效）</string>
+    <string name="effects_package_unpin">取消固定</string>
+    <string name="effects_package_delete_confirm_title">删除特效包？</string>
+    <string name="effects_package_delete_confirm_message">确定删除「%1$s」吗？删除后无法恢复。</string>
+    <string name="effects_package_imported">已导入并启用：%1$s</string>
+    <string name="effects_package_import_failed">导入失败：%1$s</string>
+    <string name="effects_package_import_failed_read">读取文件失败</string>
+    <string name="effects_package_exported">已导出：%1$s</string>
+    <string name="effects_package_export_failed">导出失败</string>
+    <string name="effects_key_effect_title">按键特效</string>
+    <string name="effects_random_enabled">随机使用特效</string>
+    <string name="effects_random_summary">每次触发时从本组已启用的特效中随机选一种</string>
+    <string name="effects_sort_title">排序方式</string>
+    <string name="effects_sort_name">按名字排</string>
+    <string name="effects_sort_type">按特效类型排</string>
+    <string name="effects_sort_time">按导入时间排</string>
+    <string name="key_effect_random_enabled">随机使用特效</string>
+    <string name="key_effect_random_summary">每次按键从已启用的特效中随机选一种</string>
+</resources>
