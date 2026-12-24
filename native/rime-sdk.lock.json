@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "repository": "SandyYuR/librime",
-  "tag": "android-sdk-20261211-1",
+  "tag": "android-sdk-20261224-1",
   "asset": "rime-android-sdk.zip",
-  "sha256": "c42cdc2276715a50526de926d2259c84de714800221c8da6562d045d500c4da3",
-  "librime_commit": "a0d695cce223efb8ee21b8f14cf08fbbb507bcbe",
+  "sha256": "fd688763b370c6845785668aa561d0430dfe2cb7baf045aaec2955a058e4ed23",
+  "librime_commit": "538880cc58e5f88c3d1fac96c5531c5f322ab59a",
   "upstream_commit": "7dc0efbcd7b920affda3f922822dd46cdbdc6b03",
   "abis": [
     "armeabi-v7a",
