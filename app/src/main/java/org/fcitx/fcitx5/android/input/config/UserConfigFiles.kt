@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.input.config
 
-import android.os.Build
 import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.utils.appContext
 import java.io.File
@@ -17,11 +16,9 @@ object UserConfigFiles {
      * 与 Foxy 的 `__builtin__` 语义一致（`mv0.c` 的默认值）。
      */
     const val SYMBOL_CATALOG_BUILTIN = "__builtin__"
-    const val POPUP_PRESET_FILE_NAME = "PopupPreset.json"
     private const val TEXT_KEYBOARD_LAYOUT_DEFAULT_FILE_NAME = "TextKeyboardLayout.json"
     private const val TEXT_KEYBOARD_LAYOUT_PREFIX = "TextKeyboardLayout."
     private const val JSON_SUFFIX = ".json"
-    private const val DIRECT_BOOT_SNAPSHOT_DIR = "direct_boot_keyboard"
     private const val KEY_SOUND_DIR_NAME = "key_sounds"
 
     /**
@@ -85,20 +82,6 @@ object UserConfigFiles {
         ?.sortedWith(String.CASE_INSENSITIVE_ORDER)
         ?.toList()
         .orEmpty()
-
-    /** One snapshot of the active layout; its selection does not depend on stale DE preferences. */
-    fun directBootTextKeyboardLayoutJson(): File? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
-        return File(appContext.createDeviceProtectedStorageContext().filesDir,
-            "$DIRECT_BOOT_SNAPSHOT_DIR/TextKeyboardLayout.json")
-    }
-
-    /** One snapshot of popup presets; Direct Boot reads it without touching external storage. */
-    fun directBootPopupPresetJson(): File? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
-        return File(appContext.createDeviceProtectedStorageContext().filesDir,
-            "$DIRECT_BOOT_SNAPSHOT_DIR/$POPUP_PRESET_FILE_NAME")
-    }
 
     fun textKeyboardLayoutJson(): File? = textKeyboardLayoutJson(DEFAULT_TEXT_KEYBOARD_LAYOUT_PROFILE)
 
@@ -166,7 +149,7 @@ object UserConfigFiles {
         }
     }
 
-    fun popupPresetJson(): File? = configDir()?.let { File(it, POPUP_PRESET_FILE_NAME) }
+    fun popupPresetJson(): File? = configDir()?.let { File(it, "PopupPreset.json") }
 
     /**
      * 用户自备符号 catalog 的目录，按 [subDir] 区分三类

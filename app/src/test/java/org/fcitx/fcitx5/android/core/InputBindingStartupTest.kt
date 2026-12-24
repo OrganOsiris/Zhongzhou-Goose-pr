@@ -305,14 +305,32 @@ class InputBindingStartupTest {
         }
     }
 
-    @Test fun directBootAlsoForwardsOrdinaryLockScreenEditorsWithoutASchema() = runBlocking {
+    @Test fun directBootPasswordWithoutASchemaForwardsLettersNumbersAndSymbols() = runBlocking {
         createBackend(directBoot = true)
         BindingNativeShadow.gate = 2
-        backend.startInputSession(prepare(), "editor")
-        backend.setCapFlags(CapabilityFlags.DefaultFlags)
+        val generation = prepare(CapabilityFlags(CapabilityFlag.Password))
+        backend.startInputSession(generation, "editor")
+        backend.setCapFlags(CapabilityFlags(CapabilityFlag.Password))
         assertTrue(backend.acceptsInput)
         assertTrue(BindingNativeShadow.noLearning)
         assertEquals("Latin Mode", backend.inputMethodEntryCached.subMode.name)
+
+        val received = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) {
+                backend.eventFlow.filterIsInstance<FcitxEvent.KeyEvent>().take(6).toList()
+            }
+        }
+        backend.sendKey('a', 0u, 0, false, 1)
+        backend.sendKey('a', 0u, 0, true, 2)
+        backend.sendKey('7', 0u, 0, false, 3)
+        backend.sendKey('7', 0u, 0, true, 4)
+        backend.sendKey('#', 0u, 0, false, 5)
+        backend.sendKey('#', 0u, 0, true, 6)
+        val keys = received.await()
+        assertEquals(listOf('a'.code, 'a'.code, '7'.code, '7'.code, '#'.code, '#'.code),
+            keys.map { it.data.sym.sym })
+        assertEquals(listOf(false, true, false, true, false, true), keys.map { it.data.up })
+        assertTrue(keys.all { it.inputSession == generation })
     }
 
     @Test fun ordinaryAndSensitiveRimeEditorsStillRequireASchema() = runBlocking {
